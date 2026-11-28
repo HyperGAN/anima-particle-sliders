@@ -54,10 +54,13 @@ def reference_payloads(identity, split="train"):
 
 
 def select_checkpoint(candidates):
-    valid = [c for c in candidates if c["step"] % 400 == 0 and c["cases"] > 0
-             and c["atmosphere_wins"] / c["cases"] >= .75
-             and c["major_regressions"] / c["cases"] <= .1]
-    if not valid:
+    step = max((c["step"] for c in candidates), default=None)
+    latest = [c for c in candidates if c["step"] == step]
+    if len(latest) != 1:
         return None
-    return min(valid, key=lambda c: (-c["atmosphere_wins"] / c["cases"],
-                                    c["major_regressions"] / c["cases"], c["residual"]))
+    final = latest[0]
+    if (final["step"] % 400 == 0 and final["cases"] > 0
+            and final["atmosphere_wins"] / final["cases"] >= .75
+            and final["major_regressions"] / final["cases"] <= .1):
+        return final
+    return None
