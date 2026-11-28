@@ -84,3 +84,32 @@ def test_saved_template_runs_never_contact_writer(writer, tmp_path, version):
     old = writer.library.spec("old phrase", version=version)
     (tmp_path / "spec.json").write_text(json.dumps(old))
     assert writer.load_spec(tmp_path, "old phrase", ask=lambda *_: pytest.fail("unexpected call")) == old
+
+
+def test_injected_provider_supplies_writer_and_image_judges(writer, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from lumen_studio.study.judge import StudyJudge
+    from lumen_studio.study.working_score import DrawingReader
+
+    monkeypatch.delenv("NANOGPT_API_KEY", raising=False)
+    calls = []
+
+    class Provider:
+        writer = {"model": "my-writer", "provider": "https://provider.example/v1"}
+
+        def chat(self, body):
+            assert body["model"] == self.writer["model"]
+            served, batch = completion({}, json.loads(body["messages"][-1]["content"]))
+            return {"model": served, "choices": [{"message": {"content": json.dumps(batch)}}]}
+
+        def decide(self, role, images, state, questions):
+            calls.append((role, images))
+            return {question: 0.75 for question in questions}
+
+    provider = Provider()
+    plan = writer.load_spec(tmp_path, "an impossible tide", provider=provider)
+    assert plan["prompt_writer"]["model"] == "my-writer"
+    judge = StudyJudge(tmp_path, "an impossible tide", provider)
+    assert judge._decide([SimpleNamespace(raw=b"image")], "source", {"effect": {}}) == {"effect": 0.75}
+    assert DrawingReader(tmp_path, provider=provider).tile(b"tile") == 0.75
+    assert calls == [("judge", [b"image"]), ("quality", [b"tile"])]
