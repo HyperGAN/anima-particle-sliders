@@ -80,7 +80,7 @@ def test_exhaustion_produces_an_explicit_incomplete_collection(tmp_path):
     assert not (tmp_path / "manifest.json").exists()
 
 
-def test_screen_changes_exactly_one_rate_and_selects_by_finished_effect(tmp_path):
+def test_screen_changes_one_rate_and_calibration_requires_final_checkpoint(tmp_path):
     rates = {"g": 0.001, "d": 0.01, "particle": 0.03}
     arms = list(rate_candidates(rates))
     assert arms[0] == rates and len(arms) == 7
@@ -91,12 +91,13 @@ def test_screen_changes_exactly_one_rate_and_selects_by_finished_effect(tmp_path
             arm_path(tmp_path, rates) / "fit" / f"{step}.json",
             dict(step=step, status="pass", mean_gain=score),
         )
-    assert select_checkpoint(tmp_path, rates, 64)["step"] == 32
+    assert select_checkpoint(tmp_path, rates, 64)["step"] == 64
     atomic_json(
-        arm_path(tmp_path, rates) / "fit" / "32.json",
-        dict(step=32, status="unmeasured", mean_gain=0.3),
+        arm_path(tmp_path, rates) / "fit" / "64.json",
+        dict(step=64, status="unmeasured", mean_gain=0.0),
     )
-    assert select_checkpoint(tmp_path, rates, 64)["step"] == 48
+    with pytest.raises(Unmeasured, match="Final checkpoint"):
+        select_checkpoint(tmp_path, rates, 64)
 
 
 def test_calibration_requires_the_real_failure_examples(tmp_path, monkeypatch):
@@ -399,7 +400,7 @@ def test_confirmation_reserves_one_setting_across_interruptions(tmp_path, monkey
     monkeypatch.setattr(cli, "recheck_screened_cases", lambda *a, **kw: None)
     monkeypatch.setattr(cli, "select_checkpoint", lambda *a: {"raw": strength["raw"]})
     monkeypatch.setattr(cli, "tune", lambda *a, **kw: strength)
-    plan = {"budget": 256, "horizon": 256}
+    plan = {"budget": 192, "horizon": 256}
     selection = cli.choose_for_confirmation(outputs, None, {}, plan, None)
     assert selection == dict(rates=rates, strength=strength, selected_step=192)
     assert read(tmp_path / "confirmation-selection.json") == selection
@@ -513,7 +514,7 @@ def test_uncertain_original_scene_excludes_that_quarter(tmp_path):
             {"step": step, "status": "pass", "mean_gain": gain},
         )
     atomic_json(arm / "fit-screen/128.json", {"status": "unmeasured"})
-    assert select_checkpoint(tmp_path, rates, 256)["step"] == 192
+    assert select_checkpoint(tmp_path, rates, 256)["step"] == 256
 
 
 def test_known_split_stays_in_fresh_final_boss_runs_and_prior_panels_are_frozen(
@@ -860,7 +861,9 @@ def test_transient_judge_keeps_first_receipt_and_never_repeats_unknown_transport
 def test_failed_alpha_search_cannot_change_the_training_decision(tmp_path, monkeypatch):
     from lumen_studio.study import cli
 
-    frozen = {"raw": {"path": "saved", "sha256": "fixed"}, "rates": {"g": 1}, "screened": False}
+    path = tmp_path / "saved.safetensors"
+    atomic_json(path.with_suffix(".scoped.json"), {"completed_steps": 448})
+    frozen = {"raw": {"path": str(path), "sha256": "fixed"}, "rates": {"g": 1}, "screened": False}
     atomic_json(tmp_path / "training-selection.json", frozen)
     monkeypatch.setattr(cli, "fit_candidates", lambda *a: pytest.fail("Re-entered training selection"))
     def failed(outputs, cache, panels, selected, *, screened):
@@ -868,7 +871,9 @@ def test_failed_alpha_search_cannot_change_the_training_decision(tmp_path, monke
         raise Unmeasured("No measured usable strength")
     monkeypatch.setattr(cli, "tune", failed)
     with pytest.raises(Unmeasured, match="usable strength"):
-        cli.choose_for_confirmation(SimpleNamespace(root=tmp_path), None, {}, {}, None)
+        cli.choose_for_confirmation(SimpleNamespace(root=tmp_path), None, {}, {"budget": 448}, None)
+    with pytest.raises(ValueError, match="final training budget"):
+        cli.choose_for_confirmation(SimpleNamespace(root=tmp_path), None, {}, {"budget": 512}, None)
     assert read(tmp_path / "training-selection.json") == frozen
     assert not (tmp_path / "confirmation-selection.json").exists()
 
@@ -917,7 +922,7 @@ def test_gallery_displays_fixed_training_probes_before_scalar_calibration(tmp_pa
     atomic_json(tmp_path / "strengths.json", [trial])
     gallery(tmp_path, dict(vibe="test", strength=trial, selected_step=64, confirmation=trial))
     page = (tmp_path / "leaderboard.md").read_text()
-    assert page.index("## Training checkpoint comparison") < page.index("## Constant alpha calibration")
+    assert page.index("## Training progress") < page.index("## Constant alpha calibration")
     assert "[64](rates/arm/fit/64.json) · selected" in page
     assert "1.25" in page
 

@@ -395,29 +395,21 @@ def recheck_screened_cases(
     return result
 
 
-def eligible_checkpoints(root, rates, horizon):
-    directory = arm_path(root, rates) / "fit"
-    eligible = []
-    for step in range(horizon // 4, horizon + 1, horizon // 4):
-        row = read(directory / f"{step}.json")
-        screened = directory.parent / "fit-screen" / f"{step}.json"
-        if row["status"] == "pass" and (
-            not screened.exists() or read(screened)["status"] == "pass"
-        ):
-            eligible.append(row)
-    if not eligible:
-        raise Unmeasured("No checkpoint has measured intact outputs")
-    return eligible
-
-
 def select_checkpoint(root, rates, horizon, *, outputs=None):
-    rows = eligible_checkpoints(root, rates, horizon)
+    """Use the final budgeted RAW for calibration once its integrity is measured."""
+    arm = arm_path(root, rates)
+    path = arm / "fit" / f"{horizon}.json"
+    if not path.is_file():
+        raise Unmeasured(f"Missing final checkpoint at update {horizon}")
+    final = read(path)
+    screened = arm / "fit-screen" / path.name
+    if final["status"] != "pass" or (screened.exists() and read(screened)["status"] != "pass"):
+        raise Unmeasured(f"Final checkpoint at update {horizon} lacks measured intact outputs")
     if outputs is not None:
-        rows = [outputs.with_objective(row) for row in rows]
-    scored = [r for r in rows if selection_score(r) is not None]
-    if not scored:
-        raise Unmeasured("No qualified checkpoint has a complete selection objective")
-    return max(scored, key=selection_score)
+        final = outputs.with_objective(final)
+    if selection_score(final) is None:
+        raise Unmeasured("Final checkpoint lacks a complete selection objective")
+    return final
 
 
 def select_strength(results, receipt, recheck=None):

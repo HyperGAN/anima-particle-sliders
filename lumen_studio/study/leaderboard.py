@@ -48,13 +48,13 @@ def gallery(root, outcome, *, reference=None):
             text = (f"| [{path.stem}]({path.relative_to(root).as_posix()}){selected} "
                     f"| {rates['g']:g} | {rates['d']:g} | {rates['particle']:g} "
                     f"| {display_gain(gain)} | {status} |")
-            probes.append((gain, text))
+            probes.append((arm.name, int(path.stem), text))
         if probes:
-            lines.extend(["## Training checkpoint comparison", "",
-                          "Every checkpoint used the same selection cases at constant α 1.", "",
+            lines.extend(["## Training progress", "",
+                          "Each row records an observation at constant α 1.", "",
                           f"| Update | G | D | Particle | {label} | Integrity |",
                           "| ---: | ---: | ---: | ---: | ---: | --- |"])
-            for _, text in sorted(probes, key=lambda item: (item[0] is None, -(item[0] or 0))):
+            for _, _, text in sorted(probes):
                 lines.append(text)
             lines.append("")
     lines.extend([

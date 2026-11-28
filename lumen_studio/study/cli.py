@@ -205,7 +205,10 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
     root = outputs.root
     reservation = root / "confirmation-selection.json"
     if reservation.exists():
-        return read(reservation)
+        reserved = read(reservation)
+        if not (root / "outcome.json").exists() and reserved["selected_step"] != plan["budget"]:
+            raise ValueError("Earlier checkpoint already reserved for confirmation; start a fresh run")
+        return reserved
     # Completed runs from earlier versions already bound their held-out selection.
     if (root / "outcome.json").exists():
         previous = read(root / "outcome.json")
@@ -254,12 +257,15 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
             break
         else:
             raise Unmeasured("No rate candidate completed with usable measurements; see fit-failures.json")
+    final_step = read(Path(frozen["raw"]["path"]).with_suffix(".scoped.json"))["completed_steps"]
+    if final_step != plan["budget"]:
+        raise ValueError("Reserved RAW differs from the final training budget; start a fresh run")
     best = tune(outputs, cache, panels, frozen, screened=frozen["screened"])
     if best["raw"] != frozen["raw"] or best["profile"] != "constant":
         raise ValueError("Alpha selection must retain the training checkpoint and constant profile")
     selection = dict(
         rates=frozen["rates"], strength=best,
-        selected_step=read(Path(best["raw"]["path"]).with_suffix(".scoped.json"))["completed_steps"],
+        selected_step=final_step,
     )
     atomic_json(reservation, selection)
     return selection
