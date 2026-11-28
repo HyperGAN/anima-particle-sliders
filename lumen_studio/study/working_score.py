@@ -93,11 +93,14 @@ def tiles(path, size=TILE):
 class DrawingReader:
     """Ask one decision model how cleanly each tile is drawn, keeping every answer."""
 
-    def __init__(self, receipts, model=MODEL):
+    def __init__(self, receipts, model=MODEL, provider=None):
+        self.provider = provider
         self.receipts, self.model = Path(receipts), model
         self.receipts.mkdir(parents=True, exist_ok=True)
 
     def tile(self, raw):
+        if self.provider is not None:
+            return self.provider.decide("quality", [raw], STATE, QUESTIONS)["broken_drawing"]
         binding = dict(version=VERSION, model=self.model, state=STATE, questions=QUESTIONS,
                        tile=hashlib.sha256(raw).hexdigest())
         key = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
