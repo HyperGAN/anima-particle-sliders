@@ -10,6 +10,7 @@ from particle_sliders.alpha_tune_jev import _Image
 from particle_sliders.candidate_failure import FileRecord
 
 from lumen_studio.study import working_score as ws
+from lumen_studio.vibe_integrity import complete_ambiguity
 from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY
 
 
@@ -28,8 +29,8 @@ class SceneReader:
             raise ValueError("Rendered image changed before scoring")
         picture = _Image.read(record)
         integrity = self.out.integrity.check(record)
-        status, checks = integrity["status"], integrity.get("checks")
-        if status == "unmeasured" and checks and all(value is not None for value in checks.values()):
+        status = integrity["status"]
+        if complete_ambiguity(integrity):
             # The judge answered every defect question, but did not establish an intact image.
             status = "ambiguous"
         return dict(effect=self.answer((picture,), "effect", "effect"),

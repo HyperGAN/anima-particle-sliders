@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
+from particle_sliders.candidate_failure import FileRecord
 import fcntl
 import math
 import os
@@ -21,7 +22,7 @@ from lumen_studio.study.outputs import Outputs, Unmeasured, read
 from lumen_studio.study.scalar_search import search_constant, verify_search
 from lumen_studio.study.training import Catastrophe, arm_path, rate_candidates, train
 from lumen_studio.study.working_score import DrawingReader
-from lumen_studio.vibe_integrity import FrameIntegrity
+from lumen_studio.vibe_integrity import FrameIntegrity, complete_ambiguity
 
 from campaign import ROOT, open_runtime
 from prompt_writer import current_spec
@@ -225,6 +226,26 @@ def fit(out, cache, watched, rates, updates, horizon):
 class WatchedOutputs(Outputs):
     def compare(self, *args, **kwargs):
         result = super().compare(*args, **kwargs)
+        if result["status"] != "unmeasured":
+            return result
+        for pair in result["pairs"]:
+            integrity = pair["on"]["integrity"]
+            if not complete_ambiguity(integrity):
+                continue
+            if not getattr(self, "_pair_calibrated", False):
+                calibration = self.integrity.calibrate_watched_pair()
+                atomic_json(self.root / "watched-pair-calibration.json", calibration)
+                if not calibration["passed"]:
+                    raise Unmeasured("Watched paired integrity reader did not pass calibration")
+                self._pair_calibrated = True
+            review = self.integrity.watched_pair(FileRecord(**pair["case"]["off"]["output"]),
+                                                 FileRecord(**pair["on"]["output"]))
+            integrity.update(single_status=integrity["status"], paired_review=review, status=review["status"])
+        statuses = {pair["on"]["integrity"]["status"] for pair in result["pairs"]}
+        if statuses & {"fail", "ambiguous"}:
+            result["status"] = "fail"
+        elif statuses == {"pass"} and (result.get("integrity_only") or result["mean_gain"] is not None):
+            result["status"] = "pass"
         if result["status"] == "unmeasured":
             raise Unmeasured("Watched checkpoint images were unmeasured; resume to retry")
         return result

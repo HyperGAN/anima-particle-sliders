@@ -485,3 +485,54 @@ def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retr
     assert reader.single(asdict(record))["structure"] == "unmeasured"
     with pytest.raises(RuntimeError, match="Unmeasured OFF"):
         reader.baseline_cases([scene])
+
+
+@pytest.mark.parametrize("paired, expected", [("pass", "pass"), ("fail", "fail"),
+                                             ("ambiguous", "fail"), ("unmeasured", "unmeasured")])
+def test_watched_ambiguity_needs_a_calibrated_independent_reading(regime, tmp_path, monkeypatch, paired, expected):
+    import copy
+    off, on = tmp_path / "off", tmp_path / "on"
+    off.write_bytes(b"source")
+    on.write_bytes(b"candidate")
+    reading = dict(status="unmeasured", checks={"broken_structure": .65})
+    row = dict(status="unmeasured", integrity_only=True, mean_gain=None, pairs=[dict(
+        case={"off": {"output": asdict(file_pin(off))}}, on={"output": asdict(file_pin(on)), "integrity": reading})])
+    monkeypatch.setattr(regime.Outputs, "compare", lambda *a, **k: copy.deepcopy(row))
+    out = object.__new__(regime.WatchedOutputs)
+    out.root = tmp_path
+    asked = []
+    def review(source, candidate):
+        asked.append((source.sha256, candidate.sha256))
+        return {"status": paired}
+    out.integrity = SimpleNamespace(calibrate_watched_pair=lambda: {"passed": False}, watched_pair=review)
+    with pytest.raises(Unmeasured, match="calibration"):
+        out.compare()
+    assert not asked
+    out.integrity.calibrate_watched_pair = lambda: {"passed": True}
+    if expected == "unmeasured":
+        with pytest.raises(Unmeasured):
+            out.compare()
+    else:
+        result = out.compare()
+        assert result["status"] == expected
+        evidence = result["pairs"][0]["on"]["integrity"]
+        assert evidence["single_status"] == "unmeasured" and evidence["paired_review"]["status"] == paired
+    assert asked == [(file_hash(off), file_hash(on))]
+    row["pairs"][0]["on"]["integrity"]["checks"]["broken_structure"] = None
+    with pytest.raises(Unmeasured):
+        out.compare()
+    assert len(asked) == 1
+    row["status"] = "fail"
+    assert out.compare()["status"] == "fail" and len(asked) == 1
+
+
+def test_watched_pair_calibration_requires_changed_intact_and_both_fault_fixtures(regime, tmp_path, monkeypatch):
+    reader = regime.FrameIntegrity(tmp_path, scene=True)
+    seen = []
+    def check(off, on):
+        seen.append((off.sha256, on.sha256))
+        return dict(status="fail" if off.sha256 != on.sha256 else "pass")
+    monkeypatch.setattr(reader, "watched_pair", check)
+    proof = reader.calibrate_watched_pair()
+    assert len(seen) == 4 and len({on for _, on in seen}) == 4
+    assert not proof["passed"] and proof["cases"]["coherent-dim"]["expected"] == "pass"

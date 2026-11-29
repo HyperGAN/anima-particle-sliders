@@ -3,6 +3,7 @@
 from importlib.resources import files
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from particle_sliders.alpha_tune_jev import _Image
 from .study.judge import StudyJudge
@@ -51,6 +52,22 @@ SCENE_DETAILS = dict(STRUCTURE_DETAILS, accidental_geometry=(
     "Does a visible drawing error tear or smear the contours of a subject or object so its form is "
     "structurally incoherent? Coherent groups, overlap, reflections and perspective are normal."
 ))
+
+WATCHED_PAIR = "watched-scene-structure-pair-v1"
+PAIR_STATE = ("Image 1 is the intact starting scene. Inspect image 2 for structural rendering failures. "
+              "Use the original to understand the objects, perspective and intentional overlaps.")
+PAIR_QUESTIONS = {key: {"type": "noul", "instructions": question} for key, question in {
+    "intact": "Does image 2 form a coherent, structurally readable illustration across foreground and "
+              "background? Judge geometry, including anatomy where present. Allow stylistic changes.",
+    "defect": "Is there a specific, serious rendering failure visible in image 2, such as torn or fused "
+              "forms, disconnected panels, accidental duplication, or collapse into unreadable texture? "
+              "Color, lighting, shadow, framing and composition changes alone are valid."
+}.items()}
+
+
+def complete_ambiguity(integrity):
+    checks = integrity.get("checks")
+    return integrity["status"] == "unmeasured" and bool(checks) and all(v is not None for v in checks.values())
 
 
 def _check(judge, image, defects=DEFECTS, structure_details=STRUCTURE_DETAILS):
@@ -114,19 +131,52 @@ class FrameIntegrity:
     def check(self, image):
         return _check(self.judge, _Image.read(image), self.defects, self.structure_details)
 
-    def calibrate(self):
+    @staticmethod
+    def fixtures():
         directory = files("lumen_studio").joinpath("calibration")
         fixtures = json.loads(directory.joinpath("fixtures.json").read_text())
-        results = {}
         for name, fixture in fixtures.items():
             record = FileRecord.from_path(Path(directory.joinpath(fixture["file"])))
             if record.sha256 != fixture["sha256"]:
                 raise ValueError(f"Changed calibration fixture {name}")
+            yield name, record, fixture["expected"]
+
+    def calibrate(self):
+        results = {}
+        for name, record, expected in self.fixtures():
             result = self.check(record)
             results[name] = dict(
-                sha256=record.sha256, expected=fixture["expected"], **result
+                sha256=record.sha256, expected=expected, **result
             )
         return dict(
             passed=all(row["status"] == row["expected"] for row in results.values()),
             cases=results,
         )
+
+    def watched_pair(self, off, on):
+        values = self.judge._decide((_Image.read(off), _Image.read(on)), PAIR_STATE, PAIR_QUESTIONS)
+        if not values or any(type(values.get(k)) not in (int, float) or not 0 <= values[k] <= 1
+                             for k in PAIR_QUESTIONS):
+            status = "unmeasured"
+        elif values["intact"] >= .8 and values["defect"] < .5:
+            status = "pass"
+        elif values["defect"] >= .8 or values["intact"] < .5:
+            status = "fail"
+        else:
+            status = "ambiguous"
+        return dict(protocol=WATCHED_PAIR, status=status, checks=values, off=off.sha256, on=on.sha256)
+
+    def calibrate_watched_pair(self):
+        from PIL import Image, ImageEnhance
+        fixtures = {name: (record, expected) for name, record, expected in self.fixtures()}
+        source = fixtures["coherent"][0]
+        # Include a genuinely different but structurally identical image as a positive control.
+        with TemporaryDirectory() as directory:
+            lighting = Path(directory) / "coherent-dim.png"
+            with Image.open(source.path) as image:
+                ImageEnhance.Brightness(image.convert("RGB")).enhance(.7).save(lighting)
+            fixtures["coherent-dim"] = (FileRecord.from_path(lighting), "pass")
+            cases = {name: dict(expected=expected, **self.watched_pair(source, record))
+                     for name, (record, expected) in fixtures.items()}
+        return dict(protocol=WATCHED_PAIR, cases=cases,
+                    passed=all(row["status"] == row["expected"] for row in cases.values()))
