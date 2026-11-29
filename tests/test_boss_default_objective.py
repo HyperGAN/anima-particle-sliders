@@ -104,7 +104,7 @@ def test_native_alpha_uses_design_even_when_intensity_has_another_winner(tmp_pat
     )
 
 
-def test_release_comparison_uses_the_pinned_new_objective_and_exact_image_panel():
+def test_release_comparison_uses_the_pinned_new_objective_and_exact_image_panel(tmp_path, monkeypatch):
     ref = json.loads((CONFIG / "final-boss-reference.json").read_bytes())
     cfg = json.loads((CONFIG / "adult-study.json").read_bytes())
     prompts = cfg["confirmation_cases"]["Final Boss"]
@@ -153,6 +153,33 @@ def test_release_comparison_uses_the_pinned_new_objective_and_exact_image_panel(
         )["decision"]
         == "reference_unmeasured"
     )
+
+    # The current objective must measure both sides on its own rubric. The reference
+    # only has precomputed distinct-Boss readings, but its original ON pixels are bundled.
+    working = objectives.WORKING_BOSS
+    current = dict(bound, objective=working, design_protocol=objectives.protocol_id(working), objective_score=.6)
+    outputs = Outputs(tmp_path, None, "Final Boss", rubric)
+    calls = []
+
+    def measure(pairs, judge, drawing):
+        calls.append(pairs)
+        assert {p["on"]["output"]["sha256"] for p in pairs} == {c["on_sha256"] for c in ref["cases"]}
+        for pair in pairs:
+            FileRecord(**pair["on"]["output"]).verify()
+        return dict(score=None if len(calls) == 1 else .3)
+
+    monkeypatch.setattr("lumen_studio.study.outputs.measure_working", measure)
+    def compare(row):
+        return compare_reference("Final Boss", row, rubric, measure_reference=outputs.with_objective)
+
+    assert compare(dict(current, pairs=current["pairs"][1:]))["decision"] == "reference_unmeasured"
+    assert not calls
+    assert compare(current)["decision"] == "reference_unmeasured"
+    matched = compare(current)
+    assert matched["decision"] == "exceeds_reference"
+    assert read(matched["reference_observation"])["measurement"]["score"] == matched["reference_score"] == .3
+    assert compare(dict(current, objective_score=.1))["decision"] == "retain_reference"
+    assert len(calls) == 2
 
 
 def test_published_reference_binds_all_three_rubrics_to_the_original_images():

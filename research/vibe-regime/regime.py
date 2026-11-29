@@ -12,7 +12,7 @@ import sys
 CODE = Path(__file__).resolve().parent
 sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
-from lumen_studio.contracts import atomic_json, digest
+from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.study.boss_targets import SCENE_LAYOUT, add_boss_scenes
 from lumen_studio.study.judge import StudyJudge, provider_identity
@@ -119,9 +119,12 @@ def collect(out, spec, pool, reader, attempts):
 @contextmanager
 def loaded(rt, out, step, raw):
     """Install one saved RAW and hand back a function that renders a panel at a constant alpha."""
+    if file_hash(raw["path"]) != raw["sha256"]:
+        raise ValueError("Retained RAW differs from the selected checkpoint")
     adapter = ParticleAdapter(rt.transformer).to(rt.device)
     meta = adapter.load_export(raw["path"], model_identity=rt.identity)
-    assert meta["step"] == step and meta["weights"] == "live"
+    if meta["step"] != step or meta["weights"] != "live":
+        raise ValueError("Expected live RAW weights at the selected step")
     adapter.requires_grad_(False).eval()
     key = f"regime-{step}"
     rt.mixer.add(key, adapter)
@@ -185,9 +188,19 @@ def contact_sheet(pairs, path, width=256, columns=4):
     for index, (off, on) in enumerate(pairs):
         x, y = (index % columns) * width, (index // columns) * 2 * width
         for image, dy in ((off, 0), (on, width)):
+            if file_hash(image["path"]) != image["sha256"]:
+                raise ValueError("Contact sheet image differs from its measured SHA256")
             with Image.open(image["path"]) as picture_:
                 sheet.paste(picture_.convert("RGB").resize((width, width), Image.Resampling.LANCZOS), (x, y + dy))
     sheet.save(path, quality=88)
+
+
+def retained_curve(fit_directory, requested):
+    available = {int(p.stem): p for p in fit_directory.glob("*.json") if p.stem.isdecimal()}
+    steps = [int(value) for value in requested.split(",")]
+    if not set(steps).issubset(available):
+        raise ValueError(f"Requested curve steps {steps} must be retained fit checkpoints: {sorted(available)}")
+    return [(step, read(available[step])["raw"]) for step in steps]
 
 
 def fit(out, cache, watched, rates, updates, horizon):
@@ -267,9 +280,9 @@ def run(root, vibe, provider=None):
             if requested := os.environ.get("ANIMA_REGIME_CURVE"):
                 choice = out.root / f"regime-rates-{updates}.json"
                 chosen = read(choice)["rates"] if choice.exists() else rates
+                checkpoints = retained_curve(arm_path(out.root, chosen) / "fit", requested)
                 ranking = reader.baseline_cases(spec["ranking"])
-                for step in map(int, requested.split(",")):
-                    raw = read(arm_path(out.root, chosen) / "fit" / f"{step}.json")["raw"]
+                for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
                         found = search(root, render, pool, reader, step, raw, search_cases)
                         ranked = reader.panel(pool, ranking, render(ranking, found["alpha"]))

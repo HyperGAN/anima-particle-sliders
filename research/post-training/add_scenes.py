@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from itertools import combinations
 from statistics import fmean
+import os
 import subprocess
 import sys
 
@@ -26,7 +27,7 @@ from lumen_studio.study.outputs import Outputs, read
 from campaign import CODE, PARENT_STUDY, POLICY, ROOT, open_runtime
 from teacher_score import measure, repeat
 
-CV_PYTHON = "/mnt/nvme/ai/conda/anaconda3/bin/python3"
+CV_PYTHON = os.environ.get("ANIMA_MATTE_PYTHON") or sys.executable
 name = sys.argv[1]
 spec = POLICY["targets"][name]
 parent = TargetCache(PARENT_STUDY / POLICY["parent"]["cache"] if spec["parent"] == "original"

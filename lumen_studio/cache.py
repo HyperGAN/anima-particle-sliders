@@ -1,7 +1,10 @@
 """Resumable CPU shards: both teachers at every state on both frozen paths."""
 from collections import OrderedDict
+from contextlib import contextmanager
+import fcntl
 from pathlib import Path
 import json
+import tempfile
 import time
 
 import torch
@@ -12,9 +15,46 @@ from .dataset import validate_manifest
 
 def save_tensor_file(path, values):
     path = Path(path)
-    temp = path.with_suffix(".tmp")
-    torch.save(values, temp)
-    temp.replace(path)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".tensor-") as staging:
+        # Keep the archive member names deterministic when publishing a new tensor file.
+        temp = Path(staging) / path.with_suffix(".tmp").name
+        torch.save(values, temp)
+        temp.replace(path)
+
+
+@contextmanager
+def _cache_lock(directory, mode=fcntl.LOCK_EX):
+    with (directory / ".cache.lock").open("a") as lock:
+        fcntl.flock(lock, mode)
+        yield
+
+
+def _cached_tensor(path, indexed_hash=None):
+    """Reuse only bytes bound to an existing index or a completed shard receipt."""
+    receipt = path.with_suffix(".sha256")
+    with _cache_lock(path.parent, fcntl.LOCK_SH):
+        expected = indexed_hash
+        if expected is None and receipt.is_file():
+            expected = json.loads(receipt.read_text())
+        if expected is None or not path.is_file():
+            return None
+        if file_hash(path) != expected:
+            return None
+        return torch.load(path, map_location="cpu", weights_only=True), expected
+
+
+def _save_cached_tensor(path, values, indexed_hash=None):
+    with _cache_lock(path.parent):
+        receipt = path.with_suffix(".sha256")
+        if receipt.is_file() and path.is_file():
+            # A concurrent preparation may have finished this key first.
+            expected = indexed_hash or json.loads(receipt.read_text())
+            if file_hash(path) == expected:
+                return expected
+        save_tensor_file(path, values)
+        sha256 = file_hash(path)
+        atomic_json(receipt, sha256)
+        return sha256
 
 
 @torch.no_grad()
@@ -27,9 +67,14 @@ def prepare_targets(runtime, manifest, variation, directory, *, resolution=512, 
                     layout="both-trajectories/all-positions/full-velocity/shared-state-v1")
     fingerprint = digest(identity)
     identity_path = directory / "identity.json"
-    if identity_path.exists() and json.loads(identity_path.read_text()) != identity:
-        raise ValueError("Cache settings or provenance changed")
-    atomic_json(identity_path, identity)
+    with _cache_lock(directory):
+        if identity_path.exists() and json.loads(identity_path.read_text()) != identity:
+            raise ValueError("Cache settings or provenance changed")
+        atomic_json(identity_path, identity)
+    # Completed pre-receipt caches already have authoritative hashes in their index.
+    index_path = directory / "index.json"
+    indexed_hashes = ({s["path"]: s["sha256"] for s in json.loads(index_path.read_text())["shards"]}
+                      if index_path.exists() else {})
     rows = [r for r in manifest["rows"] if r["variation"] == variation]
     neutral_dir = directory.parent.parent / "neutral-cache"
     neutral_dir.mkdir(parents=True, exist_ok=True)
@@ -41,18 +86,21 @@ def prepare_targets(runtime, manifest, variation, directory, *, resolution=512, 
             for seed in row["seeds"]:
                 name = f"{row['id']}-{seed}.pt"
                 path = directory / name
-                if path.exists():
-                    data = torch.load(path, map_location="cpu", weights_only=True)
-                    if data["fingerprint"] != fingerprint or data["row"] != row or len(data["records"]) != 20:
+                cached = _cached_tensor(path, indexed_hashes.get(name))
+                if cached is not None:
+                    data, sha256 = cached
+                    if data["fingerprint"] != fingerprint or data["row"] != row or data["seed"] != seed or len(data["records"]) != 20:
                         raise ValueError(f"Invalid cache shard {name}")
+                    del data, cached
                 else:
                     records = []
                     initial = runtime.noise(seed, resolution, resolution)
                     neutral_key = digest(dict(model=runtime.identity, prompt=row["neutral"], seed=seed,
                                               resolution=resolution, steps=10))
                     neutral_path = neutral_dir / f"{neutral_key}.pt"
-                    cached_neutral = (torch.load(neutral_path, map_location="cpu", weights_only=True)
-                                      if neutral_path.exists() else None)
+                    cached_neutral = _cached_tensor(neutral_path)
+                    if cached_neutral is not None:
+                        cached_neutral = cached_neutral[0]
                     neutral_records = []
                     first_pair = None
                     for trajectory in ("neutral", "positive"):
@@ -79,10 +127,10 @@ def prepare_targets(runtime, manifest, variation, directory, *, resolution=512, 
                                 latent=latent.cpu().clone(), neutral=vn.cpu(), positive=vp.cpu()))
                             latent = runtime.step(sched, vn if trajectory == "neutral" else vp, timestep, latent)
                     if cached_neutral is None:
-                        save_tensor_file(neutral_path, neutral_records)
-                    save_tensor_file(path, dict(fingerprint=fingerprint, row=row, seed=seed,
-                        embedding=neutral.cpu(), positive_embedding=positive.cpu(), records=records))
-                shards.append(dict(path=name, sha256=file_hash(path), count=20, row=row["id"], seed=seed))
+                        _save_cached_tensor(neutral_path, neutral_records)
+                    sha256 = _save_cached_tensor(path, dict(fingerprint=fingerprint, row=row, seed=seed,
+                        embedding=neutral.cpu(), positive_embedding=positive.cpu(), records=records), indexed_hashes.get(name))
+                shards.append(dict(path=name, sha256=sha256, count=20, row=row["id"], seed=seed))
                 if progress:
                     progress(len(shards), sum(len(r["seeds"]) for r in rows))
     index = dict(identity=identity, input_fingerprint=fingerprint,

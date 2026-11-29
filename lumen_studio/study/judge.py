@@ -46,13 +46,13 @@ def provider_decision(provider, receipts, role, images, state, questions):
                 if "answers" in reply:
                     try:
                         values = _response_values({"answers": reply["answers"]}, questions)
-                    except (ValueError, TypeError, KeyError):
+                    except (ValueError, TypeError, KeyError, ZeroDivisionError):
                         return None
                 else:
-                    if (set(reply) != set(questions) or
-                            any(type(v) not in (int, float) or not 0 <= v <= 1 for v in reply.values())):
-                        return None
                     values = reply
+                if (not isinstance(values, dict) or set(values) != set(questions)
+                        or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in values.values())):
+                    return None
                 atomic_json(path, dict(request=binding, values=values, values_sha256=digest(values)))
                 return values
             if delay is not None:

@@ -31,7 +31,7 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
     unpacked, = extracted.iterdir()
     # The installed source archive must contain both current build entry points.
     for name in ('requirements.txt', 'requirements-comfy.txt', 'requirements-legacy.txt',
-                 'core.lock.json', 'INSTALL-COHORTS.md',
+                 'core.lock.json', 'core-legacy.lock.json', 'INSTALL-COHORTS.md',
                  'CORE081-CPU.md', 'PUBLICATION-STATUS.md', 'pytest.ini', '__init__.py',
                  'ACCELERATE-ADVISORY.md', 'CLEAN-INSTALL-CPU.md', 'MODERN-CORE-A794.md',
                  'release_tools/build.py', 'data/release-samples.json',

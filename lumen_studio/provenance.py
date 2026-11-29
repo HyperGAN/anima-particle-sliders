@@ -110,7 +110,11 @@ def verify_environment():
         if requirement.specifier and dist.version not in requirement.specifier:
             raise ValueError(f"Pinned environment mismatch: {requirement.name} {dist.version}")
         if requirement.url and "git+" in requirement.url:
-            expected = requirement.url.rsplit("@", 1)[-1]
+            from urllib.parse import parse_qs, urlsplit
+            parsed = urlsplit(requirement.url)
+            expected = parsed.path.rsplit("@", 1)[-1]
+            subdirectory = parse_qs(parsed.fragment).get("subdirectory", [None])[0]
             source = json.loads(dist.read_text("direct_url.json") or "{}")
-            if source.get("vcs_info", {}).get("commit_id") != expected:
+            if (source.get("vcs_info", {}).get("commit_id") != expected
+                    or source.get("subdirectory") != subdirectory):
                 raise ValueError(f"Source revision mismatch: {requirement.name}")

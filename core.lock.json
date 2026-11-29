@@ -1,13 +1,10 @@
 {
   "repository": "https://github.com/HyperGAN/particle-sliders",
-  "commit": "a119ca1ecd3d5d6c437065839d22739b04f2f4d8",
+  "commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
   "subdirectory": "packages/particle-sliders-core",
   "package": "particle-sliders-core",
-  "version": "0.3.0",
+  "version": "0.15.3",
   "import": "particle_sliders",
   "entry_point": "winning_formulation",
-  "architecture_id": "gmix",
-  "formulation_id": "particle-gmix-1600-v2",
-  "formulation_provisional": true,
-  "note": "requirements.txt and particle_sliders.winning_formulation() are the source of truth. File hashes from the retired mikkel/sliders-conceptmod concept-slider-core package are not."
+  "architecture_id": "gmix"
 }

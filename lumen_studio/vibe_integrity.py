@@ -64,9 +64,13 @@ def _check(judge, image, defects=DEFECTS, structure_details=STRUCTURE_DETAILS):
     )
     if checks is None:
         return {"status": "unmeasured", "checks": None}
+    def probability(value):
+        return value if type(value) in (int, float) and 0 <= value <= 1 else None
+
+    checks = {name: probability(checks.get(name)) for name in defects}
     details = None
-    for name, probability in list(checks.items()):
-        if 0.5 <= probability < 0.8:
+    for name, value in list(checks.items()):
+        if value is not None and 0.5 <= value < 0.8:
             if name == "broken_structure":
                 details = judge._decide(
                     (image,),
@@ -76,14 +80,17 @@ def _check(judge, image, defects=DEFECTS, structure_details=STRUCTURE_DETAILS):
                         for key, text in structure_details.items()
                     },
                 )
-                checks[name] = max(details.values()) if details else None
+                known = [probability(details.get(key)) for key in structure_details] if details else []
+                # One confirmed defect is sufficient; missing details cannot certify a pass.
+                highest = max((p for p in known if p is not None), default=None)
+                checks[name] = highest if highest is not None and (highest >= .8 or None not in known) else None
             else:
                 independently = judge._decide(
                     (image,),
                     "Look at the actual visible structures before deciding.",
                     {name: {"type": "noul", "instructions": defects[name]}},
                 )
-                checks[name] = independently[name] if independently else None
+                checks[name] = probability(independently.get(name)) if independently else None
     known = [p for p in checks.values() if p is not None]
     status = (
         "fail"

@@ -11,6 +11,7 @@ from particle_sliders.strength_schedule import interval_strengths
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import file_pin
 from ..backends.anima import TurboRuntime
+from .objectives import MATCHED_GAIN, selection_score
 from .outputs import read, sample_adapter
 
 
@@ -19,9 +20,12 @@ def qualified_strength(outcome):
         raise ValueError("Expected a RAW slider")
     setting = outcome["strength"]
     final = outcome["confirmation"]
+    objective = setting.get("objective", MATCHED_GAIN)
+    value = selection_score(final, objective)
     if (
         final["status"] != "pass"
-        or not final["mean_gain"] > 0
+        or setting.get("status", "pass") != "pass"
+        or value is None or not value > 0
         or any(
             final[key] != setting[key]
             for key in ("raw", "alpha", "profile", "gains", "sigmas")

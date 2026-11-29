@@ -33,6 +33,12 @@ def test_full_field_includes_explicit_cue_at_every_position():
         result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
         torch.testing.assert_close(result, after * .65 + 4. * .35)
 
+    # A cue cancelling the positive direction contributes no residual dose.
+    runtime.predict = lambda latent, timestep, embedding: -after * (.65 / .35)
+    for position in (0, 9):
+        result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
+        torch.testing.assert_close(result, before, rtol=0, atol=1e-6)
+
 
 def test_unmeasured_off_never_scores_and_requested_lighting_is_allowed(regime, tmp_path):
     from PIL import Image
@@ -158,12 +164,12 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
     monkeypatch.setattr(training, "open_training", resume)
     monkeypatch.setattr(training, "resolve_rates", lambda *a: rates)
     watched = []
-    def compare(cases, variation, raw, alpha, profile, *, owner):
-        watched.append(Path(raw.path).name)
+    def compare(cases, variation, raw, alpha, profile, *, owner, integrity_only):
+        watched.append((Path(raw.path).name, integrity_only))
         return dict(raw=asdict(raw), mean_gain=.3, status="pass")
     outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
     result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4)
-    assert watched == ["RAW3", "RAW5", "RAW7"]
+    assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
     assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
     assert read(arm / "updates/000003.json")["raw"] == asdict(owner.entry_RAW)
 
@@ -392,3 +398,19 @@ def test_provider_sdk_errors_retry_and_fatal_http_status_propagates(monkeypatch,
     with pytest.raises(SDKError):
         ask("another shot")
     assert len(attempts) == 4
+
+def test_curve_lists_retained_steps_and_sheet_rejects_replaced_image(regime, tmp_path):
+    from PIL import Image
+
+    fit = tmp_path / "fit"
+    for step in (112, 224, 336, 448):
+        atomic_json(fit / f"{step}.json", {"raw": {"sha256": str(step)}})
+    assert regime.retained_curve(fit, "224,112")[0] == (224, {"sha256": "224"})
+    with pytest.raises(ValueError, match=r"112, 224, 336, 448"):
+        regime.retained_curve(fit, "128,256")
+    path = tmp_path / "preview.png"
+    Image.new("RGB", (16, 16)).save(path)
+    saved = asdict(file_pin(path))
+    Image.new("RGB", (16, 16), "red").save(path)
+    with pytest.raises(ValueError, match="measured SHA256"):
+        regime.contact_sheet([(saved, saved)], tmp_path / "sheet.jpg")

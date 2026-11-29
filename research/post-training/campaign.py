@@ -8,8 +8,8 @@ CODE = Path(__file__).resolve().parent
 POLICY = json.loads((CODE / "policy.json").read_bytes())
 # The campaign directory holds this checkout as ``product`` next to its outputs.
 ROOT = Path(os.environ.get("ANIMA_POST_TRAINING_ROOT", CODE.parents[2])).resolve()
-PARENT_STUDY = Path(os.environ.get("ANIMA_PARENT_STUDY", POLICY["parent"]["study"]))
-MODEL = "/mnt/nvme/sliders/qualification/models/anima-turbo-v11"
+PARENT_STUDY = Path(os.environ.get("ANIMA_PARENT_STUDY", ROOT.parent / POLICY["parent"]["study"]))
+MODEL = os.environ.get("SLIDERS_ANIMA_MODEL") or str(ROOT / "model")
 
 
 def parent_arm():
