@@ -307,6 +307,26 @@ def study_panels(spec, concept, root):
     return current, bool(extra)
 
 
+def load_study_spec(args, root):
+    spec = read(args.spec)
+    names = {key.casefold(): key for key in spec["concepts"]}
+    concept = args.vibe.strip()
+    if concept.casefold() in names:
+        return spec, names[concept.casefold()]
+    bundled = Path(__file__).resolve().parents[2] / "configs/anima/adult-study.json"
+    if args.spec.resolve() != bundled or not concept:
+        raise ValueError("--vibe must name a concept in --spec")
+    from .scene_prompts import current_spec
+    from .scene_questions import build
+    scenes = current_spec(root / "phrase", concept)
+    config = dict(effect=build(concept)["rubric"], neutral_ceiling=.35, scene_phrase=True,
+                  teachers=[dict(neutral=s["neutral"], seed=s["seed"],
+                                 treatments=[t["positive"] for t in s["treatments"]]) for s in scenes["teaching"]])
+    groups = {key: [dict(prompt=s["neutral"], seed=s["seed"]) for s in scenes[group]]
+              for key, group in (("rates", "watched"), ("steps", "search"), ("confirm", "confirmation"))}
+    return dict(concepts={concept: config}, validation=groups), concept
+
+
 def run(args):
     import torch
     from ..backends.anima import TurboRuntime
@@ -316,11 +336,7 @@ def run(args):
     from particle_sliders.candidate_failure import FileRecord
 
     root = args.out.resolve()
-    spec = read(args.spec)
-    names = {k.casefold(): k for k in spec["concepts"]}
-    if args.vibe.casefold() not in names:
-        raise ValueError("--vibe must name a concept in --spec")
-    concept = names[args.vibe.casefold()]
+    spec, concept = load_study_spec(args, root)
     config = spec["concepts"][concept]
     groups, always_check_rates = study_panels(spec, concept, root)
     if not 1 <= args.min_teachers <= len(config["teachers"]):
@@ -390,6 +406,9 @@ def run(args):
         else:
             atomic_json(policy, dict(objective=objective, protocol=bound_protocol(objective)))
         outputs = Outputs(root, rt, concept, config["effect"], objective=objective)
+        if config.get("scene_phrase"):
+            from ..vibe_integrity import FrameIntegrity
+            outputs.integrity = FrameIntegrity(root / "judgments", scene=True)
         calibration = outputs.integrity.calibrate()
         atomic_json(root / "detector.json", calibration)
         if not calibration["passed"]:
@@ -422,7 +441,8 @@ def run(args):
                     raise ValueError(
                         "Selected teacher image or integrity decision differs"
                     )
-        panels = validation_panels(outputs, groups, args.collection_attempts)
+        panels = validation_panels(outputs, groups, args.collection_attempts,
+                                   max_neutral=config["neutral_ceiling"] if config.get("scene_phrase") else 1.)
         if always_check_rates:
             present = {(case["prompt"], case["seed"]) for case in panels["rates"]}
             if any(

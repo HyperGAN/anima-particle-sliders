@@ -1,0 +1,274 @@
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from lumen_studio.contracts import atomic_json, file_hash
+from lumen_studio.study import training
+from lumen_studio.study.outputs import Unmeasured, read
+from lumen_studio_scoped.training import file_pin
+
+
+@pytest.fixture
+def regime(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "research/vibe-regime"))
+    import regime
+    return regime
+
+
+def test_full_field_includes_explicit_cue_at_every_position():
+    from lumen_studio.study.boss_targets import field_context, target_field, SCENE_METHOD
+    runtime = SimpleNamespace(device="cpu", encode=lambda prompt: {"evening": 4.}[prompt],
+                              predict=lambda latent, timestep, embedding: torch.full_like(latent, embedding))
+    row = dict(selection={k: dict(output=dict(sha256=k)) for k in ("positive", "neutral")})
+    recipe = dict(method=SCENE_METHOD, rows={"positive": dict(neutral_sha256="neutral", explicit="evening")})
+    context = field_context(runtime, recipe, None, row, (2, 2))
+    before = torch.zeros(2, 2)
+    after = torch.tensor([[.5, 1.], [1.5, 2.]])
+    for position in range(10):
+        result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
+        torch.testing.assert_close(result, after * .65 + 4. * .35)
+
+
+def test_unmeasured_off_never_scores_and_requested_lighting_is_allowed(regime, tmp_path):
+    from PIL import Image
+    from particle_sliders.candidate_failure import FileRecord
+    asked = regime.questions.build("Soft evening light")
+    assert set(asked) == {"effect", "pair", "rubric"}
+    img = tmp_path / "studio.png"
+    Image.new("RGB", (256, 256)).save(img)
+    ref = asdict(FileRecord.from_path(img))
+    calls = []
+    def decide(images, state, questions):
+        calls.append((len(images), set(questions)))
+        return {next(iter(questions)): 1.}
+    reader = regime.SceneReader(SimpleNamespace(
+        judge=SimpleNamespace(_decide=decide), drawing=SimpleNamespace(broken=lambda p: .02),
+        integrity=SimpleNamespace(check=lambda _: {"status": "pass"})), asked)
+    baseline = dict(effect=None, broken=.02, structure="pass")
+    assert reader.measure(ref, ref, baseline)["case"] is None
+    row = reader.measure(ref, ref, baseline | {"effect": .1})
+    assert row["case"] == pytest.approx(.98)
+    assert calls == [(1, {"effect"}), (2, {"matched"})] * 2
+
+
+def test_collection_cap_shared_off_and_resume(regime, tmp_path, monkeypatch):
+    monkeypatch.setattr(regime, "LIMIT", 1)
+    scene = dict(id="hall", neutral="before", seed=1, framing="wide", treatments=[
+        dict(positive=f"after {n}", explicit=f"cue {n}") for n in range(3)])
+    spec = dict(teaching=[scene], vibe="lighting")
+    png = tmp_path / "image.png"
+    png.write_bytes(b"fixture")
+    out = SimpleNamespace(root=tmp_path, image=lambda *args: file_pin(png))
+    calls = []
+    def baseline(ref):
+        calls.append(ref)
+        return dict(effect=.1, structure="pass", broken=0.)
+    def measure(off, on, baseline):
+        return dict(original=.1, boss=.9, matched=.9, quality=1, case=1,
+                    baseline_structure="pass", candidate_structure="fail" if len(calls) <= 2 else "pass")
+    reader = SimpleNamespace(single=baseline, measure=measure)
+    with ThreadPoolExecutor(2) as pool:
+        with pytest.raises(RuntimeError, match="after 2 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 2)
+        assert len(calls) == 2 and not (tmp_path / "teachers.json").exists()
+        with pytest.raises(RuntimeError, match="after 2 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 2)
+        result = regime.collect(out, spec, pool, reader, 3)
+    assert len(calls) == 3 and len(result["kept"]) == 1
+    assert result["kept"]["hall"]["seed"] == 1 + 104729 * 2
+
+
+@pytest.mark.parametrize("peak", [.3, 3.4])
+def test_scene_search_brackets_real_peak_and_excludes_failed_strengths(regime, tmp_path, peak):
+    def panel(pool, cases, alpha):
+        return dict(status="fail" if alpha >= 4 else "pass", score=1 if alpha >= 4 else 1 / (1 + abs(peak-alpha)))
+    result = regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel), 448,
+                           {"sha256": "weights"}, {"case": "OFF"})
+    assert result["alpha"] == pytest.approx(peak, abs=1/32)
+    with pytest.raises(Unmeasured, match="No intact strength"):
+        regime.search(tmp_path, lambda *a: None, None, SimpleNamespace(panel=lambda *a: dict(status="pass", score=0.)),
+                      448, {"sha256": "different weights"}, {"case": "OFF"})
+
+
+def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path):
+    def publish(step, corrupt=False):
+        path = tmp_path / f"RAW{step}.safetensors"
+        path.write_bytes(str(step).encode())
+        raw = asdict(file_pin(path))
+        for suffix, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
+            atomic_json(path.with_suffix(suffix), {key: "wrong" if corrupt else raw["sha256"], "completed_steps": step})
+        return regime.export_slider(tmp_path, "../../80s/90s anime", raw, .5, step,
+                                    lambda p: p.write_bytes(str(step).encode()), {"updates": step})
+    weights = publish(448)
+    assert weights.parent == tmp_path / "slider"
+    assert publish(640) == weights and weights.read_bytes() == b"640"
+    with pytest.raises(ValueError, match="selected RAW"):
+        publish(700, corrupt=True)
+    assert read(weights.parent / "use.json")["raw_sha256"] == file_hash(weights)
+    assert all(read(weights.with_suffix(s))["completed_steps"] == 640 for s in (".scoped.json", ".engine.json"))
+    assert read(tmp_path / "result.json")["updates"] == 640
+    assert (weights.parent / "samples.jpg").read_bytes() == b"640"
+
+
+def test_provider_normalizes_typed_scores_and_retries_transients(monkeypatch, tmp_path):
+    from urllib.error import HTTPError
+    from lumen_studio.study import judge, working_score
+    responses = iter([HTTPError("test", 503, "", {}, None), None,
+                      {"answers": {"broken_drawing": {"type": "score", "score": 3}}}])
+    monkeypatch.setattr(judge.time, "sleep", lambda _: None)
+    provider = SimpleNamespace(config={"model": "first"}, decide=lambda *args: next(responses))
+    for _ in range(2):
+        assert working_score.DrawingReader(tmp_path, provider=provider).tile(b"x") == .75
+    provider.config = {"model": "second"}
+    for value in (None, {"broken_drawing": float("nan")}, {"broken_drawing": 4}, {"wrong": 1}):
+        provider.decide = lambda *_, v=value: v
+        assert working_score.DrawingReader(tmp_path, provider=provider).tile(b"x") is None
+
+
+def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path, monkeypatch):
+    rates = dict(g=.01, d=.02, particle=.03)
+    arm = training.arm_path(tmp_path, rates)
+    cache = SimpleNamespace(index=dict(identity={"variation": "scene"}, fingerprint="cache"))
+    def pin(name):
+        path = tmp_path / name
+        path.write_text(name)
+        return file_pin(path)
+    atomic_json(arm / "cursor.json", dict(step=3, full=asdict(pin("FULL3")), rates=rates))
+    owner = SimpleNamespace(step=3, game=SimpleNamespace(recipe=SimpleNamespace(
+        effective_critic_formulation="empf", reg_every=1)), entry_RAW=pin("RAW3"))
+    def update():
+        owner.step += 1
+        return dict(step=owner.step)
+    def resume(*args, **kw):
+        assert kw["mode"] == "resume" and kw["total_steps"] == 7
+        return owner
+    owner.close = lambda: None
+    owner.save = lambda: pin(f"FULL{owner.step}")
+    owner.export = lambda unused: pin(f"RAW{owner.step}")
+    owner.update = update
+    monkeypatch.setattr(training, "open_training", resume)
+    monkeypatch.setattr(training, "resolve_rates", lambda *a: rates)
+    watched = []
+    def compare(cases, variation, raw, alpha, profile, *, owner):
+        watched.append(Path(raw.path).name)
+        return dict(raw=asdict(raw), mean_gain=.3, status="pass")
+    outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
+    result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4)
+    assert watched == ["RAW3", "RAW5", "RAW7"]
+    assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
+    assert read(arm / "updates/000003.json")["raw"] == asdict(owner.entry_RAW)
+
+
+def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
+    from lumen_studio.study.objectives import MATCHED_GAIN
+    raw_file = tmp_path / "RAW"
+    raw_file.write_bytes(b"test")
+    raw = file_pin(raw_file)
+    cases = [dict(prompt="test", seed=1)]
+    def compare(panel, variation, source, alpha, profile, **kw):
+        return dict(raw=asdict(raw), alpha=alpha, gains=[alpha]*10, profile=profile,
+                    status="pass" if alpha <= 1 else "fail", mean_gain=alpha,
+                    pairs=[dict(case=c) for c in panel])
+    out = SimpleNamespace(root=tmp_path, objective=MATCHED_GAIN, compare=compare)
+    best = training.calibrate_constant(out, {"steps": cases}, "test", raw)
+    assert best["alpha"] == 1 and best["status"] == "pass"
+    training.validate_calibration(tmp_path, best, cases, out)
+    assert all(v is None for a, v in read(tmp_path / "strengths-reservation.json")["trials"] if a > 1)
+
+
+def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatch):
+    """Exercise the live driver's training, search, verification and continuation boundaries."""
+    from contextlib import contextmanager
+    from PIL import Image
+
+    phrase = "80s/90s evening light"
+    base = dict(id="kitchen", neutral="kitchen", seed=17, framing="wide")
+    scenes = {group: [dict(base, id=group, neutral=group)]
+              for group in ("search", "ranking", "confirmation", "watched")}
+    scenes["teaching"] = [dict(base, treatments=[dict(positive="evening kitchen", explicit="glowing kitchen")])]
+    spec = dict(vibe=phrase, **scenes)
+    runtime = SimpleNamespace(close=lambda: None)
+    observed = []
+    monkeypatch.setattr(regime, "current_spec", lambda *a: spec)
+    monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
+    monkeypatch.setattr(regime, "LIMIT", 1)
+    monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
+    def picture(self, prompt, seed, **kwargs):
+        path = self.root / (prompt + ".png")
+        Image.new("RGB", (256, 256)).save(path)
+        return file_pin(path)
+    monkeypatch.setattr(regime.WatchedOutputs, "image", picture)
+    monkeypatch.setattr(regime.SceneReader, "single", lambda *a: dict(effect=.1, structure="pass", broken=0.))
+    failed = set()
+    def measure(self, off, on, baseline):
+        group = Path(off["path"]).stem
+        observed.append(group)
+        return dict(on=on, original=.1, boss=.9, candidate_structure="fail" if group in failed else "pass",
+                    baseline_structure="pass", quality=1., matched=1., case=0. if group in failed else 1.)
+    monkeypatch.setattr(regime.SceneReader, "measure", measure)
+    def targets(runtime, parent, destination, teachers, *, variation, whole_scene):
+        assert whole_scene and list(teachers) == ["kitchen"]
+        return "scene targets"
+    monkeypatch.setattr(regime, "add_boss_scenes", targets)
+    def train(out, cache, panels, rates, updates, phase, **kw):
+        assert cache == "scene targets" and panels["steps"][0]["prompt"] == "watched"
+        weights = tmp_path / f"raw{updates}.safetensors"
+        weights.write_bytes(f"step {updates}".encode())
+        raw = asdict(file_pin(weights))
+        for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
+            atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
+        return dict(raw=raw, status="pass")
+    monkeypatch.setattr(regime, "train", train)
+    @contextmanager
+    def load(rt, out, updates, raw):
+        yield lambda cases, alpha: {k: asdict(out.image("on-" + k, c["seed"])) for k, c in cases.items()}
+    monkeypatch.setattr(regime, "loaded", load)
+    monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
+    regime.run(tmp_path, phrase)
+    result = read(tmp_path / "result.json")
+    assert result["confirmation"]["status"] == "pass" and result["updates"] == 7
+    assert "kitchen" in observed and "confirmation" in observed
+    failed.add("confirmation")
+    monkeypatch.setenv("ANIMA_REGIME_UPDATES", "11")
+    with pytest.raises(Unmeasured, match="failed confirmation"):
+        regime.run(tmp_path, phrase)
+    assert read(tmp_path / "result.json") == result
+    assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(result["slider"])
+    assert read(tmp_path / "verification/11/confirmation.json")["status"] == "fail"
+
+
+def test_prompt_provider_recovers_custom_transport_and_fenced_response(monkeypatch, tmp_path):
+    from lumen_studio.study import scene_prompts as writer
+    calls = []
+    def chat(body):
+        calls.append(True)
+        if len(calls) == 1:
+            raise RuntimeError("temporary transport error")
+        payload = json.dumps(dict(scenes=[dict(id="x", neutral="An empty original interior")]))
+        return dict(choices=[dict(message=dict(content="```json\n" + payload + "\n```"))])
+    monkeypatch.setattr(writer.time, "sleep", lambda _: None)
+    reply = writer.generate_batch(dict(model="fixture", instructions="write"), dict(
+        idea="Soft evening light", split="search", scenes=[dict(id="x")]),
+        lambda w, i: writer.request_batch(w, i, provider=SimpleNamespace(chat=chat)))
+    assert len(calls) == 2 and reply["scenes"][0]["id"] == "x"
+
+
+def test_study_cli_authors_unlisted_phrase_and_honors_explicit_spec(monkeypatch, tmp_path):
+    from lumen_studio.study import cli, scene_prompts
+    phrase = "soft evening light"
+    args = cli.arguments(["--vibe", phrase, "--model-dir", "model", "--out", str(tmp_path)])
+    groups = {g: [dict(seed=i, neutral=g, treatments=[dict(positive="evening")])]
+              for i, g in enumerate(("teaching", "search", "watched", "confirmation"))}
+    monkeypatch.setattr(scene_prompts, "current_spec", lambda root, vibe: groups)
+    spec, name = cli.load_study_spec(args, tmp_path)
+    assert name == phrase and spec["concepts"][name]["scene_phrase"]
+    assert spec["validation"]["confirm"][0]["prompt"] == "confirmation"
+    args.spec = tmp_path / "custom.json"
+    atomic_json(args.spec, dict(concepts={}))
+    with pytest.raises(ValueError, match="concept in --spec"):
+        cli.load_study_spec(args, tmp_path)
