@@ -1,6 +1,8 @@
 """Anima block-union fitting on native diffusion trajectories."""
 from copy import deepcopy
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch
 from torch import nn
@@ -188,15 +190,21 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
     packed = {k: v.half().contiguous() for k, v in net.state_dict().items()}
     if any(not v.isfinite().all() for v in packed.values()):
         raise ValueError("The fitted adapter exceeds the FP16 storage range")
-    save_file(packed, str(output), metadata={"anima": canonical(metadata)})
-    progress(226, "Checking saved weights on a fresh seed")
-    exported = load_for_runtime(runtime, output)
-    test_seed = seed ^ 2
-    score = check_export(runtime, exported, adapters, scales, strengths, prompt, test_seed, width, height)
-    if min(score) <= 0 or not all(math.isfinite(value) for value in score):
-        raise ValueError("Saved weights lost a source contribution on the fresh-seed check")
-    scores.update(check_seed=test_seed, ensemble_retention=score[0], block_retention=score[1:],
-                  validation_ensemble_retention=sweep[alpha])
+    output = Path(output)
+    with TemporaryDirectory(dir=output.parent) as scratch:
+        candidate = Path(scratch) / "union.safetensors"
+        save_file(packed, str(candidate), metadata={"anima": canonical(metadata)})
+        progress(226, "Checking saved weights on a fresh seed")
+        exported = load_for_runtime(runtime, candidate)
+        test_seed = seed ^ 2
+        score = check_export(runtime, exported, adapters, scales, strengths, prompt, test_seed, width, height)
+        if min(score) <= 0 or not all(math.isfinite(value) for value in score):
+            raise ValueError("Saved weights lost a source contribution on the fresh-seed check")
+        scores.update(check_seed=test_seed, ensemble_retention=score[0], block_retention=score[1:],
+                      validation_ensemble_retention=sweep[alpha])
+        # Only the header changes after validation. Publish the exact tested tensor bytes.
+        save_file(packed, str(candidate), metadata={"anima": canonical(metadata)})
+        candidate.replace(output)
     return scores, teacher
 
 
