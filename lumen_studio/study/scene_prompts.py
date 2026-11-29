@@ -222,6 +222,13 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
             identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=inputs))
             receipt = folder / (identity + ".json")
+            if not teaching and not receipt.is_file():
+                # Reuse existing panel batches. For new requests give the writer the literal field names.
+                inputs["response_schema"] = {"scenes": [
+                    {"id": anchor["id"], "neutral": "<distinct standalone neutral image caption as a string>"}
+                    for anchor in anchors]}
+                identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=inputs))
+                receipt = folder / (identity + ".json")
             if receipt.is_file():
                 batch = json.loads(receipt.read_bytes())
             else:
