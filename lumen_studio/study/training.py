@@ -11,7 +11,6 @@ import torch
 from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
 from ..contracts import atomic_json, digest
-from .boss_targets import SCENE_LAYOUT
 from .outputs import Unmeasured, read
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, selection_score
 from .scalar_search import search_constant, verify_search
@@ -41,7 +40,7 @@ def check_native_cache(runtime, cache, request):
                 prediction = runtime.predict(latent, row["timestep"], embedding)
                 if side == "neutral":
                     neutral = prediction
-                elif cache.index["identity"].get("layout") in ("final-boss/late-cues-v1", SCENE_LAYOUT):
+                elif cache.index["identity"].get("layout") == "final-boss/late-cues-v1":
                     from .boss_targets import field_context, target_field
                     context = field_context(runtime, cache.index["identity"]["field_recipe"], cache.directory,
                                             row["row"], latent.shape[-2:])
@@ -157,11 +156,13 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         raise Catastrophe(str(dest / "failure.json"))
     previous = read(cursor) if cursor.exists() else None
     variation = cache.index["identity"]["variation"]
-    if type(budget) is not int or budget < 1:
-        raise ValueError("Training budget must be a positive integer")
-    cut = max(1, budget // 4)
+    cut = budget // 4
+    milestones = (
+        range(cut // 4, cut + 1, cut // 4)
+        if phase == "screen"
+        else range(cut, budget + 1, cut)
+    )
     end = cut if phase == "screen" else budget
-    milestones = {max(1, end * part // 4) for part in range(1, 5)}
     if any(type(n) is not int or not 0 < n <= end for n in observation_steps):
         raise ValueError("Extra observation steps must be within the training budget")
     milestones = set(milestones).union(observation_steps)
@@ -226,12 +227,10 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
             raise ValueError(f"Retained RAW differs at {last_result}")
         return result
-    if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):
+    if previous and not recovered and previous["step"] >= end:
         # A completed single-rate fit can later enter the optional rate screen.
         # Render its committed quarter RAW on the rate panel without replaying an update.
         row = read(dest / "updates" / f"{end:06d}.json")
-        if "raw" not in row:
-            raise Unmeasured(f"No retained RAW at historical update {end}")
         raw = Checkpoint(**row["raw"])
         inference = open_inference(
             rt,
@@ -263,7 +262,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         preset="empf",
         seed=seed,
         batch_size=2,
-        total_steps=max(schedule_horizon or budget, budget),
+        total_steps=schedule_horizon or budget,
         critic_width=32,
         ema_decay=None,
         lr=rates["g"],
@@ -288,14 +287,12 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             atomic_json(cursor, previous)
         if owner.step != previous["step"]:
             raise ValueError("Restored cursor differs from committed FULL")
-        new_milestone = owner.step in milestones and "raw" not in previous
-        if new_milestone:
-            previous["raw"] = asdict(owner.entry_RAW)
-        if recovered or new_milestone:
+        if recovered:
+            if owner.step in milestones and "raw" not in previous:
+                previous["raw"] = asdict(owner.entry_RAW)
             atomic_json(dest / "updates" / f"{owner.step:06d}.json", previous)
             atomic_json(cursor, previous)
-            if recovered:
-                intent.unlink()
+            intent.unlink()
         if owner.step in milestones:
             observe(owner.step, Checkpoint(**previous["raw"]))
         while owner.step < end:
@@ -398,21 +395,29 @@ def recheck_screened_cases(
     return result
 
 
+def eligible_checkpoints(root, rates, horizon):
+    directory = arm_path(root, rates) / "fit"
+    eligible = []
+    for step in range(horizon // 4, horizon + 1, horizon // 4):
+        row = read(directory / f"{step}.json")
+        screened = directory.parent / "fit-screen" / f"{step}.json"
+        if row["status"] == "pass" and (
+            not screened.exists() or read(screened)["status"] == "pass"
+        ):
+            eligible.append(row)
+    if not eligible:
+        raise Unmeasured("No checkpoint has measured intact outputs")
+    return eligible
+
+
 def select_checkpoint(root, rates, horizon, *, outputs=None):
-    """Use the final budgeted RAW for calibration once its integrity is measured."""
-    arm = arm_path(root, rates)
-    path = arm / "fit" / f"{horizon}.json"
-    if not path.is_file():
-        raise Unmeasured(f"Missing final checkpoint at update {horizon}")
-    final = read(path)
-    screened = arm / "fit-screen" / path.name
-    if final["status"] != "pass" or (screened.exists() and read(screened)["status"] != "pass"):
-        raise Unmeasured(f"Final checkpoint at update {horizon} lacks measured intact outputs")
+    rows = eligible_checkpoints(root, rates, horizon)
     if outputs is not None:
-        final = outputs.with_objective(final)
-    if selection_score(final) is None:
-        raise Unmeasured("Final checkpoint lacks a complete selection objective")
-    return final
+        rows = [outputs.with_objective(row) for row in rows]
+    scored = [r for r in rows if selection_score(r) is not None]
+    if not scored:
+        raise Unmeasured("No qualified checkpoint has a complete selection objective")
+    return max(scored, key=selection_score)
 
 
 def select_strength(results, receipt, recheck=None):
@@ -501,12 +506,6 @@ def tune(outputs, cache, panels, selected, *, screened=False, receipt=None):
         owner.close()
 
 
-def calibration_score(row, objective):
-    if row["status"] != "pass":
-        return None
-    return selection_score(row, objective)
-
-
 def calibrate_constant(outputs, panels, variation, raw, *, screened=False, owner=None, receipt=None):
     """Select one constant strength for an already loaded, verified RAW."""
     receipt = receipt or outputs.root / "strengths.json"
@@ -523,34 +522,30 @@ def calibrate_constant(outputs, panels, variation, raw, *, screened=False, owner
             if (row["raw"] != asdict(raw) or row["profile"] != "constant"
                     or row["alpha"] != alpha or row["gains"] != [alpha] * 10):
                 raise ValueError("Alpha selection requires the pinned RAW and ten identical gains")
-            if screened and row["status"] == "pass":
-                panel = outputs.compare(panels["rates"], variation, raw, alpha, "constant", owner=owner)
-                row = dict(row, selection_status=row["status"], rate_panel=panel, status=panel["status"])
             measured[alpha] = row
             atomic_json(receipt, list(measured.values()))
         return measured[alpha]
 
     if {c["prompt"] for c in panels["steps"]} & {c["prompt"] for c in panels.get("confirm", [])}:
         raise ValueError("Alpha search and confirmation prompts overlap")
-    trials = search_constant(lambda a: calibration_score(evaluate(a), objective))
+    trials = search_constant(lambda a: selection_score(evaluate(a), objective))
     available = [a for a in trials if trials[a] is not None]
     if not available:
         raise Unmeasured(f"No complete alpha measurements for {objective}")
     alpha = max(available, key=lambda a: (trials[a], -a))
     verify_search(list(trials.items()), alpha)
     selected = measured[alpha]
+    if screened and selected["status"] == "pass":
+        panel = outputs.compare(panels["rates"], variation, raw, alpha, "constant", owner=owner)
+        selected = dict(selected, selection_status=selected["status"], rate_panel=panel, status=panel["status"])
+        measured[alpha] = selected
+        atomic_json(receipt, list(measured.values()))
     reservation = dict(objective=objective, protocol=bound_protocol(objective),
                        raw_sha256=raw.sha256, cases_sha256=digest(panels["steps"]),
                        trials=[[a, value] for a, value in trials.items()], alpha=alpha)
-    reservation["admission"] = "intact-v1"
     bound = receipt.with_name(receipt.stem + "-reservation.json")
     if bound.exists() and read(bound) != reservation:
-        old = read(bound)
-        same_inputs = all(old.get(key) == reservation[key] for key in ("objective", "protocol", "raw_sha256", "cases_sha256"))
-        if ("admission" in old or not same_inputs or (outputs.root / "confirmation-selection.json").exists()
-                or (outputs.root / "outcome.json").exists()):
-            raise ValueError("Scalar search differs from its reserved objective, RAW or case panel")
-        atomic_json(bound.with_name(bound.stem + "-before-integrity.json"), old)
+        raise ValueError("Scalar search differs from its reserved objective, RAW or case panel")
     atomic_json(bound, reservation)
     return selected
 
@@ -563,17 +558,14 @@ def validate_calibration(root, strength, cases, outputs):
                   raw_sha256=strength["raw"]["sha256"], cases_sha256=digest(cases))
     if any(proof.get(key) != value for key, value in policy.items()):
         raise ValueError("Reserved alpha does not belong to this study objective, RAW and panel")
-    if proof.get("admission") not in (None, "intact-v1"):
-        raise ValueError("Unknown scalar admission policy")
-    historical = "admission" not in proof and (root / "outcome.json").is_file()
     record = []
     for trial in read(root / "strengths.json"):
         alpha = trial["alpha"]
         if (trial["raw"] != strength["raw"] or trial["profile"] != "constant"
                 or trial["gains"] != [alpha] * 10 or [p["case"] for p in trial["pairs"]] != cases):
             raise ValueError("Scalar search contains different weights, intervals or cases")
-        value = selection_score(trial, objective) if historical else calibration_score(trial, objective)
-        if objective in BOUND and selection_score(outputs.with_objective(trial), objective) != selection_score(trial, objective):
+        value = selection_score(trial, objective)
+        if objective in BOUND and selection_score(outputs.with_objective(trial), objective) != value:
             raise ValueError("Stored trial score differs from its bound design observations")
         record.append([alpha, value])
     if record != proof["trials"] or proof["alpha"] != strength["alpha"]:

@@ -40,19 +40,13 @@ STRUCTURE_DETAILS = {
 }
 
 
-SCENE_DEFECTS = dict(DEFECTS, no_readable_image=(
-    "Has the render collapsed largely into texture, color, glare or noise, so recognizable forms and a "
-    "coherent illustration are missing? A readable landscape, interior, object, animal or group is normal."
-))
-
-
-def _check(judge, image, defects=DEFECTS):
+def _check(judge, image):
     checks = judge._decide(
         (image,),
         "Inspect the single finished image for visible rendering failures.",
         {
             name: {"type": "noul", "instructions": prompt}
-            for name, prompt in defects.items()
+            for name, prompt in DEFECTS.items()
         },
     )
     if checks is None:
@@ -74,7 +68,7 @@ def _check(judge, image, defects=DEFECTS):
                 independently = judge._decide(
                     (image,),
                     "Look at the actual visible structures before deciding.",
-                    {name: {"type": "noul", "instructions": defects[name]}},
+                    {name: {"type": "noul", "instructions": DEFECTS[name]}},
                 )
                 checks[name] = independently[name] if independently else None
     known = [p for p in checks.values() if p is not None]
@@ -92,12 +86,11 @@ def _check(judge, image, defects=DEFECTS):
 
 
 class FrameIntegrity:
-    def __init__(self, receipts, *, scene=False):
-        self.defects = SCENE_DEFECTS if scene else DEFECTS
+    def __init__(self, receipts):
         self.judge = StudyJudge(Path(receipts), "Anima structural integrity")
 
     def check(self, image):
-        return _check(self.judge, _Image.read(image), self.defects)
+        return _check(self.judge, _Image.read(image))
 
     def calibrate(self):
         directory = files("lumen_studio").joinpath("calibration")

@@ -31,7 +31,6 @@ from uuid import uuid4
 from PIL import Image
 
 from .design_score import summarize
-from .judge import provider_decision
 
 VERSION = "final-boss-working-v4"
 URL = "https://api.nano-gpt.com/api/v1/decisions"
@@ -101,8 +100,7 @@ class DrawingReader:
 
     def tile(self, raw):
         if self.provider is not None:
-            values = provider_decision(self.provider, self.receipts, "quality", [raw], STATE, QUESTIONS)
-            return None if values is None else values["broken_drawing"]
+            return self.provider.decide("quality", [raw], STATE, QUESTIONS)["broken_drawing"]
         binding = dict(version=VERSION, model=self.model, state=STATE, questions=QUESTIONS,
                        tile=hashlib.sha256(raw).hexdigest())
         key = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
@@ -138,8 +136,7 @@ class DrawingReader:
             value = body["answers"]["broken_drawing"]["score"]
         except (KeyError, TypeError):
             return None
-        maximum = len(QUESTIONS["broken_drawing"]["criteria"]) - 1
-        return value / maximum if type(value) in (int, float) and 0 <= value <= maximum else None
+        return value / (len(QUESTIONS["broken_drawing"]["criteria"]) - 1)
 
     def broken(self, path):
         """Mean reading over the four tiles; zero is clean and one is fragments."""

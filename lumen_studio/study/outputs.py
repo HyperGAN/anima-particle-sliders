@@ -122,11 +122,10 @@ class Outputs:
         result = self.judge._decide(
             images,
             "Image 1 is the neutral source. Image 2 is the proposed target.",
-            {"paired_effect": {"type": "noul", "instructions": EFFECT_QUESTIONS.get(concept,
-                f"Does image 2 clearly strengthen {self.concept!r} within the same shot, allowing the requested changes?")}},
+            {"paired_effect": {"type": "noul", "instructions": EFFECT_QUESTIONS[concept]}},
         )
         probability = result["paired_effect"] if result is not None else None
-        return dict(status=pair_status(PAIR_PROTOCOLS.get(concept, "paired-scene-effect-v1"), probability), paired_effect=probability,
+        return dict(status=pair_status(PAIR_PROTOCOLS[concept], probability), paired_effect=probability,
                     neutral=neutral["output"]["sha256"], positive=positive["output"]["sha256"])
 
     def score(self, record):

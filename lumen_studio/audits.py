@@ -37,16 +37,12 @@ def selection_report(store, root, variation):
     dev_hashes = compatible_manifest_hashes(root, "dev", variation)
     expected = {r["id"] for r in selection_rows(variation)}
     candidates, incomplete = [], []
-    checkpoints = [
-        row for row in store.catalog()
-        if row["variation"] == variation and row["metadata"]["step"] > 0
-        and row["metadata"]["step"] % 400 == 0 and active_checkpoint(row, variation)
-        and row["metadata"].get("manifest_sha256") in train_hashes
-    ]
-    final_step = max((r["metadata"]["step"] for r in checkpoints), default=None)
-    for checkpoint in checkpoints:
+    for checkpoint in store.catalog():
         step = checkpoint["metadata"]["step"]
-        if step != final_step:
+        if (checkpoint["variation"] != variation or step == 0 or step % 400
+                or not active_checkpoint(checkpoint, variation)):
+            continue
+        if checkpoint["metadata"].get("manifest_sha256") not in train_hashes:
             continue
         cases = {}
         for image in images:
@@ -89,8 +85,8 @@ def enqueue_final(store, identity, root):
         selections = {v: selection_report(store, root, v) for v in VARIATIONS}
         if any(s["selected"] is None for s in selections.values()):
             raise ValueError("Every variation needs a qualifying blind development selection")
-        if any(s["selected"]["step"] < 1600 for s in selections.values()):
-            raise ValueError("Finish 1,600 updates and review the final checkpoint before opening the final test")
+        if any({c["step"] for c in s["candidates"]} != {400, 800, 1200, 1600} for s in selections.values()):
+            raise ValueError("Review all four 400-update checkpoints before opening the final test")
         # Test prompts are expanded only after all selections are frozen.
         manifest = compile_manifest("test")
         campaign = dict(model=identity, selections=selections, manifest=manifest,

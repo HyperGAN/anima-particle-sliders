@@ -50,8 +50,6 @@ def collect(outputs, config, concept, minimum, attempts):
         required=minimum,
     )
     protocol = PAIR_PROTOCOLS.get(concept.casefold())
-    if config.get("scene_phrase"):
-        protocol = "paired-scene-effect-v1"
     if protocol:
         identity["pair_check"] = protocol
     variation = "vibe-" + digest(identity)[:16]
@@ -62,8 +60,7 @@ def collect(outputs, config, concept, minimum, attempts):
         for index, scene in enumerate(config["teachers"]):
             if index in used:
                 continue
-            if not config.get("scene_phrase"):
-                scene = replacement_scene(scene, concept, index, trial)
+            scene = replacement_scene(scene, concept, index, trial)
             seed = scene["seed"] + 104729 * trial
             neutral = outputs.score(outputs.image(scene["neutral"], seed))
             evidence = dict(
@@ -163,7 +160,7 @@ def collect(outputs, config, concept, minimum, attempts):
     return manifest
 
 
-def validation_panels(outputs, groups, attempts, *, max_neutral=1.):
+def validation_panels(outputs, groups, attempts):
     path = outputs.root / "validation.json"
     if path.exists():
         panels = read(path)
@@ -185,7 +182,6 @@ def validation_panels(outputs, groups, attempts, *, max_neutral=1.):
                     offset < 0
                     or offset % 104729
                     or case["off"]["integrity"]["status"] != "pass"
-                    or (max_neutral < 1 and case["off"]["judgment"]["score"] > max_neutral)
                 ):
                     raise ValueError(f"Invalid matched case in frozen {name} panel")
                 seen.add(prompt)
@@ -204,7 +200,6 @@ def validation_panels(outputs, groups, attempts, *, max_neutral=1.):
                 if (
                     off["integrity"]["status"] == "pass"
                     and off["judgment"]["score"] is not None
-                    and off["judgment"]["score"] <= max_neutral
                 ):
                     accepted.append(dict(prompt=scene["prompt"], seed=seed, off=off))
                     break

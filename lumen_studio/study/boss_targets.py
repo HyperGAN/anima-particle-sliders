@@ -12,10 +12,6 @@ from ..cache import TargetCache, save_tensor_file
 from ..contracts import atomic_json, digest, file_hash
 
 
-SCENE_METHOD = "whole-scene-all-cues-v1"
-SCENE_LAYOUT = "vibe/" + SCENE_METHOD
-
-
 def subject_matte(path, shape, device):
     with Image.open(path) as image:
         values = np.asarray(image.convert("L"), dtype=np.float32).copy() / 255
@@ -49,8 +45,6 @@ def field_context(runtime, recipe, directory, row, shape):
         raise ValueError(
             "This Final Boss field recipe has no matte and explicit cue for the selected image pair"
         )
-    if recipe.get("method") == SCENE_METHOD:
-        return None, runtime.encode(entry["explicit"]), None
     path = directory / entry["matte"]
     if (
         Path(entry["matte"]).name != entry["matte"]
@@ -72,12 +66,10 @@ def field_context(runtime, recipe, directory, row, shape):
 def target_field(runtime, record, neutral, positive, context):
     weight, embedding, reference = context
     cue = None
-    if weight is None or record["position"] >= 7:
+    if record["position"] >= 7:
         cue = runtime.predict(
             record["latent"].to(runtime.device), record["timestep"], embedding
         )
-    if weight is None:
-        return positive.lerp(cue, 0.35)
     return edited_target(neutral, positive, weight, 0.35, explicit=cue, reference=reference)
 
 
@@ -410,7 +402,7 @@ def quiet_boss_background(runtime, parent, destination, floor, dose=1.0):
 
 
 @torch.no_grad()
-def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, whole_scene=False):
+def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None):
     """Derive a late-cues cache that teaches further scenes beside the parent's.
 
     With no parent, ``scenes`` are the whole teaching set of a new ``variation``.
@@ -421,7 +413,6 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
     field recipe is the parent's. Every parent scene is regenerated through the
     same code and must equal the parent tensors before anything is written.
     """
-    layout = SCENE_LAYOUT if whole_scene else "final-boss/late-cues-v1"
     if parent is None:
         if not variation:
             raise ValueError("A new teaching set names its variation")
@@ -433,8 +424,8 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
             resolution=512,
             steps=10,
             cfg=1,
-            layout=layout,
-            field_recipe=dict(method=SCENE_METHOD if whole_scene else "late-cues-v1", rows={}),
+            layout="final-boss/late-cues-v1",
+            field_recipe=dict(method="late-cues-v1", rows={}),
         )
         earlier = []
     else:
@@ -443,7 +434,7 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
     recipe = json.loads(json.dumps(identity["field_recipe"]))
     known = {shard["row"] for shard in earlier}
     if (
-        identity["layout"] != layout
+        identity["layout"] != "final-boss/late-cues-v1"
         or identity["model"] != runtime.identity
         or not scenes
         or known & set(scenes)
@@ -451,25 +442,25 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
         raise ValueError("Add new scenes to a late-cues cache for this runtime")
     mattes = {}
     for name, scene in scenes.items():
+        matte = Path(scene["matte"])
         for side in ("neutral", "positive"):
             image = scene[f"{side}_image"]
             if file_hash(image["path"]) != image["sha256"]:
                 raise ValueError(f"The {side} image of {name} differs from its record")
         if scene["positive_image"]["sha256"] in recipe["rows"] or Path(name).name != name:
             raise ValueError(f"Scene {name} repeats a teacher image or is not a plain name")
+        mattes[name] = matte.read_bytes()
         recipe["rows"][scene["positive_image"]["sha256"]] = dict(
             neutral_sha256=scene["neutral_image"]["sha256"],
+            matte=f"{name}.png",
+            matte_sha256=file_hash(matte),
             explicit=scene["explicit"],
         )
-        if not whole_scene:
-            matte = Path(scene["matte"])
-            mattes[name] = matte.read_bytes()
-            recipe["rows"][scene["positive_image"]["sha256"]].update(matte=f"{name}.png", matte_sha256=file_hash(matte))
     new_identity = dict(
         identity,
         field_recipe=recipe,
         added_scenes=dict(
-            schema=SCENE_METHOD if whole_scene else "final-boss-added-scenes-v1",
+            schema="final-boss-added-scenes-v1",
             parent_cache=parent and parent.index["fingerprint"],
             rows=sorted(scenes),
         ),
@@ -515,8 +506,9 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
                 parent.directory / shard["path"], map_location="cpu", weights_only=True
             )
             entry = recipe["rows"][data["row"]["selection"]["positive"]["output"]["sha256"]]
-            if not whole_scene:
-                (staged / entry["matte"]).write_bytes((parent.directory / entry["matte"]).read_bytes())
+            (staged / entry["matte"]).write_bytes(
+                (parent.directory / entry["matte"]).read_bytes()
+            )
             records = teacher_records(
                 runtime,
                 data["embedding"].to(runtime.device),
@@ -525,8 +517,7 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
             )
             write(shard, data, records)
         for name, scene in scenes.items():
-            if not whole_scene:
-                (staged / f"{name}.png").write_bytes(mattes[name])
+            (staged / f"{name}.png").write_bytes(mattes[name])
             neutral, positive = runtime.encode(scene["neutral"]), runtime.encode(scene["positive"])
             sides = {
                 side: dict(

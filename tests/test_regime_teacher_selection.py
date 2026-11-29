@@ -14,8 +14,7 @@ def row(scene, seed, scores, chosen=None):
     def image(name):
         return dict(path=f"/images/{name}.png", sha256=name)
 
-    options = [dict(positive=f"edit {i}", explicit=f"cue {i}", image=image(f"{seed}-{i}"), boss=score, case=.75,
-                    original=.2, baseline_structure="pass", candidate_structure="pass", quality=.9, matched=.9)
+    options = [dict(positive=f"edit {i}", explicit=f"cue {i}", image=image(f"{seed}-{i}"), boss=score, case=.75)
                for i, score in enumerate(scores)]
     return dict(scene=scene, seed=seed, framing="portrait", neutral=image(str(seed)),
                 options=options, chosen=chosen)
@@ -27,27 +26,31 @@ def test_rank_all_measured_rounds_before_cutoff_and_rebuild_training_pairs(regim
     rows[-1]["options"][1].update(baseline_structure="unmeasured", candidate_structure="fail", separate=None, case=None)
     scenes = {r["scene"]: {"neutral": r["scene"]} for r in rows}
     def select():
-        return regime.select_teachers(rows, scenes, limit=2)
+        return regime.select_teachers(rows, scenes, lambda neutral: neutral["path"] + ".mask", limit=2)
 
     kept = select()
     assert kept == select()
     assert list(kept) == ["first", "strong"]
-    assert [r["chosen"] for r in rows] == [None, None, "edit 0", "edit 0"]
-    assert kept["first"] == dict(neutral="first", positive="edit 0", explicit="cue 0", seed=31,
-                                 framing="portrait", boss=.91, case=.75,
-                                 neutral_image=rows[-1]["neutral"], positive_image=rows[-1]["options"][0]["image"])
+    assert [r["chosen"] for r in rows] == [None, None, "edit 0", "edit 1"]
+    assert kept["first"] == dict(neutral="first", positive="edit 1", explicit="cue 1", seed=31,
+                                 framing="portrait", boss=.95, case=None, matte="/images/31.png.mask",
+                                 neutral_image=rows[-1]["neutral"], positive_image=rows[-1]["options"][1]["image"])
 
 
-@pytest.mark.parametrize("bad", [
-    {"original": .90}, {"boss": .74}, {"original": None}, {"boss": float("nan")},
-    {"baseline_structure": "unmeasured"}, {"candidate_structure": "fail"}, {"matched": .49}, {"quality": .49},
-])
-def test_rejects_ineligible_high_scores_and_keeps_first_tie(regime, bad):
-    rows = [row("station", 10, [.99]), row("station", 11, [.8, .8]), row("hall", 12, [None])]
-    rows[0]["options"][0].update(bad)
-    kept = regime.select_teachers(rows, {r["scene"]: {"neutral": r["scene"]} for r in rows})
-    assert list(kept) == ["station"] and kept["station"]["seed"] == 11
-    assert rows[0]["chosen"] is None and rows[1]["chosen"] == "edit 0"
+def test_mask_fallback_floor_missing_scores_and_stable_ties(regime):
+    rows = [row("station", 10, [.99, .97]), row("station", 11, [.8, .8]),
+            row("hall", 12, [float("nan"), None, .34]), row("park", 13, [.35]), row("cafe", 14, [.35])]
+    checked = []
+    def matte(neutral):
+        checked.append(neutral["sha256"])
+        return None if neutral["sha256"] == "10" else neutral["path"]
+
+    scenes = {r["scene"]: {"neutral": r["scene"]} for r in rows}
+    kept = regime.select_teachers(rows, scenes, matte, limit=2)
+    assert list(kept) == ["station", "park"]
+    assert rows[0]["mask_usable"] is False
+    assert rows[1]["chosen"] == "edit 0"
+    assert checked == ["10", "11", "13"]
 
 
 def test_literal_attribute_and_role_share_the_grid_and_keep_legacy_prompts(regime):

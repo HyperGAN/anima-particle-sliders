@@ -1,58 +1,9 @@
 """Retry explicit transient Jev HTTP errors without changing an earlier receipt."""
 
-import fcntl
-import hashlib
 import json
-from pathlib import Path
 import time
 
-from particle_sliders.alpha_tune_jev import JEV_MODEL, JEV_URL, JevJudge, _digest, _response_values
-
-from ..contracts import atomic_json, digest
-
-
-def provider_identity(provider):
-    settings = getattr(provider, "config", getattr(provider, "identity", getattr(provider, "writer", {})))
-    return dict(provider=type(provider).__qualname__ if provider else "Jev", settings=digest(settings))
-
-
-def provider_decision(provider, receipts, role, images, state, questions):
-    """Accept normalized values or native typed answers and retain successful measurements."""
-    binding = dict(**provider_identity(provider), role=role, images=[hashlib.sha256(raw).hexdigest() for raw in images],
-                   state=state, questions=questions)
-    directory = Path(receipts) / "provider"
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / (digest(binding) + ".json")
-    with path.with_suffix(".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if path.exists():
-            receipt = json.loads(path.read_bytes())
-            if receipt["request"] != binding or receipt["values_sha256"] != digest(receipt["values"]):
-                raise ValueError("Saved provider decision differs from its request or values")
-            return receipt["values"]
-        for delay in (1, 3, None):
-            try:
-                reply = provider.decide(role, images, state, questions)
-            except OSError as exc:
-                if getattr(exc, "code", None) not in (None, 408, 429, 500, 502, 503, 504):
-                    raise
-                reply = None
-            if isinstance(reply, dict):
-                if "answers" in reply:
-                    try:
-                        values = _response_values({"answers": reply["answers"]}, questions)
-                    except (ValueError, TypeError, KeyError):
-                        return None
-                else:
-                    if (set(reply) != set(questions) or
-                            any(type(v) not in (int, float) or not 0 <= v <= 1 for v in reply.values())):
-                        return None
-                    values = reply
-                atomic_json(path, dict(request=binding, values=values, values_sha256=digest(values)))
-                return values
-            if delay is not None:
-                time.sleep(delay)
-    return None
+from particle_sliders.alpha_tune_jev import JEV_MODEL, JEV_URL, JevJudge, _digest
 
 
 class StudyJudge(JevJudge):
@@ -62,7 +13,7 @@ class StudyJudge(JevJudge):
 
     def _decide(self, images, state, questions):
         if self.provider is not None:
-            return provider_decision(self.provider, self.receipts, "judge", [im.raw for im in images], state, questions)
+            return self.provider.decide("judge", [im.raw for im in images], state, questions)
         values = super()._decide(images, state, questions)
         if values is not None:
             return values

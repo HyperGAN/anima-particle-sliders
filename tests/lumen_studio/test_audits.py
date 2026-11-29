@@ -73,19 +73,8 @@ def test_unrated_or_nonblind_reviews_cannot_pass_selection(tmp_path):
         store.review(image['id'], dict(atmosphere='win', blind=False))
     report = selection_report(store, tmp_path, 'candlelit')
     assert report['selected'] is None
-    assert [row['step'] for row in report['incomplete']] == [1600]
+    assert len(report['incomplete']) == 4
     assert all(c['rated'] == 0 for c in report['incomplete'])
-
-
-def test_failed_final_review_cannot_fall_back_to_earlier_wins(tmp_path):
-    store = Store(tmp_path / 'studio/studio.sqlite3')
-    development_campaign(store, tmp_path, dict(model='test'))
-    for image in store.history(500):
-        if image['metadata']['checkpoints'] == {'candlelit': 'candlelit-1600'}:
-            store.review(image['id'], dict(atmosphere='loss', major_regression=True, blind=True))
-    report = selection_report(store, tmp_path, 'candlelit')
-    assert [row['step'] for row in report['candidates']] == [1600]
-    assert report['selected'] is None
 
 
 def test_archived_seed_with_identical_targets_cannot_supply_current_reviews(tmp_path):
@@ -98,7 +87,7 @@ def test_archived_seed_with_identical_targets_cannot_supply_current_reviews(tmp_
             '/old/host/runs/archive/theatrical-seed7/ema-001600.safetensors', 'theatrical-1600'))
     report = selection_report(store, tmp_path, 'theatrical')
     assert report['selected']['step'] == 1200
-    assert {c['step'] for c in report['candidates']} == {1200}
+    assert {c['step'] for c in report['candidates']} == {400, 800, 1200}
     assert active_checkpoint({'path': '/new/host/runs/theatrical/ema-000200.safetensors'}, 'theatrical')
     assert not active_checkpoint({'path': '/old/host/runs/archive/theatrical-seed7/ema-000200.safetensors'}, 'theatrical')
 

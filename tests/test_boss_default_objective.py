@@ -95,9 +95,7 @@ def test_native_alpha_uses_design_even_when_intensity_has_another_winner(tmp_pat
     selected = calibrate_constant(
         outputs, {"steps": [{"prompt": "portrait"}]}, "Final Boss", raw
     )
-    assert selected["status"] == "pass" and selected["alpha"] != 1.4375
-    intact = [row for row in read(tmp_path / "strengths.json") if row["status"] == "pass"]
-    assert selected["objective_score"] == max(row["objective_score"] for row in intact)
+    assert selected["alpha"] == 1.4375 and selected["status"] == "fail"
     assert (
         max(read(tmp_path / "strengths.json"), key=lambda r: r["mean_gain"])["alpha"]
         != selected["alpha"]
@@ -262,7 +260,7 @@ def test_heldout_replay_rejects_proxy_rank_checkpoint_or_interval_substitution(
         validate_calibration(tmp_path, best, cases, outputs)
 
 
-def test_trainer_screens_rates_by_design_then_uses_the_final_raw(tmp_path, monkeypatch):
+def test_trainer_rates_and_raw_both_follow_the_design_objective(tmp_path, monkeypatch):
     from lumen_studio.contracts import atomic_json
     from lumen_studio.study import cli
     from lumen_studio.study.training import arm_path, select_checkpoint
@@ -294,7 +292,7 @@ def test_trainer_screens_rates_by_design_then_uses_the_final_raw(tmp_path, monke
             arm_path(tmp_path, better) / "fit" / f"{step}.json",
             dict(observation(score), step=step),
         )
-    assert select_checkpoint(tmp_path, better, 64, outputs=outputs)["step"] == 64
+    assert select_checkpoint(tmp_path, better, 64, outputs=outputs)["step"] == 32
 
 
 def test_final_boss_default_scores_a_boss_that_is_not_broken(tmp_path):
