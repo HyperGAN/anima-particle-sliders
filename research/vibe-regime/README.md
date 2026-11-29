@@ -24,6 +24,8 @@ The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share 
 
 Teacher rounds and strength probes reuse saved images after a judge outage. Resume the same run directory to finish the missing readings. New runs publish immutable directories under `slider-generations/` by atomically replacing the `slider` symlink. Migrating an existing real `slider/` or `targets/` directory requires filesystem support for atomic directory exchange. If the mount cannot exchange directories, copy the run with symlinks preserved to a supporting filesystem before attempting that migration.
 
+For a watched checkpoint, a fully answered but ambiguous structural reading triggers a second reading of the candidate beside its verified OFF image. This reader must first pass controls for a coherent original, a dimmed coherent image, a split image and a broken image. It must assign at least 0.8 to structural integrity and less than 0.5 to a visible defect to pass a candidate. A missing answer pauses the fit. A failed or still ambiguous pair disqualifies that rate. The checkpoint receipt retains the single-image checks and the paired decision.
+
 | Setting | Effect |
 | --- | --- |
 | `NANOGPT_API_KEY` | Credential for the default prompt writer and image judge. Studio can supply its own run-scoped provider. |
