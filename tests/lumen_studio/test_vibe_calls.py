@@ -205,6 +205,12 @@ def test_interrupted_render_resumes_without_retry_pending(world):
     summary = api["run"]()
     assert summary["teacher_selection"] == "complete" and summary["qualified_contexts"] == 3
     assert not api["calls"]()["pending render"]
+    portfolio = json.loads((state["out"] / "portfolio.json").read_text())
+    selected = portfolio["rounds"][0]["selected"]
+    assert len({row["seed"] for row in selected}) == 3
+
+    before = {"catastrophic": 0}
+    assert vibe_observer.teacher_integrity(FINAL_BOSS, before, {"catastrophic": 0, "separate_boss": .95}) == "fail"
 
 
 def test_missing_judge_key_refuses_before_model_or_saved_calls(world, monkeypatch, capsys):

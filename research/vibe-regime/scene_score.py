@@ -32,7 +32,7 @@ class SceneReader:
 
     def measure(self, off, on, baseline):
         candidate = self.single(on)
-        pair = tuple(_Image.read(FileRecord.from_path(Path(r["path"]))) for r in (off, on))
+        pair = tuple(_Image.read(FileRecord(**r)) for r in (off, on))
         matched = self.answer(pair, "pair", "matched")
         before, after = baseline["effect"], candidate["effect"]
         broken, off_broken = candidate["broken"], baseline["broken"]

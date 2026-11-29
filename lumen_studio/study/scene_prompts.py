@@ -69,7 +69,7 @@ def request_batch(writer, inputs, *, provider=None):
         raise ValueError("The writer returned no completion")
     message = choices[0].get("message")
     content = message.get("content") if isinstance(message, dict) else None
-    if not isinstance(content, str):
+    if not isinstance(content, str) or message.get("refusal") or choices[0].get("finish_reason") == "content_filter":
         raise ValueError("The writer returned no text")
     model = result.get("model")
     fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content.strip(), re.IGNORECASE | re.DOTALL)
@@ -110,6 +110,24 @@ def validate_rows(reply, anchors, *, teaching=True):
     return ordered
 
 
+def check_new_captions(rows, idea, used):
+    seen = set(used)
+    for row in rows:
+        neutral = " ".join(row["neutral"].casefold().split())
+        phrase = " ".join(idea.casefold().split())
+        if phrase and re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", neutral):
+            raise ValueError("The neutral caption explicitly names the requested vibe")
+        captions = [neutral, *(value for item in row.get("treatments", []) for value in item.values())]
+        for caption in captions:
+            normalized = " ".join(caption.casefold().split())
+            if re.match(r"^(?:i(?:’m|'m| am) sorry|as an ai|i (?:cannot|can't|can’t) (?:help|provide|create|comply))\b", normalized):
+                raise ValueError("The writer refused an image caption")
+            if normalized in seen:
+                raise ValueError("Repeated teaching or explicit caption")
+            seen.add(normalized)
+    return rows
+
+
 def distinct_baselines(rows, used):
     captions = [" ".join(row["neutral"].casefold().split()) for row in rows]
     if len(set(captions)) != len(rows) or not set(captions).isdisjoint(used):
@@ -122,7 +140,7 @@ def generate_batch(writer, inputs, ask, *, used=()):
         try:
             model, reply = ask(writer, inputs)
             rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching")
-            return dict(model=model, scenes=distinct_baselines(rows, used))
+            return dict(model=model, scenes=check_new_captions(distinct_baselines(rows, used), inputs["idea"], used))
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
                 raise RuntimeError(f"Anima prompt writer returned HTTP {error.code}") from error
@@ -174,8 +192,11 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None):
             if plan["phrase"] != vibe:
                 raise ValueError("Saved prompt rewrites belong to another phrase")
             writer = plan["writer"]
-            if plan.get("phrase_version") != library.WRITER_VERSION:
+            if (plan.get("phrase_version") != library.WRITER_VERSION or
+                    (provider is not None and any(writer.get(k) != v for k, v in provider.writer.items()))):
                 writer = dict(writer, instructions=BRIEF)
+                if provider is not None:
+                    writer.update(provider.writer)
                 atomic_json(plan_path, dict(phrase=vibe, phrase_version=library.WRITER_VERSION, writer=writer))
         else:
             writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
@@ -208,6 +229,7 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
             yield from treatment.values()
 
     used = set()
+    previous_neutrals = []
     if "teaching" not in groups:
         used.update(" ".join(text.casefold().split()) for row in grid["teaching"] for text in captions(row))
     for split in groups:
@@ -220,15 +242,20 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
             group = grid[split][start:start + BATCH_SIZE]
             anchors = [{k: scene[k] for k in ("id", "framing")} for scene in group]
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
-            identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=inputs))
-            receipt = folder / (identity + ".json")
+            def receipt_for(request):
+                identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=request))
+                return folder / (identity + ".json")
+
+            # Already-authored batches keep their original content-addressed request keys.
+            receipt = receipt_for(inputs)
             if not teaching and not receipt.is_file():
-                # Reuse existing panel batches. For new requests give the writer the literal field names.
                 inputs["response_schema"] = {"scenes": [
                     {"id": anchor["id"], "neutral": "<distinct standalone neutral image caption as a string>"}
                     for anchor in anchors]}
-                identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=inputs))
-                receipt = folder / (identity + ".json")
+                receipt = receipt_for(inputs)
+            if previous_neutrals and not receipt.is_file():
+                inputs["previous_neutrals_to_avoid"] = previous_neutrals[-12:]
+                receipt = receipt_for(inputs)
             if receipt.is_file():
                 batch = json.loads(receipt.read_bytes())
             else:
@@ -237,6 +264,7 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
             rows = distinct_baselines(validate_rows(batch, anchors, teaching=teaching), used)
             for scene, written in zip(group, rows, strict=True):
                 scene.update(written)
+                previous_neutrals.append(written["neutral"])
                 used.update(" ".join(text.casefold().split()) for text in captions(written))
             served.append(batch["model"])
             if teaching:

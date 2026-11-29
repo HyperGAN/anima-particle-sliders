@@ -35,7 +35,8 @@ def test_fractional_sample_paths_do_not_collide_with_off(tmp_path):
     assert paths[1].with_suffix('.json').name == 'str0.5.json'
 
 
-def test_alpha_export_comfy_particle_and_lora_agree(tmp_path):
+@pytest.mark.parametrize("ema", [False, True])
+def test_alpha_export_comfy_particle_and_lora_agree(tmp_path, ema):
     torch.manual_seed(91)
     model=nn.Module();model.to_q=nn.Linear(12,16,bias=False)
     original=ParticleAdapter(model)
@@ -43,11 +44,12 @@ def test_alpha_export_comfy_particle_and_lora_agree(tmp_path):
         nn.init.normal_(b.up.weight)
     teacher=tmp_path/'teacher.safetensors'
     original.export(teacher,model_identity={'model':'test'},normalization={'test':True},
-                    manifest_hash='a'*64,step=1600,ema=original.state_dict())
+                    manifest_hash='a'*64,step=1600,ema=original.state_dict() if ema else None)
     alpha_file=tmp_path/'alpha.safetensors'
     export_with_alpha(teacher,alpha_file,alpha=23.08072421821097)
     adapted=AlphaParticleAdapter(model)
     adapted.load_export(alpha_file,model_identity={'model':'test'})
+    assert read_metadata(alpha_file)["weights"] == ("ema" if ema else "live")
     network=ParticleNetwork(load_file(str(alpha_file)),read_metadata(alpha_file))
     x=torch.randn(2,3,12)
     assert torch.equal(adapted.branches[0](x,adapted.particles),network.branches[0](x,network.particles))
@@ -76,3 +78,39 @@ def test_invalid_lora_alpha_is_rejected(tmp_path,alpha):
     with pytest.raises(ValueError,match='alpha'):
         attach_lora(model,path,1)
     assert not model.projection._forward_hooks
+
+@pytest.mark.parametrize("shape", [(10, 4), (4, 10)])
+def test_distill_ridge_minimizes_output_space_loss(shape):
+    from release_tools.distill import fit_projection
+
+    rng = torch.Generator().manual_seed(118)
+    x = torch.randn(shape, generator=rng, dtype=torch.float64)
+    y = torch.randn(shape[0], 3, generator=rng, dtype=x.dtype)
+    up = torch.randn(5, 3, generator=rng, dtype=x.dtype)
+    up[:, 0] *= .01
+    down, ridge = fit_projection(x, y, up)
+    error = ((x @ down.T - y) @ up.T).square().sum()
+    scale = up.square().sum() / up.shape[1]
+    grad = (up.T @ up) @ (x @ down.T - y).T @ x + ridge * scale * down
+    assert error.isfinite() and grad.abs().max() < 1e-9
+
+
+def test_collect_uses_all_seed_shards_and_recorded_positions():
+    from types import SimpleNamespace
+    from release_tools.distill import collect
+    model = nn.Module()
+    model.to_q = nn.Linear(12, 16, bias=False)
+    adapter = ParticleAdapter(model)
+    cache = type("Cache", (list,), {})()
+    cache.index = {"shards": [{"row": "one scene", "count": 1}, {"row": "one scene", "count": 2}]}
+    calls = []
+    for position in (0, 1, 9):
+        latent = torch.zeros(1, 11, 12)
+        cache.append(dict(trajectory="positive" if position == 9 else "neutral", position=position,
+                          latent=latent, timestep=position, embedding=None))
+    def predict(latent, timestep, _):
+        calls.append(timestep)
+        model.to_q(latent)
+    (x, y), = collect(SimpleNamespace(transformer=model, device="cpu", predict=predict),
+                      adapter, cache, training=True, tokens_per_case=5)
+    assert calls == [0, 9] and x.shape == (10, 12) and y.shape[0] == 10

@@ -1,16 +1,15 @@
 """Inference-only alpha exports for the fixed single-particle endpoint adapter."""
 import math
-from pathlib import Path
 import torch
-from safetensors.torch import load_file,save_file
+from safetensors.torch import load_file
 try:
-    from .lumen_studio.alpha_adapter import AlphaParticleAdapter,read_metadata
-    from .lumen_studio.contracts import canonical,file_hash
+    from .lumen_studio.alpha_adapter import AlphaParticleAdapter,read_metadata,write_alpha_export
+    from .lumen_studio.contracts import file_hash
     from .lumen_studio.checkpoint_validation import validated_tensor_state
     from .lumen_studio.particles import ARCHITECTURE
 except ImportError:
-    from lumen_studio.alpha_adapter import AlphaParticleAdapter,read_metadata
-    from lumen_studio.contracts import canonical,file_hash
+    from lumen_studio.alpha_adapter import AlphaParticleAdapter,read_metadata,write_alpha_export
+    from lumen_studio.contracts import file_hash
     from lumen_studio.checkpoint_validation import validated_tensor_state
     from lumen_studio.particles import ARCHITECTURE
 
@@ -41,18 +40,13 @@ def alpha_values(metadata,state):
 def export_with_alpha(source,destination,*,alpha,provenance=None):
     metadata=read_metadata(source);state=load_file(str(source))
     alpha_values(metadata,state)
-    if metadata['format']!=ORIGINAL_FORMAT or metadata.get('weights')!='ema':
-        raise ValueError('Use an original immutable EMA export')
+    if metadata['format']!=ORIGINAL_FORMAT or metadata.get('weights') not in ('live','ema'):
+        raise ValueError('Use an original live or EMA export')
     metadata.update(format=ALPHA_FORMAT,network_alpha=alpha,source_checkpoint_sha256=file_hash(source),
                     alpha_provenance=provenance or {})
     for i in range(len(metadata['targets'])):state[f'branches.{i}.alpha']=torch.tensor(alpha,dtype=torch.float64)
     alpha_values(metadata,state)
-    destination=Path(destination);destination.parent.mkdir(parents=True,exist_ok=True)
-    if destination.exists():raise FileExistsError('Exports are immutable')
-    temporary=destination.with_suffix('.tmp')
-    save_file(state,str(temporary),metadata={'anima':canonical(metadata)})
-    temporary.replace(destination)
-    return file_hash(destination)
+    return write_alpha_export(state, metadata, destination)
 
 
 class SingleParticleAdapter(AlphaParticleAdapter):

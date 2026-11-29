@@ -174,7 +174,7 @@ tags:
         github=github.replace(']('+local+')',']('+WEB+'/blob/main/'+local+')')
     github=github.replace('## Get the adapters','<a id="comfyui"></a>\n\n## Get the adapters')
     (ROOT/'README.md').write_text(github)
-    for name in ('FORMULATION.md','DISTILLATION.md','REPRODUCE.md','COMFYUI.md','ANIMA-LICENSE.md','NOTICE','LICENSE','core.lock.json','requirements.txt','requirements-comfy.txt','requirements-legacy.txt','INSTALL-COHORTS.md','HNDL-CANDIDATE.md','HNDL-CPU.md','CLEAN-INSTALL-CPU.md','ACCELERATE-ADVISORY.md'):
+    for name in ('FORMULATION.md','DISTILLATION.md','REPRODUCE.md','COMFYUI.md','ANIMA-LICENSE.md','NOTICE','LICENSE','core.lock.json','core-legacy.lock.json','requirements.txt','requirements-comfy.txt','requirements-legacy.txt','INSTALL-COHORTS.md','HNDL-CANDIDATE.md','HNDL-CPU.md','CLEAN-INSTALL-CPU.md','ACCELERATE-ADVISORY.md'):
         copy(ROOT / ('requirements-comfy.txt' if name == 'requirements.txt' else name), out/name)
     for path in (ROOT/'validation').glob('*.json'):copy(path,out/'validation'/path.name)
     copy(ROOT/'data/release-samples.json',out/'data/release-samples.json')

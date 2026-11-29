@@ -13,7 +13,7 @@ from .coverage import (compile_coverage, field_metadata, validate_field_membersh
                        validate_index, require_production_rate_coverage,
                        freeze_teacher_membership)
 
-CORE = "cc642acb55c3db5826222fd494539fe1944a4fa0"
+CORE = "f9418834c71c65f85ccddfd9ba501d3741882cbb"
 CPU_PROFILE = "anima-native-CPU-BF16-conditioning-v1"
 
 

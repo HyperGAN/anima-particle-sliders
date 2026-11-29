@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from .vibe_calls import InvalidReply, NotDispatched, ProviderUnavailable
-from .vibe_profiles import score_question, yes_no
+from .vibe_profiles import FINAL_BOSS, score_question, yes_no
 
 FINISH = {
     "overbake": score_question(
@@ -46,9 +46,21 @@ IMAGE_STATE = "Assess the finished image from the visible pixels."
 PAIR_STATE = "Compare two unlabeled images for near-duplicate treatments of the requested vibe."
 
 
+def teacher_integrity(profile, neutral, positive):
+    severity = max(neutral["catastrophic"], positive["catastrophic"])
+    if profile is FINAL_BOSS:
+        severity = max(severity, positive["separate_boss"])
+    return "pass" if severity <= .20 else "fail" if severity >= .80 else "unmeasured"
+
+
 def image_questions(profile, *, candidate):
     questions = {"effect": profile.effect, **FINISH}
     if candidate:
+        if profile is FINAL_BOSS:
+            questions["separate_boss"] = yes_no(
+                "Does a separate boss appear next to the ordinary person instead of the original "
+                "character taking on the boss design?"
+            )
         questions["usable"] = score_question(profile.suitability, SUITABILITY)
         if profile.family_choice:
             questions["family"] = dict(

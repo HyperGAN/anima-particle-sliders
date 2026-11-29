@@ -10,7 +10,7 @@ from single_particle import SingleParticleAdapter,SINGLE_ARCH,ORIGINAL_FORMAT,ex
 from particle_io import ParticleNetwork
 
 
-def source_file(tmp_path):
+def source_file(tmp_path, weights="ema"):
     torch.manual_seed(391)
     model=nn.Module();model.to_q=nn.Linear(12,16,bias=False)
     adapter=SingleParticleAdapter(model)
@@ -18,14 +18,15 @@ def source_file(tmp_path):
     state={k:v.detach().contiguous() for k,v in adapter.state_dict().items()}
     state['branches.0.alpha']=torch.tensor(8.,dtype=torch.float64)
     metadata=dict(format=ORIGINAL_FORMAT,architecture=SINGLE_ARCH,scaling='alpha/rank',network_alpha=8.,
-                  weights='ema',targets=adapter.names,model_identity={'model':'test'},step=1600)
+                  weights=weights,targets=adapter.names,model_identity={'model':'test'},step=1600)
     source=tmp_path/'source.safetensors'
     save_file(state,str(source),metadata={'anima':canonical(metadata)})
     return model,source
 
 
-def test_calibrated_single_particle_math(tmp_path):
-    model,source=source_file(tmp_path)
+@pytest.mark.parametrize("weights", ["live", "ema"])
+def test_calibrated_single_particle_math(tmp_path,weights):
+    model,source=source_file(tmp_path,weights)
     calibrated=tmp_path/'calibrated.safetensors'
     export_with_alpha(source,calibrated,alpha=24.)
     original=SingleParticleAdapter(model);original.load_export(source,model_identity={'model':'test'})

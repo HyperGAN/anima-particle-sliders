@@ -18,7 +18,6 @@ from lumen_studio.particles import ParticleAdapter
 from lumen_studio.alpha_adapter import AlphaParticleAdapter
 from lumen_studio.cache import TargetCache
 from lumen_studio.contracts import file_hash
-from particle_sliders import fit_routed_down
 
 
 def particle_sample_path(root, name, case, strength, suffix):
@@ -47,7 +46,7 @@ def save_loras(adapter, downs, output, variation, teacher):
         comfy[prefix + '.lora_up.weight'] = up
         comfy[prefix + '.alpha'] = torch.tensor(alpha, dtype=torch.float64)
     metadata = dict(format='anima-distilled-rank8-v1', teacher_sha256=file_hash(teacher),
-                    method='ridge regression of routed bottleneck output on full projection input', rank='8')
+                    method='up-projection-weighted ridge regression on full projection input', rank='8')
     for fmt, values in (('native',native),('comfyui',comfy)):
         folder = output / fmt
         folder.mkdir(parents=True, exist_ok=True)
@@ -114,36 +113,65 @@ def attach_lora(transformer, path, strength):
 
 
 @torch.no_grad()
-def collect(runtime, adapter, cache, *, training):
-    inputs=[[] for _ in adapter.names]
-    targets=[[] for _ in adapter.names]
+def collect(runtime, adapter, cache, *, training, tokens_per_case=32):
+    if type(tokens_per_case) is not int or tokens_per_case < 1:
+        raise ValueError("tokens_per_case must be positive")
+    inputs = [[] for _ in adapter.names]
+    targets = [[] for _ in adapter.names]
     modules = dict(runtime.transformer.named_modules())
-    handles=[]
-    for i,name in enumerate(adapter.names):
-        def hook(module,args,output,i=i):
-            x=args[0].detach().float().reshape(-1,args[0].shape[-1])
-            idx=torch.linspace(0,len(x)-1,min(8,len(x)),device=x.device).long()
-            x=x[idx]
-            branch=adapter.branches[i]
-            y=branch.routed(branch.down(x),adapter.particles)
-            inputs[i].append(x.cpu())
-            targets[i].append(y.cpu())
-        handles.append(modules[name].register_forward_hook(hook))
-    seen=set(); records=[]
-    for si,shard in enumerate(cache.index['shards']):
-        if shard['row'] in seen: continue
-        seen.add(shard['row'])
-        for t in ([0,2,4,6,9] if training else [1,5,8]):
-            # First seed per row. Train: neutral 0/2/4/6, positive 9; dev: positive 1/5, neutral 8.
-            records.append(si*20 + t + (10 if t in ((9,) if training else (1,5)) else 0))
+    handles = []
+    captured = 0
+    selected = ({("neutral", i) for i in (0, 2, 4, 6)} | {("positive", 9)} if training
+                else {("positive", 1), ("positive", 5), ("neutral", 8)})
     try:
-        for n,idx in enumerate(records):
-            rec=cache[idx]
-            runtime.predict(rec['latent'].to(runtime.device),rec['timestep'],rec['embedding'])
-            if n%20==0: print('capture',training,n,len(records),flush=True)
+        for i, name in enumerate(adapter.names):
+            def hook(module, args, output, i=i):
+                x = args[0].detach().reshape(-1, args[0].shape[-1])
+                count = min(tokens_per_case, len(x))
+                # Stratify tokens across the full sequence, varying positions between passes.
+                offsets = torch.arange(count, device=x.device) * len(x) // count
+                x = x[(offsets + captured) % len(x)].float()
+                branch = adapter.branches[i]
+                y = branch.routed(branch.down(x), adapter.particles)
+                inputs[i].append(x.cpu())
+                targets[i].append(y.cpu())
+
+            handles.append(modules[name].register_forward_hook(hook))
+        offset = 0
+        for shard in cache.index["shards"]:
+            for position in range(shard["count"]):
+                record = cache[offset + position]
+                if (record["trajectory"], record["position"]) not in selected:
+                    continue
+                runtime.predict(record["latent"].to(runtime.device), record["timestep"], record["embedding"])
+                captured += 1
+            offset += shard["count"]
     finally:
-        for h in handles: h.remove()
-    return [(torch.cat(x),torch.cat(y)) for x,y in zip(inputs,targets)]
+        for handle in handles:
+            handle.remove()
+    if not captured:
+        raise ValueError("Target cache contains no distillation observations for this split")
+    return [(torch.cat(x), torch.cat(y)) for x, y in zip(inputs, targets, strict=True)]
+
+
+def fit_projection(x, y, up, ridge_fraction=.01):
+    """Minimize output-space squared error with an L2 penalty on the fitted down matrix."""
+    # In the eigenbasis of B'B the ridge problem separates into rank small right-hand sides.
+    # Use the smaller Gram matrix so memory is bounded by input width for long captures.
+    metric, basis = torch.linalg.eigh(up.T @ up)
+    metric = metric.clamp_min(0) / metric.clamp_min(0).mean().clamp_min(1e-20)
+    dual = x.shape[0] < x.shape[1]
+    gram = x @ x.T if dual else x.T @ x
+    ridge = ridge_fraction * (x.square().sum() / len(x)).clamp_min(1e-8)
+    spectrum, directions = torch.linalg.eigh(gram)
+    scaled = spectrum.clamp_min(0)[:, None] * metric
+    factors = metric / (scaled + ridge)
+    targets = y @ basis if dual else x.T @ (y @ basis)
+    solution = directions @ ((directions.T @ targets) * factors)
+    down = basis @ (solution.T @ x if dual else solution.T)
+    if not torch.isfinite(down).all():
+        raise FloatingPointError("Non-finite fitted projection")
+    return down, ridge
 
 
 @torch.no_grad()
@@ -153,8 +181,8 @@ def fit(adapter, train, dev):
     for i,(branch,(xc,yc),(xv,yv)) in enumerate(zip(adapter.branches,train,dev)):
         device=branch.up.weight.device
         x,y=xc.to(device),yc.to(device)
-        down,ridge=fit_routed_down(x,y,ridge_fraction=1e-2)
-        up=branch.up.weight
+        up=branch.up.weight.float()
+        down,ridge=fit_projection(x,y,up)
         pred=xv.to(device)@down.T
         truth=yv.to(device)
         delta=(pred-truth)@up.T
@@ -175,22 +203,46 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--samples',type=Path,required=True,help='JSON release sample requests')
     p.add_argument('--particle-samples-output',type=Path)
-    p.add_argument('--variation', choices=('candlelit','moonlit','uncanny'))
+    p.add_argument('--variation', help='Variation from the prepared target caches')
+    p.add_argument('--tokens-per-case', type=int, default=32)
+    p.add_argument('--gpu-memory-gib', type=float, default=19)
     p.add_argument('--export-name', help='Public filename stem; does not change the training identity')
     p.add_argument('--teacher', type=Path, help='Exact original or alpha-bearing native teacher')
     p.add_argument('--strengths', type=float, nargs='+', default=[1,3,5])
     args=p.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     torch.set_num_threads(4)
-    torch.cuda.set_per_process_memory_fraction(.25)
+    if not 0 < args.gpu_memory_gib < math.inf:
+        p.error('--gpu-memory-gib must be finite and positive')
+    torch.cuda.set_per_process_memory_fraction(min(1., args.gpu_memory_gib * 2**30 /
+                                                  torch.cuda.get_device_properties(0).total_memory))
     runtime=TurboRuntime(args.root/'model','cuda:0')
     samples=json.loads(args.samples.read_text())
     if (args.teacher or args.export_name) and not args.variation:
         raise ValueError('A teacher or export name requires one selected variation')
-    for variation in ([args.variation] if args.variation else ('candlelit','moonlit')):
+    variations = [args.variation] if args.variation else sorted(
+        cache.parent.parent.name for cache in (args.root / 'targets').glob('*/train/index.json')
+        if (cache.parent.parent / 'dev/index.json').is_file()
+    )
+    if not variations:
+        raise ValueError("No prepared train and dev target caches found")
+    for variation in variations:
         export_name=args.export_name or variation
-        if Path(export_name).name != export_name:
+        if any(not name or name in ('.', '..') or Path(name).name != name
+               for name in (variation, export_name)):
             raise ValueError('Export name must be a filename stem')
-        teacher=args.teacher or args.root/'runs'/variation/'ema-001600.safetensors'
+        run = args.root / 'runs' / variation
+        teacher = args.teacher
+        if teacher is None:
+            if (run / 'result.json').is_file():
+                result = json.loads((run / 'result.json').read_text())
+                teacher = run / result['slider']
+                if file_hash(teacher) != result['raw']['sha256']:
+                    raise ValueError("Selected teacher differs from the recorded RAW")
+            else:
+                checkpoints = sorted(run.glob('raw-[0-9][0-9][0-9][0-9][0-9][0-9].safetensors'))
+                teacher = checkpoints[-1] if checkpoints else run / 'ema-001600.safetensors'
+        if not teacher.is_file():
+            raise ValueError(f"No checkpoint for {variation}. Supply --teacher with its exact path.")
         adapter=AlphaParticleAdapter(runtime.transformer).to(runtime.device)
         adapter.load_export(teacher,model_identity=runtime.identity)
         adapter.requires_grad_(False).eval()
@@ -204,8 +256,8 @@ def main():
             with runtime.mixer.scales({variation:1.}):
                 train_cache=TargetCache(args.root/'targets'/variation/'train')
                 dev_cache=TargetCache(args.root/'targets'/variation/'dev')
-                train=collect(runtime,adapter,train_cache,training=True)
-                dev=collect(runtime,adapter,dev_cache,training=False)
+                train=collect(runtime,adapter,train_cache,training=True,tokens_per_case=args.tokens_per_case)
+                dev=collect(runtime,adapter,dev_cache,training=False,tokens_per_case=args.tokens_per_case)
         if args.particle_samples_output:
             for sample in samples:
                 if sample['variation'] != variation: continue
@@ -224,7 +276,7 @@ def main():
             downs,report=fit(adapter,train,dev)
             save_loras(adapter,downs,args.output,export_name,teacher)
             report.update(variation=variation,export_name=export_name,teacher_sha256=file_hash(teacher),
-                method='rank8-ridge-full-input',ridge_fraction=.01,
+                method='rank8-output-weighted-ridge',ridge_fraction=.01, tokens_per_case=args.tokens_per_case,
                 train_cache_sha256=train_cache.index['fingerprint'],dev_cache_sha256=dev_cache.index['fingerprint'])
             report_path.write_text(json.dumps(report,indent=2)+'\n')
             del train,dev,downs

@@ -23,6 +23,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import base64
 import hashlib
+from http.client import HTTPException
 import json
 import os
 import time
@@ -107,9 +108,9 @@ class DrawingReader:
                        tile=hashlib.sha256(raw).hexdigest())
         key = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
         receipt = self.receipts / f"{key}.json"
-        if receipt.exists():
-            body = json.loads(receipt.read_bytes())["response"]
-        else:
+        body = json.loads(receipt.read_bytes())["response"] if receipt.exists() else None
+        # Old receipts can contain an account or transport error. Retry these after repair.
+        if self._reading(body) is None:
             image = {"type": "image_url",
                      "image_url": {"url": "data:image/png;base64," + base64.b64encode(raw).decode()}}
             payload = dict(model=self.model, state=[STATE, "image_1:", image], questions=QUESTIONS)
@@ -120,20 +121,26 @@ class DrawingReader:
                 try:
                     with urlopen(request, timeout=120) as response:
                         body = json.load(response)
-                    break
+                    if isinstance(body, dict) and isinstance(body.get("answers"), dict):
+                        break
                 except HTTPError as error:
                     if error.code not in (408, 429, 500, 502, 503, 504):
-                        body = {"http_status": error.code}
-                        break
-                except OSError:
+                        return None
+                except (OSError, HTTPException, ValueError):
                     pass
                 if delay is None:
                     return None  # Transient. Leave no receipt, so a later run asks again.
                 time.sleep(delay)
+            if self._reading(body) is None:
+                return None
             # Two threads can read one tile at once, for example an OFF image shared by several edits.
             temporary = receipt.with_suffix(f".{uuid4().hex}.pending")
             temporary.write_text(json.dumps(dict(request=binding, response=body)))
             temporary.replace(receipt)
+        return self._reading(body)
+
+    @staticmethod
+    def _reading(body):
         try:
             value = body["answers"]["broken_drawing"]["score"]
         except (KeyError, TypeError):

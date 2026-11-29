@@ -158,6 +158,38 @@ def test_replay_requires_the_exact_confirmed_setting():
             qualified_strength(dict(run, confirmation=final | change))
 
 
+@pytest.mark.parametrize("gain", [None, -.1])
+def test_confirmed_bound_objective_replays_without_positive_proxy_gain(gain):
+    from lumen_studio.study.objectives import WORKING_BOSS
+    from lumen_studio.study.replay import qualified_strength
+
+    strength = dict(raw={"sha256": "final"}, alpha=1, profile="constant", gains=[1]*10,
+                    sigmas=list(range(10, -1, -1)), objective=WORKING_BOSS, status="pass")
+    final = dict(strength, mean_gain=gain, objective_score=.2)
+    outcome = dict(selection="raw", ema_decay=None, strength=strength, confirmation=final)
+    assert qualified_strength(outcome) == strength
+    with pytest.raises(ValueError, match="confirmation"):
+        qualified_strength(dict(outcome, confirmation=dict(final, objective_score=None)))
+
+
+def test_failed_reserved_strength_stops_before_heldout_measurement():
+    from lumen_studio.study.objectives import MATCHED_GAIN
+    from lumen_studio.study.training import confirm
+
+    with pytest.raises(Unmeasured, match="positive calibration"):
+        confirm(SimpleNamespace(objective=MATCHED_GAIN), None, {}, dict(status="fail", mean_gain=1))
+
+
+def test_final_rate_panel_is_checked_against_the_final_raw(tmp_path):
+    rates = dict(g=.001, d=.002, particle=.03)
+    arm = arm_path(tmp_path, rates)
+    final = dict(raw={"sha256": "final"}, status="pass", mean_gain=.5)
+    atomic_json(arm / "fit/64.json", final)
+    atomic_json(arm / "fit-rate-panel.json", dict(final, status="unmeasured"))
+    with pytest.raises(Unmeasured, match="original rate panel"):
+        select_checkpoint(tmp_path, rates, 64)
+
+
 def test_screen_reuses_finished_fits_quarter_raw(tmp_path, monkeypatch):
     from dataclasses import asdict
     from lumen_studio.study import training
@@ -180,7 +212,8 @@ def test_screen_reuses_finished_fits_quarter_raw(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(training, "open_inference", lambda *a, **k: inference)
 
-    def compare(cases, variation, checkpoint, alpha, profile, *, owner):
+    def compare(cases, variation, checkpoint, alpha, profile, *, owner, integrity_only):
+        assert not integrity_only
         assert cases == ["rates"] and owner is inference and asdict(checkpoint) == raw
         return dict(raw=raw, status="pass", mean_gain=0.2)
 
@@ -461,6 +494,26 @@ def test_missing_effect_cannot_hide_a_defect_or_rank_a_partial_panel(
     assert result["pairs"][0]["gain"] is None and result["pairs"][1][
         "gain"
     ] == pytest.approx(0.6)
+
+
+def test_intermediate_watch_only_requests_structural_readings(tmp_path, monkeypatch):
+    from lumen_studio.study.objectives import WORKING_BOSS
+    from lumen_studio.study.outputs import Outputs
+    from lumen_studio_scoped.training import file_pin
+    import torch
+
+    path = tmp_path / "image"
+    path.write_bytes(b"fixed")
+    record = file_pin(path)
+    runtime = SimpleNamespace(scheduler=lambda _: SimpleNamespace(sigmas=torch.tensor([1., 0.])))
+    out = Outputs(tmp_path, runtime, "Final Boss", {}, objective=WORKING_BOSS)
+    monkeypatch.setattr(out, "image", lambda *a, **k: record)
+    monkeypatch.setattr(out, "integrity", SimpleNamespace(check=lambda r: {"status": "pass"}))
+    monkeypatch.setattr(out, "score", lambda r: pytest.fail("Intermediate effect call"))
+    monkeypatch.setattr(out, "with_objective", lambda r: pytest.fail("Intermediate objective call"))
+    cases = [dict(prompt="a room", seed=1, off={"judgment": {"score": 0.}})]
+    result = out.compare(cases, "vibe", record, 1., "constant", integrity_only=True)
+    assert result["integrity_only"] and result["status"] == "pass" and result["mean_gain"] is None
 
 
 def test_missing_effect_replaces_the_teacher_seed(tmp_path):

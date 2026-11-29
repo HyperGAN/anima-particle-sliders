@@ -171,14 +171,15 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
 
     def observe(step, raw, inference=None):
         result_path = dest / phase / f"{step}.json"
-        if result_path.exists():
-            result = read(result_path)
+        intermediate = step < end
+        result = read(result_path) if result_path.exists() else None
+        if result is not None:
             if result["raw"] != asdict(raw) or file_pin(raw.path) != raw:
                 raise ValueError("Saved observation differs from RAW")
-        else:
+        if result is None or result.get("integrity_only") and not intermediate:
             cases = panels["rates" if phase == "screen" else "steps"]
             result = outputs.compare(
-                cases, variation, raw, 1.0, "constant", owner=inference
+                cases, variation, raw, 1.0, "constant", owner=inference, integrity_only=intermediate
             )
             atomic_json(result_path, result)
             print(
@@ -215,7 +216,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                 step,
                 raw,
                 lambda: outputs.compare(
-                    panels["rates"], variation, raw, 1.0, "constant", owner=inference
+                    panels["rates"], variation, raw, 1.0, "constant", owner=inference, integrity_only=True
                 ),
             )
         return result
@@ -225,7 +226,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         result = read(last_result)
         if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
             raise ValueError(f"Retained RAW differs at {last_result}")
-        return result
+        if not result.get("integrity_only"):
+            return result
     if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):
         # A completed single-rate fit can later enter the optional rate screen.
         # Render its committed quarter RAW on the rate panel without replaying an update.
@@ -405,8 +407,14 @@ def select_checkpoint(root, rates, horizon, *, outputs=None):
     if not path.is_file():
         raise Unmeasured(f"Missing final checkpoint at update {horizon}")
     final = read(path)
-    screened = arm / "fit-screen" / path.name
-    if final["status"] != "pass" or (screened.exists() and read(screened)["status"] != "pass"):
+    screened = arm / "fit-rate-panel.json"
+    if screened.exists():
+        panel = read(screened)
+        if panel["raw"] != final["raw"]:
+            raise ValueError("Final screening panel belongs to a different checkpoint")
+        if panel["status"] != "pass":
+            raise Unmeasured(f"Final checkpoint at update {horizon} failed the original rate panel")
+    if final["status"] != "pass":
         raise Unmeasured(f"Final checkpoint at update {horizon} lacks measured intact outputs")
     if outputs is not None:
         final = outputs.with_objective(final)
@@ -534,8 +542,8 @@ def calibrate_constant(outputs, panels, variation, raw, *, screened=False, owner
         raise ValueError("Alpha search and confirmation prompts overlap")
     trials = search_constant(lambda a: calibration_score(evaluate(a), objective))
     available = [a for a in trials if trials[a] is not None]
-    if not available:
-        raise Unmeasured(f"No complete alpha measurements for {objective}")
+    if not available or max(trials[a] for a in available) <= 0:
+        raise Unmeasured(f"No intact alpha with a positive measured {objective}")
     alpha = max(available, key=lambda a: (trials[a], -a))
     verify_search(list(trials.items()), alpha)
     selected = measured[alpha]
@@ -610,4 +618,7 @@ def measure_strength(outputs, cache, cases, strength):
 
 
 def confirm(outputs, cache, panels, strength):
+    value = calibration_score(strength, outputs.objective)
+    if value is None or not value > 0:
+        raise Unmeasured("Cannot confirm a strength without an intact positive calibration")
     return measure_strength(outputs, cache, panels["confirm"], strength)

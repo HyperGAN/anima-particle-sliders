@@ -115,6 +115,67 @@ def test_injected_provider_supplies_writer_and_image_judges(writer, tmp_path, mo
     assert calls == [("judge", [b"image"]), ("quality", [b"tile"])]
 
 
+@pytest.mark.parametrize("field,value", [
+    ("explicit", "a neutral scene"), ("explicit", "I cannot help with that."),
+    ("neutral", "a street in impossible moonlight"),
+])
+def test_writer_rejects_leaking_refused_and_repeated_captions(writer, field, value):
+    inputs = {"idea": "impossible moonlight", "scenes": [{"id": "a"}]}
+    model, rows = completion({}, inputs)
+    row = rows["scenes"][0]
+    row["neutral"] = "a neutral scene"
+    (row if field == "neutral" else row["treatments"][1])[field] = value
+    with pytest.raises(RuntimeError):
+        writer.generate_batch({}, inputs, lambda *_: (model, rows))
+
+
+def test_partial_plan_uses_new_explicit_provider_and_batch_history(writer, tmp_path):
+    class Provider:
+        def __init__(self, name, stop=False):
+            self.writer = {"model": name, "provider": name}
+            self.stop = stop
+            self.requests = []
+
+        def chat(self, body):
+            self.requests.append(body)
+            if self.stop and len(self.requests) > 1:
+                raise RuntimeError("interrupted")
+            inputs = json.loads(body["messages"][-1]["content"])
+            _, reply = completion({}, inputs)
+            return {"choices": [{"message": {"content": json.dumps(reply)}}]}
+
+    with pytest.raises(RuntimeError):
+        writer.load_spec(tmp_path, "vapor halo", provider=Provider("first", stop=True))
+    second = Provider("second")
+    grid = writer.load_spec(tmp_path, "vapor halo", provider=second)
+    assert grid["prompt_writer"]["model"] == "second"
+    assert all(request["model"] == "second" for request in second.requests)
+    assert json.loads(second.requests[1]["messages"][-1]["content"])["previous_neutrals_to_avoid"]
+
+
+def test_old_drawing_auth_receipt_can_recover_and_null_defects_stay_unmeasured(tmp_path, monkeypatch):
+    import io
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+    from lumen_studio.study import working_score
+    from lumen_studio.vibe_integrity import _check
+
+    reader = working_score.DrawingReader(tmp_path)
+    monkeypatch.setenv("NANOGPT_API_KEY", "fixture")
+    def fail(*_args, **_kwargs):
+        raise HTTPError("url", 402, "credits", {}, None)
+    monkeypatch.setattr(working_score, "urlopen", fail)
+    assert reader.tile(b"tile") is None
+    assert not list(tmp_path.glob("*.json"))
+    monkeypatch.setattr(working_score, "urlopen", lambda *_args, **_kwargs:
+                        io.BytesIO(b'{"answers":{"broken_drawing":{"score":2}}}'))
+    assert reader.tile(b"tile") == .5
+    receipt, = tmp_path.glob("*.json")
+    receipt.write_text(json.dumps({"response": {"http_status": 401}}))
+    assert reader.tile(b"tile") == .5
+    result = _check(SimpleNamespace(_decide=lambda *args: {"no_readable_image": None}), object())
+    assert result["status"] == "unmeasured"
+
 def test_new_panel_requests_spell_out_caption_schema_and_reuse_saved_old_batches(writer, tmp_path):
     from lumen_studio.contracts import atomic_json, digest
 

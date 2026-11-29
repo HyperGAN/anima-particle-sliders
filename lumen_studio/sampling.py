@@ -54,12 +54,13 @@ def reference_payloads(identity, split="train"):
 
 
 def select_checkpoint(candidates):
-    step = max((c["step"] for c in candidates), default=None)
-    latest = [c for c in candidates if c["step"] == step]
+    scheduled = [c for c in candidates if c["step"] > 0 and c["step"] % 400 == 0]
+    step = max((c["step"] for c in scheduled), default=None)
+    latest = [c for c in scheduled if c["step"] == step]
     if len(latest) != 1:
         return None
     final = latest[0]
-    if (final["step"] % 400 == 0 and final["cases"] > 0
+    if (final["cases"] > 0
             and final["atmosphere_wins"] / final["cases"] >= .75
             and final["major_regressions"] / final["cases"] <= .1):
         return final

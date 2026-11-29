@@ -6,7 +6,7 @@ from . import vibe_curation
 from .contracts import file_hash
 from .vibe import workflow_graphs
 from .vibe_calls import InvalidReply
-from .vibe_observer import IMAGE_STATE, decision_values, image_questions
+from .vibe_observer import IMAGE_STATE, decision_values, image_questions, teacher_integrity
 from .vibe_portfolio import finish_score, observed_family
 
 INSTRUCTION = (
@@ -105,8 +105,7 @@ def augment_round(round_, picked, profile, product, root, call, *, writer_model,
             raise ValueError("Saved rewrite readings differ from the typed response")
         neutral = reference["neutral"]
         before = neutral["readings"]
-        severity = max(before["catastrophic"], values["catastrophic"])
-        integrity = "pass" if severity <= .20 else "fail" if severity >= .80 else "unmeasured"
+        integrity = teacher_integrity(profile, before, values)
         scores = values["family"] if profile.family_choice else {
             name: values[f"family_{name}"] for name in profile.families
         }

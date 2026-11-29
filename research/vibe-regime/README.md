@@ -3,7 +3,8 @@
 Run the phrase trainer in the pinned Anima environment, with an empty run directory or the directory of an interrupted run.
 
 ```sh
-python=/ml2/particlesliders-working/anima-pg012-adult-sliders-20261125/env/bin/python
+python=$(command -v python)
+export SLIDERS_ANIMA_MODEL=/path/to/anima-turbo-v11
 product=$PWD
 run_dir=$PWD/runs/soft-evening-light
 mkdir -p "$run_dir"
@@ -11,6 +12,8 @@ cd research/post-training
 ANIMA_POST_TRAINING_ROOT="$run_dir" ANIMA_POST_TRAINING_PRODUCT="$product" \
   ANIMA_POST_TRAINING_LEASE=training PYTHONPATH=. $python guard.py 0 ../vibe-regime/regime.py "Soft evening light"
 ```
+
+The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share GPU leases across jobs. The worker defaults to a 24 GiB RSS budget and a 2 GiB host reserve, configurable through `ANIMA_WORKER_RAM_GIB` and `ANIMA_HOST_RESERVE_GIB`. Historical post-training arms require their parent study under `ANIMA_PARENT_STUDY`.
 
 1. The writer authors 24 teaching scenes and three matched treatments per scene. It also writes independent neutral prompts for checkpoint monitoring, strength search, ranking and confirmation. Prompt batches and their model identity are saved under `prompt-rewrites/`. The finished prompts and seeds are in `spec.json`.
 2. The judge measures the phrase on each image separately. A teacher needs an OFF score of at most 0.35, an ON score of at least 0.75, positive gain, passing structure on both images, and drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and keeps 16 distinct scenes. Each additional round tries a new seed for the outstanding scenes. The default limit is eight rounds across resumes. `teacher-rounds.json` records the attempts.
