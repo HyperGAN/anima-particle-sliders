@@ -27,7 +27,7 @@ from campaign import ROOT, open_runtime
 from prompt_writer import current_spec
 import questions
 from scene_score import SceneReader
-from slider_export import export_slider
+from slider_export import export_slider, expose_targets
 from teacher_selection import LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, select_teachers
 
 VERSION = "matched-scene-v2"
@@ -238,7 +238,8 @@ def run(root, vibe, provider=None):
             teachers = collect(out, spec, pool, reader, attempts)
             # A legacy FULL cannot resume on changed target tensors. Keep the old arm available for replay.
             target_index = root / "targets" / "index.json"
-            if target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT:
+            if ((root / VERSION / "targets/index.json").is_file()
+                    or target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT):
                 out.root = root / VERSION
             cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
                                     variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
@@ -283,6 +284,8 @@ def run(root, vibe, provider=None):
                                        off={c: v["off"] for c, v in shown.items()}, on=on))
             weights = export_slider(root, vibe, raw, alpha, updates, lambda path:
                                     contact_sheet([(v["off"], on[c]) for c, v in shown.items()], path), result)
+            if out.root != root:
+                expose_targets(root, out.root / "targets")
             print(vibe, "slider", weights, "alpha", alpha, "confirmation", measured["confirmation"]["score"], flush=True)
     finally:
         rt.close()

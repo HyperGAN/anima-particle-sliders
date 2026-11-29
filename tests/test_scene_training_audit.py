@@ -272,3 +272,15 @@ def test_study_cli_authors_unlisted_phrase_and_honors_explicit_spec(monkeypatch,
     atomic_json(args.spec, dict(concepts={}))
     with pytest.raises(ValueError, match="concept in --spec"):
         cli.load_study_spec(args, tmp_path)
+
+
+def test_migrated_scene_cache_is_visible_to_distillation_and_legacy_cache_is_retained(regime, tmp_path):
+    old = tmp_path / "targets"
+    new = tmp_path / regime.VERSION / "targets"
+    atomic_json(old / "index.json", {"method": "legacy"})
+    atomic_json(new / "index.json", {"method": "whole-scene"})
+    for _ in range(2):
+        regime.expose_targets(tmp_path, new)
+    assert read(old / "index.json") == {"method": "whole-scene"}
+    archived, = (tmp_path / "previous-targets").iterdir()
+    assert read(archived / "index.json") == {"method": "legacy"}

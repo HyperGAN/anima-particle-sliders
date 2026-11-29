@@ -12,6 +12,31 @@ from uuid import uuid4
 from lumen_studio.contracts import atomic_json, file_hash
 
 
+def exchange(left, right):
+    """Exchange directory entries atomically on the Linux training host."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(left), -100, os.fsencode(right), 2):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def expose_targets(root, directory):
+    """Expose the target cache used by this fit at the path consumed by Studio distillation."""
+    stable = root / "targets"
+    if stable.resolve() == directory.resolve():
+        return
+    archive = root / "previous-targets"
+    archive.mkdir(exist_ok=True)
+    previous = archive / uuid4().hex
+    # The link target is relative to its destination after the exchange.
+    previous.symlink_to(os.path.relpath(directory, root), target_is_directory=True)
+    try:
+        exchange(previous, stable)
+    except OSError:
+        previous.unlink()
+        raise
+
+
 def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
     slider = root / "slider"
     stem = re.sub(r"[^\w-]+", "-", vibe).strip("-_").encode()[:180].decode(errors="ignore") or "slider"
@@ -33,14 +58,13 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
                                               strength="one constant alpha at every step", raw_sha256=raw["sha256"]))
         published = dict(result, slider=str(weights))
         atomic_json(staged / "result.json", published)
-        if slider.exists():
-            # Linux permits exchanging two nonempty directories without a missing or mixed generation.
-            libc = ctypes.CDLL(None, use_errno=True)
+        if slider.exists() and all((slider / f.name).is_file() and file_hash(slider / f.name) == file_hash(f)
+                                   for f in staged.iterdir()):
+            pass  # A retry of the same successful publication needs no additional archive.
+        elif slider.exists():
             archive = root / "previous-sliders"
             archive.mkdir(exist_ok=True)
-            if libc.renameat2(-100, os.fsencode(staged), -100, os.fsencode(slider), 2):
-                error = ctypes.get_errno()
-                raise OSError(error, os.strerror(error))
+            exchange(staged, slider)
             staged.rename(archive / uuid4().hex)
         else:
             staged.rename(slider)
