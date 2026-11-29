@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from .contracts import digest
 from .jev import concept_rubric
@@ -88,19 +89,43 @@ def neutral_score_limit(identity):
 
 
 SCENE_PAIR = "matched-intact-scene-v1"
+CALIBRATED_SCENE_PAIR = "matched-calibrated-scene-v2"
 
 
-def admitted_pair(proof, case):
+def admitted_pair(proof, case, protocol=SCENE_PAIR):
+    if protocol == CALIBRATED_SCENE_PAIR and (
+            proof.get("neutral_structure") != "pass" or proof.get("positive_structure") != "pass"
+            or not isinstance(proof.get("calibration_sha256"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", proof["calibration_sha256"])):
+        return False
     return (all(proof.get(side) == case[side]["output"]["sha256"] for side in ("neutral", "positive"))
             and all(type(proof.get(key)) in (int, float) and .8 <= proof[key] <= 1
                     for key in ("neutral_intact", "positive_intact", "matched")))
 
 
 def free_text_checker(root, vibe, provider, model, retry_pending=False):
+    from particle_sliders.candidate_failure import FileRecord
+    from .contracts import atomic_json
     from .vibe_calls import CallLedger
+    from .vibe_integrity import FrameIntegrity
     from .vibe_observer import observe
 
     ledger = CallLedger(root, retry_pending=retry_pending)
+
+    class CollectionJudge:
+        def _decide(self, images, state, questions):
+            inputs = dict(provider=provider, model=model, state=state, questions=questions,
+                          images=[im.record.sha256 for im in images])
+            return ledger("scene-integrity", inputs, lambda _: observe(provider, model,
+                          [im.record.path for im in images], state, questions))["values"]
+
+    detector = FrameIntegrity(root, scene=True)
+    detector.judge = CollectionJudge()
+    calibration = dict(provider=provider, model=model, **detector.calibrate())
+    calibration_sha = digest(calibration)
+    atomic_json(Path(root) / "integrity-calibration" / (calibration_sha + ".json"), calibration)
+    if not calibration["passed"]:
+        raise RuntimeError("Free-text structural detector failed its calibration fixtures")
     state = f'Image 1 is the source and image 2 should show the requested change, “{vibe}”.'
     questions = {key: dict(type="noul", instructions=prompt) for key, prompt in {
         "neutral_intact": "Is image 1 coherent and free of obvious rendering failures?",
@@ -115,7 +140,12 @@ def free_text_checker(root, vibe, provider, model, retry_pending=False):
         inputs = dict(protocol=SCENE_PAIR, provider=provider, model=model, state=state, questions=questions, **pins)
         reply = ledger("scene-pair", inputs, lambda _: observe(provider, model,
                        [v["path"] for v in outputs.values()], state, questions))
-        return dict(reply["values"], **pins)
+        structure = {side + "_structure": detector.check(FileRecord.from_path(Path(ref["path"])))["status"]
+                     for side, ref in outputs.items()}
+        if "unmeasured" in structure.values():
+            raise RuntimeError("Free-text teacher integrity was unmeasured")
+        return dict(reply["values"], **pins, **structure, calibration_sha256=calibration_sha)
+    check.protocol = CALIBRATED_SCENE_PAIR
     return check
 
 
@@ -131,7 +161,7 @@ def training_manifest(collection, *, min_score=0.75, check_pair=None, max_neutra
     free_text = "portfolio_round_sha256" not in collection
     if free_text:
         ceiling = identity.get("max_neutral_score", .35) if max_neutral_score is None else max_neutral_score
-        identity = dict(identity, pair_check=SCENE_PAIR, max_neutral_score=ceiling)
+        identity = dict(identity, pair_check=getattr(check_pair, "protocol", SCENE_PAIR), max_neutral_score=ceiling)
     max_neutral_score = neutral_score_limit(identity)
     variation = 'vibe-' + digest(identity)[:16]
     best = {}
@@ -158,7 +188,7 @@ def training_manifest(collection, *, min_score=0.75, check_pair=None, max_neutra
                     proof = check_pair(case) if check_pair else case.get("pair_check")
                     if proof is None:
                         raise ValueError("Free-text teachers require measured integrity and pair decisions")
-                    if not admitted_pair(proof, case):
+                    if not admitted_pair(proof, case, identity["pair_check"]):
                         continue
                     selected["pair_check"] = proof
                 best[key] = selected
@@ -196,8 +226,8 @@ def validate_manifest(manifest):
             raise ValueError('vibe rows require distinct nonempty neutral/positive prompts')
         selected = row['selection']
         protocol = manifest["collection_identity"].get("pair_check")
-        if protocol == SCENE_PAIR:
-            if not admitted_pair(selected.get("pair_check", {}), selected):
+        if protocol in (SCENE_PAIR, CALIBRATED_SCENE_PAIR):
+            if not admitted_pair(selected.get("pair_check", {}), selected, protocol):
                 raise ValueError("Free-text teacher pair differs from its integrity and matched-scene evidence")
         elif protocol is not None:
             if protocol != PAIR_PROTOCOLS.get(manifest["criterion"].casefold(), "paired-scene-effect-v1"):

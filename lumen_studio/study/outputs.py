@@ -42,6 +42,8 @@ def sample_adapter(rt, variation, gains, prompt, seed):
 
 
 class Outputs:
+    score_state = "Assess the visible image alone, without making assumptions from prompts."
+
     def __init__(self, root, runtime, concept, rubric, *, objective=None):
         self.root = root
         self.runtime = runtime
@@ -132,7 +134,7 @@ class Outputs:
     def score(self, record):
         result = self.judge._decide(
             (_Image.read(record),),
-            "Assess the visible image alone, without making assumptions from prompts.",
+            self.score_state,
             {"effect": self.rubric},
         )
         return dict(

@@ -45,13 +45,15 @@ def collect(out, spec, pool, reader, attempts):
         raise ValueError("Teacher rounds belong to a different phrase")
     rounds = prior.get("record", [])
 
-    def measure_rows(rows):
+    def measure_rows(rows, *, retry=False):
         # Each neutral is read once, regardless of how many treatments share it.
         baselines = {id(row): pool.submit(reader.single, row["neutral"]) for row in rows}
         jobs = []
         for row in rows:
             baseline = baselines[id(row)].result()
             for option in row["options"]:
+                if retry and option.get("reading_status") != "unmeasured":
+                    continue
                 if (baseline["structure"] != "pass" or baseline["effect"] is None
                         or baseline["effect"] > MAX_NEUTRAL_SCORE or baseline["broken"] is None
                         or baseline["broken"] > .5):
@@ -75,13 +77,19 @@ def collect(out, spec, pool, reader, attempts):
         if len(prior["kept"]) != LIMIT or prior["kept"] != select_teachers(rounds, scenes):
             raise ValueError("Final teachers differ from their recorded admission decisions")
         return prior
-    if prior and prior.get("selection") != selection:
-        if prior.get("selection", {}).get("protocol") == VERSION:
-            raise ValueError("The teaching specification changed under this run")
-        measure_rows(rounds)  # Re-admit old images under the new objective.
-    elif prior:
-        measure_rows([row for row in rounds if any(o.get("reading_status") == "unmeasured" for o in row["options"])])
+    legacy = bool(prior) and prior.get("selection") != selection
+    if legacy and prior.get("selection", {}).get("protocol") == VERSION:
+        raise ValueError("The teaching specification changed under this run")
+    pending = [(row, [o for o in row["options"] if legacy or o.get("reading_status") == "unmeasured"])
+               for row in rounds]
+    retried = [option for _, options in pending for option in options]
+    if retried:
+        measure_rows([row for row, options in pending if options], retry=not legacy)
     result = receipt()
+    if retried:
+        atomic_json(progress, result)
+        if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in retried):
+            raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
     attempt = max((row.get("attempt", 0) for row in rounds), default=-1) + 1
     while len(result["kept"]) < LIMIT and attempt < attempts:
         rows = []
@@ -133,21 +141,29 @@ def search(root, render, pool, reader, step, raw, cases):
     folder = root / "search" / f"{step}-{binding[:20]}"
 
     reservation = folder / "selection.json"
+
+    def probe_path(alpha):
+        return folder / (float(alpha).hex() + ".json")
+
     if reservation.exists():
         saved = read(reservation)
         if saved["binding"] != binding:
             raise ValueError("The selected alpha belongs to a different RAW or search panel")
         verify_search(saved["selection"]["trials"], saved["selection"]["alpha"])
-        return saved["selection"]
+        # Older searches recorded a refusal as a failed trial but wrote no probe receipt.
+        if all(value is not None or probe_path(alpha).is_file() for alpha, value in saved["selection"]["trials"]):
+            return saved["selection"]
+        reservation.replace(folder / "selection-unmeasured-v1.json")
 
     def trial(alpha):
-        path = folder / (float(alpha).hex() + ".json")
+        path = probe_path(alpha)
         if path.exists():
             doc = read(path)
         else:
             doc = reader.panel(pool, cases, render(cases, alpha))
-            if doc["status"] != "unmeasured":
-                atomic_json(path, dict(alpha=alpha, **doc))
+            if doc["status"] == "unmeasured":
+                raise Unmeasured(f"Strength {alpha:g} was unmeasured; resume to retry this probe")
+            atomic_json(path, dict(alpha=alpha, **doc))
         return doc["score"] if doc["status"] == "pass" else None
 
     trials = search_constant(trial)
@@ -224,7 +240,9 @@ def run(root, vibe, provider=None):
     atomic_json(question_path, asked)
     rt = open_runtime(checkpointing=True)
     try:
-        out = WatchedOutputs(root, rt, vibe, asked["rubric"], objective=MATCHED_GAIN)
+        effect = asked["effect"]
+        out = WatchedOutputs(root, rt, vibe, effect["questions"]["effect"], objective=MATCHED_GAIN)
+        out.score_state = effect["state"]
         out.judge = StudyJudge(root / "readings", vibe, provider)
         out.integrity = FrameIntegrity(root / "readings", scene=True)
         out.integrity.judge = out.judge
@@ -272,7 +290,7 @@ def run(root, vibe, provider=None):
                     groups["ranking"] = ranking
                 for group, cases in groups.items():
                     images = {c: on[c] for c in cases} if group == "ranking" else render(cases, alpha)
-                    result = reader.panel(pool, cases, images)
+                    result = reader.panel(pool, cases, images, confirmation=group == "confirmation")
                     measured[group] = dict(result, off={c: v["off"] for c, v in cases.items()})
                     atomic_json(root / "verification" / str(updates) / f"{group}.json",
                                 dict(raw=raw, alpha=alpha, **measured[group]))

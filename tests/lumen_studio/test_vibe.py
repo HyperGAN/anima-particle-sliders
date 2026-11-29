@@ -235,3 +235,39 @@ def test_free_text_admission_requires_verified_images_and_tries_another_seed(tmp
         training_manifest(state, check_pair=lambda case: dict(intact_pair(case), positive_intact=.1))
     with pytest.raises(ValueError, match="integrity and pair"):
         training_manifest(state)
+
+
+def test_free_text_checker_uses_selected_provider_and_calibrates_both_images(tmp_path, monkeypatch):
+    from lumen_studio import vibe, vibe_observer
+    from lumen_studio.contracts import file_hash
+    from lumen_studio.vibe_integrity import SCENE_DEFECTS
+    from PIL import Image
+
+    calls = []
+    def observe(provider, model, paths, state, questions):
+        calls.append((provider, model, tuple(Path(p).name for p in paths)))
+        values = {k: 0. for k in questions}
+        if len(paths) == 2:
+            values = dict.fromkeys(questions, 1.)
+        elif Path(paths[0]).stem in ("broken", "reject"):
+            values["broken_structure"] = 1.
+        elif Path(paths[0]).stem == "split":
+            values["split_or_duplication"] = 1.
+        if len(paths) == 1:
+            assert set(questions) == set(SCENE_DEFECTS)
+        return dict(values=values)
+    monkeypatch.setattr(vibe_observer, "observe", observe)
+    check = vibe.free_text_checker(tmp_path, "Evening", "typesafe", "chosen model")
+    case = {}
+    for side, color, name in (("neutral", "gray", "source"), ("positive", "red", "reject")):
+        path = tmp_path / (name + ".png")
+        Image.new("RGB", (16, 16), color).save(path)
+        case[side] = dict(output=dict(path=str(path), sha256=file_hash(path)))
+    evidence = check(case)
+    assert evidence["neutral_structure"] == "pass" and evidence["positive_structure"] == "fail"
+    assert not vibe.admitted_pair(evidence, case, check.protocol)
+    assert all(p == "typesafe" and m == "chosen model" for p, m, _ in calls)
+    assert len(calls) == 6
+    second = vibe.free_text_checker(tmp_path, "Evening", "typesafe", "chosen model")
+    assert second(case) == evidence and len(calls) == 6
+    assert (tmp_path / "integrity-calibration" / (evidence["calibration_sha256"] + ".json")).is_file()

@@ -79,8 +79,9 @@ Free-text vibes, explicit `--score-workflow` overrides, and saved
 positive retains its neutral subject and scene. A collection remains bound to
 the source and judge graph that started it. The free-text manifest keeps one qualified seed per
 prompt pair across all rounds, choosing its greatest positive gain. The OFF ceiling defaults to
-0.35 (`--max-neutral-score`). The selected judge checks both images for integrity and confirms
-that the effect increased within the matched scene.
+0.35 (`--max-neutral-score`). The selected judge must distinguish the coherent, broken and split
+calibration fixtures before it checks each teacher image. Both images must pass structural
+integrity, and a paired reading must confirm that the effect increased within the matched scene.
 
 ## Source setup
 

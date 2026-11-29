@@ -43,10 +43,17 @@ STRUCTURE_DETAILS = {
 SCENE_DEFECTS = dict(DEFECTS, no_readable_image=(
     "Has the render collapsed largely into texture, color, glare or noise, so recognizable forms and a "
     "coherent illustration are missing? A readable landscape, interior, object, animal or group is normal."
+), split_or_duplication=(
+    "Does an obvious rendering error split the image into disconnected panels or duplicate a view or "
+    "subject? People or objects grouped naturally in a single scene are normal."
+))
+SCENE_DETAILS = dict(STRUCTURE_DETAILS, accidental_geometry=(
+    "Does a visible drawing error tear or smear the contours of a subject or object so its form is "
+    "structurally incoherent? Coherent groups, overlap, reflections and perspective are normal."
 ))
 
 
-def _check(judge, image, defects=DEFECTS):
+def _check(judge, image, defects=DEFECTS, structure_details=STRUCTURE_DETAILS):
     checks = judge._decide(
         (image,),
         "Inspect the single finished image for visible rendering failures.",
@@ -66,7 +73,7 @@ def _check(judge, image, defects=DEFECTS):
                     "Inspect the candidate for specific visible drawing errors.",
                     {
                         key: {"type": "noul", "instructions": text}
-                        for key, text in STRUCTURE_DETAILS.items()
+                        for key, text in structure_details.items()
                     },
                 )
                 checks[name] = max(details.values()) if details else None
@@ -94,10 +101,11 @@ def _check(judge, image, defects=DEFECTS):
 class FrameIntegrity:
     def __init__(self, receipts, *, scene=False):
         self.defects = SCENE_DEFECTS if scene else DEFECTS
+        self.structure_details = SCENE_DETAILS if scene else STRUCTURE_DETAILS
         self.judge = StudyJudge(Path(receipts), "Anima structural integrity")
 
     def check(self, image):
-        return _check(self.judge, _Image.read(image), self.defects)
+        return _check(self.judge, _Image.read(image), self.defects, self.structure_details)
 
     def calibrate(self):
         directory = files("lumen_studio").joinpath("calibration")
