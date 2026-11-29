@@ -27,9 +27,13 @@ class SceneReader:
         if record.sha256 != ref["sha256"]:
             raise ValueError("Rendered image changed before scoring")
         picture = _Image.read(record)
+        integrity = self.out.integrity.check(record)
+        status, checks = integrity["status"], integrity.get("checks")
+        if status == "unmeasured" and checks and all(value is not None for value in checks.values()):
+            # The judge answered every defect question, but did not establish an intact image.
+            status = "ambiguous"
         return dict(effect=self.answer((picture,), "effect", "effect"),
-                    broken=self.out.drawing.broken(record.path),
-                    structure=self.out.integrity.check(record)["status"])
+                    broken=self.out.drawing.broken(record.path), structure=status)
 
     def measure(self, off, on, baseline):
         candidate = self.single(on)
@@ -42,7 +46,7 @@ class SceneReader:
             damage = max(0, broken - off_broken) / ws.SPAN
             quality = min(1 - broken, 1 - off_broken, max(0, 1 - damage), matched)
         statuses = (baseline["structure"], candidate["structure"])
-        if "fail" in statuses:
+        if any(status in ("fail", "ambiguous") for status in statuses):
             case = 0.
         elif statuses == ("pass", "pass") and None not in (before, after, quality):
             case = ws.effect(after, before) * quality
@@ -85,6 +89,6 @@ class SceneReader:
         working = sum(row["case"] is not None and row["case"] > 0 and row["quality"] >= MIN_QUALITY
                       and ws.effect(row["boss"], row["original"]) >= .5 for row in rows.values())
         required = max(1, (len(cases) + 1) // 2) if confirmation else 1
-        status = ("fail" if any(row["candidate_structure"] == "fail" for row in rows.values())
+        status = ("fail" if any(row["candidate_structure"] in ("fail", "ambiguous") for row in rows.values())
                   else "unmeasured" if score is None else "pass" if working >= required else "fail")
         return dict(status=status, score=score, working=working, required_working=required, rows=rows)
