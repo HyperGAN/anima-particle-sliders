@@ -392,3 +392,29 @@ def test_provider_sdk_errors_retry_and_fatal_http_status_propagates(monkeypatch,
     with pytest.raises(SDKError):
         ask("another shot")
     assert len(attempts) == 4
+
+
+def test_partial_round_with_one_ambiguous_image_can_continue_after_resume(regime, tmp_path, monkeypatch):
+    monkeypatch.setattr(regime, "LIMIT", 1)
+    spec = dict(vibe="Evening", teaching=[dict(id="desk", neutral="off", seed=7, framing="wide",
+                treatments=[dict(positive=p, explicit=p) for p in ("uncertain", "measured")])])
+    def render(prompt, seed):
+        path = tmp_path / f"{prompt}-{seed}"
+        path.write_text(prompt)
+        return file_pin(path)
+    calls = []
+    def measure(off, on, baseline):
+        name = Path(on["path"]).name
+        calls.append(name)
+        after = .85 if name.endswith("-104736") else .3
+        return dict(original=.1, boss=after, matched=.8, quality=.9,
+                    case=None if name == "uncertain-7" else .4,
+                    baseline_structure="pass", candidate_structure="pass")
+    out = SimpleNamespace(root=tmp_path, image=render)
+    reader = SimpleNamespace(single=lambda _: dict(structure="pass", effect=.1, broken=.02), measure=measure)
+    with ThreadPoolExecutor(1) as pool:
+        with pytest.raises(RuntimeError, match="after 1 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 1)
+        result = regime.collect(out, spec, pool, reader, 2)
+    assert result["kept"]["desk"]["seed"] == 104736
+    assert calls.count("uncertain-7") == 2 and calls.count("measured-7") == 1

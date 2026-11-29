@@ -80,17 +80,19 @@ def collect(out, spec, pool, reader, attempts):
     legacy = bool(prior) and prior.get("selection") != selection
     if legacy and prior.get("selection", {}).get("protocol") == VERSION:
         raise ValueError("The teaching specification changed under this run")
-    pending = [(row, [o for o in row["options"] if legacy or o.get("reading_status") == "unmeasured"])
-               for row in rounds]
-    retried = [option for _, options in pending for option in options]
-    if retried:
-        measure_rows([row for row, options in pending if options], retry=not legacy)
+    pending = [row for row in rounds if legacy or any(
+        o.get("reading_status") == "unmeasured" for o in row["options"])]
+    if pending:
+        measure_rows(pending, retry=not legacy)
     result = receipt()
-    if retried:
-        atomic_json(progress, result)
-        if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in retried):
-            raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
     attempt = max((row.get("attempt", 0) for row in rounds), default=-1) + 1
+    if pending:
+        atomic_json(progress, result)
+        # An unresolved image in an otherwise measured round can be a persistent ambiguity.
+        # A completely unanswered last round is the outage that originally paused collection.
+        last_options = (o for row in rounds if row.get("attempt", 0) == attempt - 1 for o in row["options"])
+        if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in last_options):
+            raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
     while len(result["kept"]) < LIMIT and attempt < attempts:
         rows = []
         for scene in scenes.values():
