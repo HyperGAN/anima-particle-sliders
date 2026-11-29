@@ -7,7 +7,13 @@ from particle_sliders.alpha_tune_jev import JEV_MODEL, JEV_URL, JevJudge, _diges
 
 
 class StudyJudge(JevJudge):
+    def __init__(self, receipts, concept, provider=None):
+        super().__init__(receipts, concept)
+        self.provider = provider
+
     def _decide(self, images, state, questions):
+        if self.provider is not None:
+            return self.provider.decide("judge", [im.raw for im in images], state, questions)
         values = super()._decide(images, state, questions)
         if values is not None:
             return values

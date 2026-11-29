@@ -63,8 +63,10 @@ GRID, STEP = [0.75 + k / 4 for k in range(6)], 1 / 16
 vibe = " ".join(sys.argv[1:]).strip()
 assert vibe, "Name the vibe"
 (ROOT / "readings").mkdir(parents=True, exist_ok=True)
-judge = StudyJudge(ROOT / "readings", vibe)
-reader = ws.DrawingReader(ROOT / "readings" / "drawing")
+# Embedders may supply a job-scoped provider via runpy.run_path(init_globals=...).
+provider = globals().get("training_provider")
+judge = StudyJudge(ROOT / "readings", vibe, provider)
+reader = ws.DrawingReader(ROOT / "readings" / "drawing", provider=provider)
 
 
 def picture(ref):
@@ -270,7 +272,7 @@ def contact_sheet(pairs, path, width=256, columns=4):
     sheet.save(path, quality=88)
 
 
-spec = load_spec(ROOT, vibe)
+spec = load_spec(ROOT, vibe, provider=provider)
 asked = questions.build(vibe, version=spec.get("phrase_version", library.WARDROBE_VERSION))
 question_path = ROOT / "teacher-question.json"
 if not question_path.exists():
@@ -281,6 +283,9 @@ elif read(question_path) != asked["effect"]:
 rt = open_runtime(checkpointing=True)
 try:
     out = Outputs(ROOT, rt, vibe, asked["rubric"])
+    if provider is not None:
+        out.judge = out.integrity.judge = judge
+        out.drawing = reader
     board = read(PARENT_STUDY / "cohort-retest/panels.json")
     panel = dict(search=board["panels"]["search"], ranking=board["panels"]["ranking"],
                  cases={c["id"]: dict(c["request"], off=c["off"]) for c in board["cases"]})

@@ -36,19 +36,22 @@ Echo each supplied id once. Each treatments array has exactly three objects with
 (the complete render prompt) and explicit (the complete stronger training cue) strings."""
 
 
-def request_batch(writer, inputs):
-    key = os.environ.get("NANOGPT_API_KEY")
-    if not key:
-        raise RuntimeError("NANOGPT_API_KEY is required to write new Anima training prompts")
+def request_batch(writer, inputs, *, provider=None):
     body = dict(model=writer["model"], temperature=1.0, max_tokens=8192,
                 response_format={"type": "json_object"}, messages=[
                     {"role": "system", "content": writer["instructions"]},
                     {"role": "user", "content": json.dumps(inputs, ensure_ascii=False)}])
-    req = Request("https://api.nano-gpt.com/api/v1/chat/completions",
-                  data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    req.add_unredirected_header("Authorization", "Bearer " + key)
-    with urlopen(req, timeout=120) as response:
-        result = json.load(response)
+    if provider is not None:
+        result = provider.chat(body)
+    else:
+        key = os.environ.get("NANOGPT_API_KEY")
+        if not key:
+            raise RuntimeError("NANOGPT_API_KEY is required to write new Anima training prompts")
+        req = Request("https://api.nano-gpt.com/api/v1/chat/completions",
+                      data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        req.add_unredirected_header("Authorization", "Bearer " + key)
+        with urlopen(req, timeout=120) as response:
+            result = json.load(response)
     choices = result.get("choices") if isinstance(result, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise ValueError("The writer returned no completion")
@@ -103,7 +106,10 @@ def generate_batch(writer, inputs, ask):
         time.sleep(2 ** attempt)
 
 
-def load_spec(root, vibe, *, ask=request_batch):
+def load_spec(root, vibe, *, ask=request_batch, provider=None):
+    if provider is not None:
+        from functools import partial
+        ask = partial(request_batch, provider=provider)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     path = root / "spec.json"
@@ -137,6 +143,8 @@ def load_spec(root, vibe, *, ask=request_batch):
         else:
             writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
                           target=TARGET, instructions=BRIEF)
+            if provider is not None:
+                writer.update(provider.writer)
             atomic_json(plan_path, dict(phrase=vibe, writer=writer))
         progress = folder / "progress.json"
         if not progress.is_file():
