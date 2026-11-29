@@ -95,7 +95,9 @@ def test_native_alpha_uses_design_even_when_intensity_has_another_winner(tmp_pat
     selected = calibrate_constant(
         outputs, {"steps": [{"prompt": "portrait"}]}, "Final Boss", raw
     )
-    assert selected["alpha"] == 1.4375 and selected["status"] == "fail"
+    assert selected["status"] == "pass" and selected["alpha"] != 1.4375
+    intact = [row for row in read(tmp_path / "strengths.json") if row["status"] == "pass"]
+    assert selected["objective_score"] == max(row["objective_score"] for row in intact)
     assert (
         max(read(tmp_path / "strengths.json"), key=lambda r: r["mean_gain"])["alpha"]
         != selected["alpha"]

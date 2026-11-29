@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -35,7 +36,7 @@ def run(gpu, worker, arguments, product=None):
 
     logs = ROOT / "runs"
     logs.mkdir(exist_ok=True)
-    label = (arguments[0] if arguments else "all").replace(":", "-") + (f"+{len(arguments) - 1}" if len(arguments) > 1 else "")
+    label = re.sub(r"[^\w-]+", "-", arguments[0] if arguments else "all")[:80] + (f"+{len(arguments) - 1}" if len(arguments) > 1 else "")
     stem = logs / f"{Path(worker).stem}-{label}-{time.time_ns()}"
     # Training shares the equipped study's per-card leases. Inference-only calibration takes this
     # campaign's own lease and a higher host entry floor, so the study's companions keep room.

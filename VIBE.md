@@ -77,7 +77,10 @@ These comparisons measure teacher selection on finished images.
 Free-text vibes, explicit `--score-workflow` overrides, and saved
 `collection.json` runs use the adaptive prompt-pair workflow. Each proposed
 positive retains its neutral subject and scene. A collection remains bound to
-the source and judge graph that started it.
+the source and judge graph that started it. The free-text manifest keeps one qualified seed per
+prompt pair across all rounds, choosing its greatest positive gain. The OFF ceiling defaults to
+0.35 (`--max-neutral-score`). The selected judge checks both images for integrity and confirms
+that the effect increased within the matched scene.
 
 ## Source setup
 
@@ -302,7 +305,9 @@ The audited weights remain local.
 The `anima-vibe-train` command collects matched teacher images, prepares frozen
 targets, trains a stock EMPF adapter and confirms a saved RAW on held-out
 prompts. The bundled scene file contains Final Boss, 1990s anime and Visually
-appealing character. Subjects are specified as adults in the prompts. Use the
+appealing character. For another phrase, the default command authors teaching prompts and
+independent validation panels in the run's `phrase/` directory. An explicitly supplied
+`--spec` selects among its own concepts. Human subjects are specified as adults in the prompts. Use the
 pinned native Anima environment and set `NANOGPT_API_KEY` for Jev. On a shared
 GPU, `--gpu-cap-gib` limits this process’s PyTorch allocations (19 GiB by default).
 
@@ -391,7 +396,7 @@ the proposed replay strength on those scenes before using the held-out panel. If
 yields no usable fit, it tests lower G values
 with the reference critic and particle rates held fixed. For a run
 using measured rates, pass `--g-lr`, `--d-lr` and `--particle-lr`. Final Boss ranks by the working Boss score on matched finished images. The other sliders rank by mean intended-effect gain.
-`--steps 256` compares updates 64, 128, 192 and 256. The training comparison renders each eligible RAW at constant α 1 on the same prompts and seeds and ranks by the registered slider objective. The script writes the selected rates and one RAW hash to `training-selection.json` before alpha calibration starts. Calibration starts at α 1, tests both sides, includes probes at 0.5, 1.5 and 2, and extends a rising edge up to 5. The strongest measured setting is refined to neighboring probes within 1/32. Missing objective measurements are ineligible. The same α is used for all ten steps. A failed calibration ends the run with its evidence. A retry uses the frozen training selection. Before rendering the first held-out image, the script verifies the metric, matched panel, RAW hash, ten equal gains and full scalar trace against `strengths-reservation.json`, then saves the selected RAW, rates and strength in `confirmation-selection.json`. If that
+`--steps 256` checks updates 64, 128, 192 and 256 on the same prompts and seeds at constant α 1. The final intact RAW goes to alpha calibration. Calibration excludes failed and unanswered structure checks from its search and replay. The script writes the selected rates and one RAW hash to `training-selection.json` before alpha calibration starts. Calibration starts at α 1, tests both sides, includes probes at 0.5, 1.5 and 2, and extends a rising edge up to 5. The strongest measured setting is refined to neighboring probes within 1/32. Missing objective measurements are ineligible. The same α is used for all ten steps. A failed calibration ends the run with its evidence. A retry uses the frozen training selection. Before rendering the first held-out image, the script verifies the metric, matched panel, RAW hash, ten equal gains and full scalar trace against `strengths-reservation.json`, then saves the selected RAW, rates and strength in `confirmation-selection.json`. If that
 measurement is interrupted, a rerun checks the same selection. To reserve
 the selection while keeping held-out ON images unseen, use `--select-only`.
 Run the same command without that flag to confirm it.

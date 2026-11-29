@@ -87,7 +87,39 @@ def neutral_score_limit(identity):
     return limit
 
 
-def training_manifest(collection, *, min_score=0.75):
+SCENE_PAIR = "matched-intact-scene-v1"
+
+
+def admitted_pair(proof, case):
+    return (all(proof.get(side) == case[side]["output"]["sha256"] for side in ("neutral", "positive"))
+            and all(type(proof.get(key)) in (int, float) and .8 <= proof[key] <= 1
+                    for key in ("neutral_intact", "positive_intact", "matched")))
+
+
+def free_text_checker(root, vibe, provider, model, retry_pending=False):
+    from .vibe_calls import CallLedger
+    from .vibe_observer import observe
+
+    ledger = CallLedger(root, retry_pending=retry_pending)
+    state = f'Image 1 is the source and image 2 should show the requested change, “{vibe}”.'
+    questions = {key: dict(type="noul", instructions=prompt) for key, prompt in {
+        "neutral_intact": "Is image 1 coherent and free of obvious rendering failures?",
+        "positive_intact": "Is image 2 coherent and free of accidental splits, duplication or torn forms?",
+        "matched": "Does image 2 visibly strengthen the requested effect in the same underlying shot? "
+                   "Allow all changes to lighting, style, composition or subjects requested by the phrase."
+    }.items()}
+
+    def check(case):
+        outputs = {side: case[side]["output"] for side in ("neutral", "positive")}
+        pins = {side: output["sha256"] for side, output in outputs.items()}
+        inputs = dict(protocol=SCENE_PAIR, provider=provider, model=model, state=state, questions=questions, **pins)
+        reply = ledger("scene-pair", inputs, lambda _: observe(provider, model,
+                       [v["path"] for v in outputs.values()], state, questions))
+        return dict(reply["values"], **pins)
+    return check
+
+
+def training_manifest(collection, *, min_score=0.75, check_pair=None, max_neutral_score=None):
     """Only qualified best-of-N contexts become targets; all attempts stay saved."""
     from particle_sliders_vibe import SCHEMA as COLLECTION_SCHEMA, file_digest
     if (collection['identity']['schema'] != COLLECTION_SCHEMA
@@ -95,9 +127,14 @@ def training_manifest(collection, *, min_score=0.75):
         raise ValueError('expected a vibe collection')
     if type(min_score) not in (int, float) or not 0 <= min_score <= 1:
         raise ValueError('min_score must be in [0,1]')
-    max_neutral_score = neutral_score_limit(collection['identity'])
-    variation = 'vibe-' + digest(collection['identity'])[:16]
-    rows = []
+    identity = collection["identity"]
+    free_text = "portfolio_round_sha256" not in collection
+    if free_text:
+        ceiling = identity.get("max_neutral_score", .35) if max_neutral_score is None else max_neutral_score
+        identity = dict(identity, pair_check=SCENE_PAIR, max_neutral_score=ceiling)
+    max_neutral_score = neutral_score_limit(identity)
+    variation = 'vibe-' + digest(identity)[:16]
+    best = {}
     for round_ in collection['rounds']:
         for candidate in round_['ranking']:
             qualified = [case for case in candidate['cases'] if case['gain'] > 0
@@ -105,22 +142,35 @@ def training_manifest(collection, *, min_score=0.75):
                          and case['neutral']['judgment']['score'] <= max_neutral_score]
             if not qualified:
                 continue
-            case = max(qualified, key=lambda c: c['gain'])
-            selected = dict(id=digest(dict(round=round_['index'], prompt=candidate['prompt'])),
-                round=round_['index'], prompt=candidate['prompt'], seed=case['seed'],
-                fitness=candidate['fitness'], gain=case['gain'], neutral=case['neutral'], positive=case['positive'])
-            for side in ('neutral', 'positive'):
-                output = selected[side]['output']
-                if file_digest(output['path']) != output['sha256']:
-                    raise ValueError('curated media changed')
-            rows.append(dict(id='vibe-' + selected['id'], variation=variation, split='train',
-                neutral=selected['prompt']['neutral'], positive=selected['prompt']['positive'],
-                seeds=[selected['seed']], selection=selected))
+            prompt = candidate['prompt']
+            key = tuple(' '.join(prompt[k].casefold().split()) for k in ('neutral', 'positive'))
+            for case in sorted(qualified, key=lambda c: -c['gain']):
+                if key in best and best[key]['gain'] >= case['gain']:
+                    break
+                selected = dict(id=digest(dict(round=round_['index'], prompt=prompt)),
+                    round=round_['index'], prompt=prompt, seed=case['seed'], fitness=candidate['fitness'],
+                    gain=case['gain'], neutral=case['neutral'], positive=case['positive'])
+                for side in ('neutral', 'positive'):
+                    output = selected[side]['output']
+                    if file_digest(output['path']) != output['sha256']:
+                        raise ValueError('curated media changed')
+                if free_text:
+                    proof = check_pair(case) if check_pair else case.get("pair_check")
+                    if proof is None:
+                        raise ValueError("Free-text teachers require measured integrity and pair decisions")
+                    if not admitted_pair(proof, case):
+                        continue
+                    selected["pair_check"] = proof
+                best[key] = selected
+                break
+    rows = [dict(id='vibe-' + selected['id'], variation=variation, split='train',
+                 neutral=selected['prompt']['neutral'], positive=selected['prompt']['positive'],
+                 seeds=[selected['seed']], selection=selected) for selected in best.values()]
     if not rows:
         raise NoQualifyingContexts(
             'no qualifying contexts; continue collection or explicitly change the score threshold')
     manifest = dict(schema=1, extension=SCHEMA, split='train', variation=variation,
-        collection_identity=collection['identity'], collection_sha256=digest(collection),
+        collection_identity=identity, collection_sha256=digest(collection),
         criterion=collection['identity']['vibe'], min_score=min_score, rows=rows)
     manifest['sha256'] = digest(manifest)
     validate_manifest(manifest)
@@ -146,8 +196,11 @@ def validate_manifest(manifest):
             raise ValueError('vibe rows require distinct nonempty neutral/positive prompts')
         selected = row['selection']
         protocol = manifest["collection_identity"].get("pair_check")
-        if protocol is not None:
-            if protocol != PAIR_PROTOCOLS.get(manifest["criterion"].casefold()):
+        if protocol == SCENE_PAIR:
+            if not admitted_pair(selected.get("pair_check", {}), selected):
+                raise ValueError("Free-text teacher pair differs from its integrity and matched-scene evidence")
+        elif protocol is not None:
+            if protocol != PAIR_PROTOCOLS.get(manifest["criterion"].casefold(), "paired-scene-effect-v1"):
                 raise ValueError("Teacher pair protocol differs from the concept")
             check = selected.get("pair_check") or {}
             probability = check.get("separate_boss" if protocol == "separate-boss-v1" else "paired_effect")
@@ -253,9 +306,12 @@ def main(argv=None):
     parser.add_argument('--resolution', type=int, default=512)
     parser.add_argument('--device', default='cuda:0')
     parser.add_argument('--min-score', type=float, default=0.75)
+    parser.add_argument('--max-neutral-score', type=float, default=.35)
     parser.add_argument('--prepare-targets', action='store_true')
     parser.add_argument('--retry-pending', action='store_true')
     args = parser.parse_args(argv)
+    if not 0 <= args.max_neutral_score <= 1:
+        parser.error('--max-neutral-score must be in [0, 1]')
     if not 0 <= args.min_score <= 1:
         parser.error('--min-score must be in [0, 1]')
     try:
@@ -271,7 +327,10 @@ def main(argv=None):
         state = collect(product, vibe=args.vibe, directory=args.out, rounds=args.rounds,
             pool_size=args.pool_size, replace=args.replace, best_of=args.best_of, seed=args.seed,
             retry_pending=args.retry_pending)
-        manifest = training_manifest(state, min_score=args.min_score)
+        model = next(n["fields"]["model"] for n in workflows.score_graph["nodes"] if n["id"] == workflows.score_node)
+        check = free_text_checker(args.out, args.vibe, args.judge_provider, model, args.retry_pending)
+        manifest = training_manifest(state, min_score=args.min_score, max_neutral_score=args.max_neutral_score,
+                                     check_pair=check)
         # Each snapshot has a fresh immutable manifest/cache identity as collection grows.
         destination = args.out / 'training' / manifest['sha256']
         write_json(destination / 'manifest.json', manifest)

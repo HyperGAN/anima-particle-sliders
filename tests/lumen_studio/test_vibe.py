@@ -21,6 +21,11 @@ class Workflows:
         return {'score': 0.9 if output['prompt'].startswith('boss') else 0.2}
 
 
+def intact_pair(case):
+    return dict(neutral_intact=1., positive_intact=1., matched=1.,
+                **{side: case[side]["output"]["sha256"] for side in ("neutral", "positive")})
+
+
 class Mixer:
     @contextmanager
     def scales(self, values):
@@ -42,10 +47,10 @@ def test_collect_to_native_manifest_and_cache_validation(tmp_path):
     product = AnimaVibe(tmp_path, Workflows(), runtime=Runtime())
     state = collect(product, vibe='fantasy rpg final boss, epic battle scene', directory=tmp_path / 'run',
                     pool_size=2, replace=1, best_of=2, rounds=2)
-    manifest = training_manifest(state)
+    manifest = training_manifest(state, check_pair=intact_pair)
     validate_manifest(manifest)
-    assert len(manifest['rows']) == 4
-    assert len({r['id'] for r in manifest['rows']}) == 4
+    assert len(manifest['rows']) == 3
+    assert len({r['id'] for r in manifest['rows']}) == 3
     assert all(r['split'] == 'train' and r['seeds'] for r in manifest['rows'])
     assert manifest['collection_identity']['selection'] == 'raw'
     # The existing target-cache entrypoint must admit the new manifest directly.
@@ -60,7 +65,7 @@ def test_collect_to_native_manifest_and_cache_validation(tmp_path):
     media = Path(state['selected'][0]['positive']['output']['path'])
     media.write_bytes(b'changed')
     with pytest.raises(ValueError, match='media changed'):
-        training_manifest(state)
+        training_manifest(state, check_pair=intact_pair)
 
 
 def test_no_cpu_rendering(tmp_path):
@@ -80,7 +85,7 @@ def test_no_qualified_outputs_is_explicit(tmp_path):
     state = collect(AnimaVibe(tmp_path, workflows, runtime=Runtime()), vibe='boss',
                     directory=tmp_path / 'run', pool_size=1, replace=1)
     with pytest.raises(ValueError, match='no qualifying'):
-        training_manifest(state)
+        training_manifest(state, check_pair=intact_pair)
     assert (tmp_path / 'run' / 'collection.json').is_file()
 
 
@@ -88,12 +93,12 @@ def test_best_qualifying_context_is_retained_even_when_largest_gain_is_below_thr
     workflows = Workflows()
     def score(vibe, output, **kw):
         positive = output['prompt'].startswith('boss')
-        return {'score': (.7 if positive else .05) if output['seed'] == 7 else (.9 if positive else .4)}
+        return {'score': (.7 if positive else .05) if output['seed'] == 7 else (.9 if positive else .34)}
     workflows.score = score
     state = collect(AnimaVibe(tmp_path, workflows, runtime=Runtime()), vibe='boss',
                     directory=tmp_path / 'run', pool_size=1, replace=1, best_of=2)
     assert state['selected'][0]['seed'] == 7
-    manifest = training_manifest(state)
+    manifest = training_manifest(state, check_pair=intact_pair)
     assert manifest['rows'][0]['seeds'] == [8]
 
 
@@ -182,7 +187,7 @@ def test_manifest_does_not_allow_cache_path_escape(tmp_path):
     from lumen_studio.contracts import digest
     state = collect(AnimaVibe(tmp_path, Workflows(), runtime=Runtime()), vibe='boss',
                     directory=tmp_path / 'run', pool_size=1, replace=1)
-    manifest = training_manifest(state)
+    manifest = training_manifest(state, check_pair=intact_pair)
     manifest['rows'][0]['id'] = '../escaped'
     manifest['sha256'] = digest({k: v for k, v in manifest.items() if k != 'sha256'})
     with pytest.raises(ValueError, match='row identity'):
@@ -197,7 +202,7 @@ def test_finished_target_cache_is_left_byte_identical(tmp_path):
     runtime = TinyRuntime()
     product = AnimaVibe(tmp_path, Workflows(), runtime=Runtime())
     state = collect(product, vibe='boss', directory=tmp_path / 'run', pool_size=1, replace=1, best_of=1)
-    manifest = training_manifest(state)
+    manifest = training_manifest(state, check_pair=intact_pair)
     targets = tmp_path / 'snapshot' / 'training' / 'targets'
     loads = []
 
@@ -216,3 +221,17 @@ def test_finished_target_cache_is_left_byte_identical(tmp_path):
     assert len(loads) == 2
     assert prepare_snapshot(load, manifest, targets, model=dict(runtime.identity, sha256='b' * 64),
                             resolution=64) is not None and len(loads) == 3
+
+
+def test_free_text_admission_requires_verified_images_and_tries_another_seed(tmp_path):
+    state = collect(AnimaVibe(tmp_path, Workflows(), runtime=Runtime()), vibe="fog",
+                    directory=tmp_path / "run", pool_size=1, replace=1, best_of=2)
+    def check(case):
+        return dict(intact_pair(case), matched=0.2 if case["seed"] == 7 else 1.)
+    manifest = training_manifest(state, check_pair=check)
+    assert manifest["rows"][0]["seeds"] == [8]
+    assert manifest["collection_identity"]["max_neutral_score"] == .35
+    with pytest.raises(ValueError, match="no qualifying"):
+        training_manifest(state, check_pair=lambda case: dict(intact_pair(case), positive_intact=.1))
+    with pytest.raises(ValueError, match="integrity and pair"):
+        training_manifest(state)
