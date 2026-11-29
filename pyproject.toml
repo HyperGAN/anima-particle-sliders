@@ -25,6 +25,10 @@ native = [
   "diffusers @ git+https://github.com/huggingface/diffusers.git@d5baa4fb548294f47dbca49890abd4b291204c60",
 ]
 
+[project.entry-points."particle_sliders.merge_backends"]
+anima-2b = "lumen_studio.merge_provider:merge"
+anima = "lumen_studio.merge_provider:merge"
+
 [project.entry-points."particle_sliders.image_backends"]
 anima = "lumen_studio.lifecycle:BACKEND"
 
