@@ -48,6 +48,24 @@ def test_published_checkpoint_identity_remains_loadable():
     assert not checkpoint_identity_accepted(dict(released, model="other"), current)
 
 
+def test_released_inference_accepts_only_the_validated_pop_runtime(tmp_path):
+    import pytest
+    from lumen_studio.provenance import (
+        cache_runtime_compatibility, checkpoint_identity_accepted, released_identity,
+    )
+    released = released_identity()
+    deployed = dict(released,
+        environment_sha256="74c6c1ec0a5cf3e6f8ca33755efd21a2a7c6448270430cb2032aef11176e8a29",
+        runtime_sha256="79a45d5209f7b533fca589b1833f960a9f30c41b043e0709c86404f6f04bc917")
+    assert checkpoint_identity_accepted(released, deployed)
+    for key in released:
+        assert not checkpoint_identity_accepted(dict(released, **{key: "changed"}), deployed)
+        assert not checkpoint_identity_accepted(released, dict(deployed, **{key: "changed"}))
+    assert not checkpoint_identity_accepted(deployed, released)
+    with pytest.raises(ValueError, match="Cached teacher runtime differs"):
+        cache_runtime_compatibility(tmp_path, released, deployed, "untested-cache")
+
+
 def test_shared_fitting_is_exact_original_recipe():
     torch.manual_seed(817)
     torch.set_num_threads(1)
