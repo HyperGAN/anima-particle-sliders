@@ -1,0 +1,84 @@
+"""Measure a phrase on the same scale on OFF and ON, with independent image and pair checks."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+from pathlib import Path
+from statistics import fmean
+
+from particle_sliders.alpha_tune_jev import _Image
+from particle_sliders.candidate_failure import FileRecord
+
+from lumen_studio.study import working_score as ws
+from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY
+
+
+class SceneReader:
+    def __init__(self, outputs, questions):
+        self.out, self.questions = outputs, questions
+
+    def answer(self, images, key, field):
+        question = self.questions[key]
+        result = self.out.judge._decide(images, question["state"], question["questions"])
+        return None if result is None else result[field]
+
+    def single(self, ref):
+        record = FileRecord.from_path(Path(ref["path"]))
+        if record.sha256 != ref["sha256"]:
+            raise ValueError("Rendered image changed before scoring")
+        picture = _Image.read(record)
+        return dict(effect=self.answer((picture,), "effect", "effect"),
+                    broken=self.out.drawing.broken(record.path),
+                    structure=self.out.integrity.check(record)["status"])
+
+    def measure(self, off, on, baseline):
+        candidate = self.single(on)
+        pair = tuple(_Image.read(FileRecord.from_path(Path(r["path"]))) for r in (off, on))
+        matched = self.answer(pair, "pair", "matched")
+        before, after = baseline["effect"], candidate["effect"]
+        broken, off_broken = candidate["broken"], baseline["broken"]
+        quality = case = None
+        if None not in (broken, off_broken, matched):
+            damage = max(0, broken - off_broken) / ws.SPAN
+            quality = min(1 - broken, 1 - off_broken, max(0, 1 - damage), matched)
+        statuses = (baseline["structure"], candidate["structure"])
+        if "fail" in statuses:
+            case = 0.
+        elif statuses == ("pass", "pass") and None not in (before, after, quality):
+            case = ws.effect(after, before) * quality
+        return dict(on=on, original=before, boss=after, broken=broken, off_broken=off_broken,
+                    baseline_structure=statuses[0], candidate_structure=statuses[1], matched=matched,
+                    quality=quality, case=case)
+
+    def baseline_cases(self, scenes):
+        cases = {}
+        for scene in scenes:
+            for attempt in range(4):
+                seed = scene["seed"] + attempt * 104729
+                off = asdict(self.out.image(scene["neutral"], seed))
+                baseline = self.single(off)
+                if None in baseline.values() or baseline["structure"] == "unmeasured":
+                    raise RuntimeError(f"Unmeasured OFF baseline for {scene['id']}; resume to retry")
+                if (baseline["effect"] <= MAX_NEUTRAL_SCORE and baseline["structure"] == "pass"
+                        and 1 - baseline["broken"] >= MIN_QUALITY):
+                    cases[scene["id"]] = dict(prompt=scene["neutral"], seed=seed, off=off, baseline=baseline,
+                                              framing=scene["framing"])
+                    break
+            else:
+                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in four seeds")
+        return cases
+
+    def panel(self, pool: ThreadPoolExecutor, cases, on):
+        rows = {}
+        for _ in range(4):
+            jobs = {c: pool.submit(self.measure, case["off"], on[c], case["baseline"])
+                    for c, case in cases.items() if c not in rows or rows[c]["case"] is None}
+            rows.update({c: job.result() for c, job in jobs.items()})
+            if all(row["case"] is not None for row in rows.values()):
+                break
+        values = [row["case"] for row in rows.values()]
+        score = fmean(values) if None not in values else None
+        working = sum(row["case"] is not None and row["case"] > 0 and row["quality"] >= MIN_QUALITY
+                      and ws.effect(row["boss"], row["original"]) >= .5 for row in rows.values())
+        status = ("fail" if any(row["candidate_structure"] == "fail" for row in rows.values())
+                  else "unmeasured" if score is None else "pass" if working else "fail")
+        return dict(status=status, score=score, working=working, rows=rows)

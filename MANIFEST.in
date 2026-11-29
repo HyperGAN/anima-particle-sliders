@@ -15,3 +15,4 @@ recursive-include cohorts *.py *.toml *.json *.hndl requirements.lock
 include docs/vibe-native256-verification.json
 
 recursive-include lumen_studio/calibration *.png *.json
+include cohorts/hypergan-hndl/frozen_product/lumen_studio/static/studio.js
