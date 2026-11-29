@@ -127,3 +127,12 @@ The result uses the native Anima safetensors envelope and the
 `anima-turbo-routed-particle-union-v3` format identifier. Each source has
 its own softmax inside the saved branch. The Anima ComfyUI node and Studio
 use the same single-file reader. Older fixed-rank readers require an update.
+
+The core `particle-slider merge` task selects this fitter for `anima-2b`.
+Pass the local converted model directory as `options.model_dir`. Optional
+`prompt`, `seed`, `width`, `height` and `device` select the calibration
+scene. The standalone defaults are seed 42, 512 × 512 and CUDA device 0.
+Studio can reuse its loaded model with `lumen_studio.merge_provider.use_runtime`.
+
+Install `.[native,merge]` in the Anima environment. Its pinned training core
+can invoke the same task directly with `particle-slider-merge`.
