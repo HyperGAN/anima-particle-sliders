@@ -96,3 +96,34 @@ historical note. See [installation cohorts](INSTALL-COHORTS.md).
 Routing, the global-mix critic, paired losses, the particle regularizer, the noise schedule, and the ordinary-LoRA solver live in [particle-sliders-core](https://github.com/HyperGAN/particle-sliders/tree/a119ca1ecd3d5d6c437065839d22739b04f2f4d8/packages/particle-sliders-core). `requirements-legacy.txt` pins commit `a119ca1ecd3d5d6c437065839d22739b04f2f4d8`. Training imports `winning_formulation` and calls `require()` on the training config after setting generator learning rate $2\times10^{-5}$. Architecture is `gmix`. The formulation overlay is provisional `particle-gmix-1600-v2` until ParticleGAN #38 crowns a full-board winner.
 
 Anima keeps the Hub id `ntc-ai/anima-particle-sliders`, the Comfy class in `comfy_particle.py`, the Candlelit and Moonlit surfaces, and the published sample cards. `core-legacy.lock.json` records this pin. It does not treat file hashes from the retired `mikkel/sliders-conceptmod` `concept-slider-core` package as the source of truth. Runtime identity hashes `particle_sliders.reference`. Published checkpoints still record the earlier runtime hash in `configs/anima/released-identity.json`; loaders accept that historical identity when the converted model matches. [Winning formulation](https://github.com/HyperGAN/particle-sliders/blob/a119ca1ecd3d5d6c437065839d22739b04f2f4d8/docs/winning-formulation.md).
+
+## Merging a signed rack
+
+Install the `merge` extra to fit or read a block union. The worker collects
+each source's native down-projections during two ten-step trajectories at
+the requested prompt and resolution. It fits 8,192 token probes per target
+and checks 1,024 on the second seed. Short text sequences contribute repeated
+tokens. These are deployment activations, including cross-attention inputs.
+
+The compact fit clusters one attention-weighted particle codebook, prunes
+all three feature layers by activation times gradient, factors each down
+projection, and refits a single global up projection with ordinary least
+squares. The fit keeps each source's original coefficient in numerically
+unobserved directions. The small-rack budget is 4 particles, width 8,
+down rank 4 and up rank 2N. For more than four sources the compact fit
+starts at 32 particles, width 24 and down rank 6. When ensemble retention
+falls below 0.95 or any source contribution falls below 0.90, the worker
+repeats the fit with 32 particles, full hidden width, and the full source
+projection ranks. These thresholds select the compression budget.
+
+A global strength sweep selects the scale on the second trajectory. It is
+baked into the up projection so the saved rack plays at strength one.
+The worker reloads FP16 storage into FP32, then measures both ensemble and
+source contribution on a third seed. Retention here is one minus squared
+error divided by squared teacher signal, accumulated over all projections.
+A nonpositive source or ensemble score on the fresh trajectory fails the job.
+
+The result uses the native Anima safetensors envelope and the
+`anima-turbo-routed-particle-union-v3` format identifier. Each source has
+its own softmax inside the saved branch. The Anima ComfyUI node and Studio
+use the same single-file reader. Older fixed-rank readers require an update.

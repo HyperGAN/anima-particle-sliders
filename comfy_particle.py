@@ -26,7 +26,8 @@ class ParticleWrapper:
         modules=dict(transformer.named_modules())
         self.modules=[modules[comfy_name(name)] for name in network.names]
         for module,branch in zip(self.modules,network.branches):
-            if tuple(module.weight.shape)!=(branch.up.out_features,branch.down.in_features):
+            down = branch.blocks[0].down if hasattr(branch, "blocks") else branch.down
+            if tuple(module.weight.shape)!=(branch.up.out_features,down.in_features):
                 raise ValueError('ComfyUI projection shape does not match the adapter')
 
     def to(self,device):
