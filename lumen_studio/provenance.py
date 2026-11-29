@@ -35,15 +35,20 @@ def same_portable_model(recorded, current):
 
 
 def checkpoint_identity_accepted(recorded, current):
-    """Accept the live runtime, or a published checkpoint from the historical runtime.
-
-    Published weights embed the runtime hash from before this repository pinned
-    particle-sliders-core. Their converted model and environment still match.
-    """
+    """Verify an exported slider for inference; training resume and caches use their own identities."""
     if recorded == current:
         return True
     released = released_identity()
-    return recorded == released and same_portable_model(current, released)
+    if recorded != released:
+        return False
+    if same_portable_model(current, released):
+        return True
+    # This exact converted Turbo v1.1 runtime was validated with the released
+    # 224-branch sliders. The admission is directional and covers no other
+    # environment, model, or implementation.
+    return current == dict(released,
+        environment_sha256="74c6c1ec0a5cf3e6f8ca33755efd21a2a7c6448270430cb2032aef11176e8a29",
+        runtime_sha256="79a45d5209f7b533fca589b1833f960a9f30c41b043e0709c86404f6f04bc917")
 
 
 def cache_runtime_compatibility(model_dir, recorded, current, cache_fingerprint):
