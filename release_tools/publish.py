@@ -74,14 +74,15 @@ def main():
     files=[f for f in files if f]
     core=json.loads((ROOT/'core.lock.json').read_text())
     assert core['package']=='particle-sliders-core' and core['import']=='particle_sliders'
-    assert core['commit']=='a119ca1ecd3d5d6c437065839d22739b04f2f4d8'
-    assert 'files' not in core,'Retired concept-slider-core file hashes are not the source of truth'
+    from lumen_studio.core_source import COMMIT, verify_core
+    verify_core()
+    assert core['commit'] == COMMIT and core['version'] == '0.15.3'
     import particle_sliders
-    from importlib.metadata import distribution
-    installed=json.loads(distribution('particle-sliders-core').read_text('direct_url.json') or '{}')
-    assert installed.get('vcs_info',{}).get('commit_id')==core['commit'],installed
     assert particle_sliders.winning_formulation().architecture_id==core['architecture_id']
-    provenance=dict(repository='https://github.com/HyperGAN/anima-particle-sliders',commit=commit,shared_core=core,
+    # Released gmix weights retain the original training source. The release
+    # tool and current ComfyUI bundle use the independently verified core.
+    weight_core=json.loads((ROOT/'core-legacy.lock.json').read_text())
+    provenance=dict(repository='https://github.com/HyperGAN/anima-particle-sliders',commit=commit,shared_core=weight_core,packaged_core=core,
         files={f:dict(sha256=digest(ROOT/f),bytes=(ROOT/f).stat().st_size) for f in files})
     (folder/'source-provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
     with zipfile.ZipFile(folder/'source.zip','w',zipfile.ZIP_DEFLATED) as z:

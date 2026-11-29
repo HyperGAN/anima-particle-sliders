@@ -7,7 +7,7 @@ from pathlib import Path
 from .contracts import atomic_json, digest, file_hash
 from .vibe import neutral_score_limit, training_manifest
 from .vibe_calls import CallLedger, InvalidReply
-from .vibe_observer import IMAGE_STATE, PAIR_STATE, decision_values, image_questions, observe
+from .vibe_observer import IMAGE_STATE, PAIR_STATE, decision_values, image_questions, observe, teacher_integrity
 from .vibe_portfolio import (
     FAMILY_LIMIT, distinct_finish, exclude_duplicates, finish_score, observed_family, pair_audit, select,
 )
@@ -17,9 +17,14 @@ from .vibe_target_search import read
 
 def prompts(profile, proposal):
     neutral = proposal["neutral"].rstrip(". ")
-    lead = ("In-world anime scene of a formidable final RPG boss." if profile is FINAL_BOSS
-            else "Full-bleed frame from 1990s Japanese hand-drawn cel animation.")
+    lead = "Full-bleed frame from 1990s Japanese hand-drawn cel animation."
     candidates = {"proposed": proposal["positive"]}
+    if profile is FINAL_BOSS:
+        return candidates | {
+            family: f"{proposal['positive'].rstrip('. ')}. Replace the main character's costume with {cue}. "
+                    "Keep the same character, activity, camera and setting in one continuous shot."
+            for family, cue in profile.families.items()
+        }
     if profile.family_choice:
         candidates["literal"] = f"{neutral}. Hand-painted 1990s Japanese cel animation."
     return candidates | {
@@ -28,13 +33,13 @@ def prompts(profile, proposal):
     }
 
 
-def curate_round(product, profile, proposals, index, args, root, call, *, max_neutral_score=1.0):
+def curate_round(product, profile, proposals, index, args, root, call, *, max_neutral_score=.35):
     rendered = []
-    for proposal in proposals:
+    for position, proposal in enumerate(proposals):
         case = digest(proposal["neutral"])
         candidates = prompts(profile, proposal)
         for take in range(args.best_of):
-            seed = args.seed + index * args.best_of + take
+            seed = args.seed + (index * args.pool_size + position) * args.best_of + take
             outputs = {}
             for method, prompt in {"off": proposal["neutral"], **candidates}.items():
                 outputs[method] = call(
@@ -67,8 +72,7 @@ def curate_round(product, profile, proposals, index, args, root, call, *, max_ne
                 continue
             values, decision = measure((output["path"],), IMAGE_STATE, on_questions)
             on = finish_score(values["effect"], values["overbake"], values["layout"])
-            severity = max(neutral["catastrophic"], values["catastrophic"])
-            integrity = "pass" if severity <= .20 else "fail" if severity >= .80 else "unmeasured"
+            integrity = teacher_integrity(profile, neutral, values)
             family_scores = values["family"] if profile.family_choice else {
                 name: values[f"family_{name}"] for name in profile.families
             }
@@ -124,7 +128,7 @@ def validate_request(profile, args):
     if not 1 <= args.pool_size <= len(profile.families) * FAMILY_LIMIT:
         raise ValueError("Pool size exceeds the capacity of the visible design families")
     if (not 1 <= args.replace <= args.pool_size or args.best_of < 1 or args.rounds < 1
-            or not 0 <= args.seed < 2**63 - args.rounds * args.best_of):
+            or not 0 <= args.seed <= 2**63 - args.rounds * args.pool_size * args.best_of):
         raise ValueError("Invalid replacement, rounds, best-of or seed")
 
 
@@ -154,8 +158,7 @@ def collect_portfolio(product, profile, args):
                     best_of=args.best_of, seed=args.seed, judge=args.judge_model, provider=args.judge_provider,
                     engine={name: file_digest(Path(__file__).with_name(name)) for name in
                             ("vibe_curation.py", "vibe_portfolio.py", "vibe_profiles.py", "vibe_observer.py")})
-    if profile is FINAL_BOSS:
-        identity["max_neutral_score"] = FINAL_BOSS_NEUTRAL_MAX
+    identity["max_neutral_score"] = FINAL_BOSS_NEUTRAL_MAX if profile is FINAL_BOSS else .35
     max_neutral_score = neutral_score_limit(identity)
     path = root / "portfolio.json"
     with collection_lock(root):

@@ -289,3 +289,26 @@ def test_working_score_keeps_boss_ability_and_zeroes_broken_drawings(tmp_path):
     repeated = ws.working_score(cases, [dict(cases=["a", "b"], repeat=1.0)])
     assert distinct > repeated > 0
     assert ws.working_score(dict(a=strong, b=None), [dict(cases=["a", "b"], repeat=0.0)]) is None
+
+
+def test_guard_inherits_studio_group_and_shares_physical_gpu_lease(tmp_path, monkeypatch):
+    import os
+    import sys
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "research/post-training"))
+    import guard
+    monkeypatch.setattr(guard, "ROOT", tmp_path / "new" / "campaign")
+    monkeypatch.setattr(guard, "LOCKS", tmp_path / "new" / "leases")
+    monkeypatch.setenv("SLIDERS_WORKER_PROCESS_GROUP", "1")
+    monkeypatch.setenv("SLIDERS_ANIMA_PYTHON", sys.executable)
+    monkeypatch.setattr(guard, "nv", lambda gpu, field: {
+        "gpu=index": ["3"], "gpu=memory.free": ["22000"], "compute-apps=pid,used_gpu_memory": []
+    }[field])
+    monkeypatch.setattr(guard.psutil, "virtual_memory", lambda: SimpleNamespace(available=20 * 2**30))
+    worker = tmp_path / "worker.py"
+    worker.write_text("import os\nprint(os.getpgrp(), os.environ['CUDA_VISIBLE_DEVICES'])\n")
+    assert guard.run("GPU-abc", worker, ["vibe/with/slash"]) == 0
+    log, = (guard.ROOT / "runs").glob("*.log")
+    assert log.read_text().strip() == f"{os.getpgrp()} GPU-abc"
+    assert (guard.LOCKS / "gpu-3-anima-post-training-companion.lock").exists()

@@ -27,7 +27,7 @@ name = sys.argv[1]
 additional = int(sys.argv[2]) if len(sys.argv) > 2 else POLICY["additional_updates"]
 arm, parent = POLICY["arms"][name], POLICY["parent"]
 fork = arm["entry"] == "fork"
-step = additional if fork else parent["step"] + additional
+step = parent["step"] + additional if arm["entry"] == "resume" else additional
 trained = arm_path(ROOT / "arms" / name, arm.get("rates", POLICY["rates"]))
 base = ROOT / "arms" / name / "calibration" / str(additional)
 base.mkdir(parents=True, exist_ok=True)

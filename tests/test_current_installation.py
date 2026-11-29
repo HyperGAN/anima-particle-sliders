@@ -15,6 +15,13 @@ def test_current_installer_resolves_exact_public_core_and_particlegan():
     dependency, = [Requirement(value) for value in project['dependencies']
                    if Requirement(value).name == 'particle-sliders-core']
     commit = dependency.url.split('@')[-1].split('#')[0]
+    lock = json.loads((ROOT / 'core.lock.json').read_text())
+    receipt = json.loads((ROOT / 'lumen_studio/engine-source.json').read_text())
+    assert lock['commit'] == receipt['source_commit'] == commit
+    assert dependency.url in (ROOT / 'configs/anima/requirements.lock').read_text()
+    vibe_lock = (ROOT / 'configs/anima/requirements-vibe.lock').read_text().splitlines()
+    assert '-r requirements.lock' in vibe_lock
+    assert project['optional-dependencies']['vibe'][0] in vibe_lock
     core = distribution('particle-sliders-core')
     origin = json.loads(core.read_text('direct_url.json'))
     assert origin['vcs_info']['commit_id'] == commit

@@ -4,13 +4,14 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 from .outputs import read
-from .objectives import BOUND, selection_score
+from .objectives import BOUND, DISTINCT_BOSS, WORKING_BOSS, selection_score
 
 
 def gallery(root, outcome, *, reference=None):
     best = outcome["strength"]
     design = best.get("objective") in BOUND
-    label = "Distinct Boss score" if design else "Mean matched gain"
+    label = {DISTINCT_BOSS: "Distinct Boss score", WORKING_BOSS: "Working Boss score"}.get(
+        best.get("objective"), "Mean matched gain")
     scalar_run = (root / "training-selection.json").exists()
     lines = [
         "# " + outcome["vibe"],
@@ -97,7 +98,7 @@ def gallery(root, outcome, *, reference=None):
     if reference is not None:
         lines.extend(["", f"## Published {outcome['vibe']} comparison", "", "This run is a study candidate."])
         if reference["status"] == "matched" and reference.get("objective") in BOUND:
-            lines.append(f"On the same cases the reference scored {reference['reference_score']:.4f} and this candidate scored {reference['trial_score']:.4f} on distinct Boss design.")
+            lines.append(f"On the same cases the reference scored {reference['reference_score']:.4f} and this candidate scored {reference['trial_score']:.4f} on the {label.lower()}.")
         elif reference["status"] == "matched":
             lines.append(f"On the same prompts, seeds and OFF images, {reference['reference']} gained "
                          f"{reference['reference_mean_gain']:+.4f} and this run gained "

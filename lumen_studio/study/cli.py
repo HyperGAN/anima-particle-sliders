@@ -547,7 +547,8 @@ def run(args):
             atomic_json(outcome, measured)
         reference = None
         if concept.casefold() in REFERENCES:
-            reference = compare_reference(concept, measured["confirmation"], config["effect"])
+            reference = compare_reference(concept, measured["confirmation"], config["effect"],
+                                          measure_reference=outputs.with_objective)
             if reference["decision"] == "exceeds_reference" and measured["strength"]["status"] != "pass":
                 reference = dict(reference, decision="retain_reference", selection_integrity=measured["strength"]["status"])
             atomic_json(root / "reference-comparison.json", reference)

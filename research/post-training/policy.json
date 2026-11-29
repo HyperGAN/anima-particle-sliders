@@ -1,7 +1,7 @@
 {
   "pg": "0.12.0",
   "parent": {
-    "study": "/ml2/particlesliders-working/anima-pg012-adult-sliders-20261125",
+    "study": "anima-pg012-adult-sliders-20261125",
     "arm": "duration-study/published/rates/ee3ee151f84cb11a2e75",
     "step": 512,
     "raw_sha256": "d3b828cfa4bccf0c20dc11587ed1080cc3eda2684a424e0079b334ed15e2b377",

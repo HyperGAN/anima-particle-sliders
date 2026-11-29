@@ -3,7 +3,8 @@
 Run the phrase trainer in the pinned Anima environment, with an empty run directory or the directory of an interrupted run.
 
 ```sh
-python=/ml2/particlesliders-working/anima-pg012-adult-sliders-20261125/env/bin/python
+python=$(command -v python)
+export SLIDERS_ANIMA_MODEL=/path/to/anima-turbo-v11
 product=$PWD
 run_dir=$PWD/runs/soft-evening-light
 mkdir -p "$run_dir"
@@ -12,12 +13,16 @@ ANIMA_POST_TRAINING_ROOT="$run_dir" ANIMA_POST_TRAINING_PRODUCT="$product" \
   ANIMA_POST_TRAINING_LEASE=training PYTHONPATH=. $python guard.py 0 ../vibe-regime/regime.py "Soft evening light"
 ```
 
+The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share GPU leases across jobs. The worker defaults to a 24 GiB RSS budget and a 2 GiB host reserve, configurable through `ANIMA_WORKER_RAM_GIB` and `ANIMA_HOST_RESERVE_GIB`. Historical post-training arms require their parent study under `ANIMA_PARENT_STUDY`.
+
 1. The writer authors 24 teaching scenes and three matched treatments per scene. It also writes independent neutral prompts for checkpoint monitoring, strength search, ranking and confirmation. Prompt batches and their model identity are saved under `prompt-rewrites/`. The finished prompts and seeds are in `spec.json`.
 2. The judge measures the phrase on each image separately. A teacher needs an OFF score of at most 0.35, an ON score of at least 0.75, positive gain, passing structure on both images, and drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and keeps 16 distinct scenes. Each additional round tries a new seed for the outstanding scenes. The default limit is eight rounds across resumes. `teacher-rounds.json` records the attempts.
 3. The target builder blends the positive and explicit teacher velocities at 65% and 35% across the entire frame at all ten denoising positions on both trajectories.
 4. The detector checks its calibration fixtures. During the fit it measures four watched scenes at the first quarter or update 48, whichever comes first, and at the quarter checkpoints. A structural failure stops the rate candidate. The trainer can try six alternate rate settings. Unanswered checks pause the run for a retry.
 5. On four separate scenes the trainer searches a constant strength for the final RAW, probing below 0.75 and extending a rising edge up to 5. It requires an intact panel with measurable effect. A scene counts as working when its image quality, match and effect reach 0.5. The score gives credit for the requested change in lighting, color or style across the scene.
-6. The selected strength must also pass on sixteen held-out scenes. The trainer publishes the weights, both sidecars, `use.json`, the result and the twelve-pair sample sheet together in `slider/`. `result.json` points to the published bundle. A failed continuation leaves the last successful bundle available.
+6. All sixteen held-out scenes must be measured and structurally intact. At least eight must show a working effect at the selected strength. The trainer publishes the weights, both sidecars, `use.json`, the result and the twelve-pair sample sheet together in `slider/`. `result.json` points to the published bundle. A failed continuation leaves the last successful bundle available.
+
+Teacher rounds and strength probes reuse saved images after a judge outage. Resume the same run directory to finish the missing readings. New runs publish immutable directories under `slider-generations/` by atomically replacing the `slider` symlink. Migrating an existing real `slider/` or `targets/` directory requires filesystem support for atomic directory exchange. If the mount cannot exchange directories, copy the run with symlinks preserved to a supporting filesystem before attempting that migration.
 
 | Setting | Effect |
 | --- | --- |

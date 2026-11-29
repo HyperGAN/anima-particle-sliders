@@ -42,6 +42,8 @@ def sample_adapter(rt, variation, gains, prompt, seed):
 
 
 class Outputs:
+    score_state = "Assess the visible image alone, without making assumptions from prompts."
+
     def __init__(self, root, runtime, concept, rubric, *, objective=None):
         self.root = root
         self.runtime = runtime
@@ -132,7 +134,7 @@ class Outputs:
     def score(self, record):
         result = self.judge._decide(
             (_Image.read(record),),
-            "Assess the visible image alone, without making assumptions from prompts.",
+            self.score_state,
             {"effect": self.rubric},
         )
         return dict(
@@ -149,19 +151,23 @@ class Outputs:
                         cases=[[p["case"]["prompt"], p["case"]["seed"], p["case"]["off"]["output"]["sha256"],
                                 p["on"]["output"]["sha256"]] for p in row["pairs"]])
         path = self.root / "design-observations" / (digest(identity) + ".json")
+        measured = None
         if path.exists():
             proof = read(path)
             if proof["identity"] != identity or digest(proof["measurement"]) != proof["measurement_sha256"]:
                 raise ValueError("Retained Final Boss design measurements differ from their binding")
             measured = proof["measurement"]
-        else:
+        if measured is None or measured["score"] is None:
             measured = (measure_design(row["pairs"], self.judge) if self.objective == DISTINCT_BOSS
                         else measure_working(row["pairs"], self.judge, self.drawing))
             atomic_json(path, dict(identity=identity, measurement=measured, measurement_sha256=digest(measured)))
         return dict(row, objective=self.objective, objective_score=measured["score"],
                     design_protocol=identity["protocol"], design_observation=str(path))
 
-    def compare(self, cases, variation, raw, alpha, profile, *, owner=None):
+    def integrity_only(self, record):
+        return dict(output=asdict(record), judgment={"score": None}, integrity=self.integrity.check(record))
+
+    def compare(self, cases, variation, raw, alpha, profile, *, owner=None, integrity_only=False):
         sigmas = self.runtime.scheduler(10).sigmas.tolist()
         gains = list(
             interval_strengths(
@@ -179,7 +185,7 @@ class Outputs:
                     variation=variation,
                     gains=gains,
                 )
-                work.append((case, pool.submit(self.score, record)))
+                work.append((case, pool.submit(self.integrity_only if integrity_only else self.score, record)))
             pairs = []
             for case, job in work:
                 on = job.result()
@@ -198,7 +204,7 @@ class Outputs:
             "fail"
             if "fail" in statuses
             else "unmeasured"
-            if "unmeasured" in statuses or (not measured and getattr(self, "objective", MATCHED_GAIN) not in BOUND)
+            if "unmeasured" in statuses or (not integrity_only and not measured and getattr(self, "objective", MATCHED_GAIN) not in BOUND)
             else "pass"
         )
         row = dict(
@@ -211,4 +217,6 @@ class Outputs:
             status=status,
             mean_gain=fmean(gains_by_case) if measured else None,
         )
+        if integrity_only:
+            return dict(row, integrity_only=True)
         return self.with_objective(row) if getattr(self, "objective", MATCHED_GAIN) in BOUND else row

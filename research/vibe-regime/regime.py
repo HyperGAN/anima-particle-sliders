@@ -12,7 +12,7 @@ import sys
 CODE = Path(__file__).resolve().parent
 sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
-from lumen_studio.contracts import atomic_json, digest
+from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.study.boss_targets import SCENE_LAYOUT, add_boss_scenes
 from lumen_studio.study.judge import StudyJudge, provider_identity
@@ -45,13 +45,15 @@ def collect(out, spec, pool, reader, attempts):
         raise ValueError("Teacher rounds belong to a different phrase")
     rounds = prior.get("record", [])
 
-    def measure_rows(rows):
+    def measure_rows(rows, *, retry=False):
         # Each neutral is read once, regardless of how many treatments share it.
         baselines = {id(row): pool.submit(reader.single, row["neutral"]) for row in rows}
         jobs = []
         for row in rows:
             baseline = baselines[id(row)].result()
             for option in row["options"]:
+                if retry and option.get("reading_status") != "unmeasured":
+                    continue
                 if (baseline["structure"] != "pass" or baseline["effect"] is None
                         or baseline["effect"] > MAX_NEUTRAL_SCORE or baseline["broken"] is None
                         or baseline["broken"] > .5):
@@ -75,14 +77,22 @@ def collect(out, spec, pool, reader, attempts):
         if len(prior["kept"]) != LIMIT or prior["kept"] != select_teachers(rounds, scenes):
             raise ValueError("Final teachers differ from their recorded admission decisions")
         return prior
-    if prior and prior.get("selection") != selection:
-        if prior.get("selection", {}).get("protocol") == VERSION:
-            raise ValueError("The teaching specification changed under this run")
-        measure_rows(rounds)  # Re-admit old images under the new objective.
-    elif prior:
-        measure_rows([row for row in rounds if any(o.get("reading_status") == "unmeasured" for o in row["options"])])
+    legacy = bool(prior) and prior.get("selection") != selection
+    if legacy and prior.get("selection", {}).get("protocol") == VERSION:
+        raise ValueError("The teaching specification changed under this run")
+    pending = [row for row in rounds if legacy or any(
+        o.get("reading_status") == "unmeasured" for o in row["options"])]
+    if pending:
+        measure_rows(pending, retry=not legacy)
     result = receipt()
     attempt = max((row.get("attempt", 0) for row in rounds), default=-1) + 1
+    if pending:
+        atomic_json(progress, result)
+        # An unresolved image in an otherwise measured round can be a persistent ambiguity.
+        # A completely unanswered last round is the outage that originally paused collection.
+        last_options = (o for row in rounds if row.get("attempt", 0) == attempt - 1 for o in row["options"])
+        if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in last_options):
+            raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
     while len(result["kept"]) < LIMIT and attempt < attempts:
         rows = []
         for scene in scenes.values():
@@ -111,9 +121,12 @@ def collect(out, spec, pool, reader, attempts):
 @contextmanager
 def loaded(rt, out, step, raw):
     """Install one saved RAW and hand back a function that renders a panel at a constant alpha."""
+    if file_hash(raw["path"]) != raw["sha256"]:
+        raise ValueError("Retained RAW differs from the selected checkpoint")
     adapter = ParticleAdapter(rt.transformer).to(rt.device)
     meta = adapter.load_export(raw["path"], model_identity=rt.identity)
-    assert meta["step"] == step and meta["weights"] == "live"
+    if meta["step"] != step or meta["weights"] != "live":
+        raise ValueError("Expected live RAW weights at the selected step")
     adapter.requires_grad_(False).eval()
     key = f"regime-{step}"
     rt.mixer.add(key, adapter)
@@ -133,21 +146,29 @@ def search(root, render, pool, reader, step, raw, cases):
     folder = root / "search" / f"{step}-{binding[:20]}"
 
     reservation = folder / "selection.json"
+
+    def probe_path(alpha):
+        return folder / (float(alpha).hex() + ".json")
+
     if reservation.exists():
         saved = read(reservation)
         if saved["binding"] != binding:
             raise ValueError("The selected alpha belongs to a different RAW or search panel")
         verify_search(saved["selection"]["trials"], saved["selection"]["alpha"])
-        return saved["selection"]
+        # Older searches recorded a refusal as a failed trial but wrote no probe receipt.
+        if all(value is not None or probe_path(alpha).is_file() for alpha, value in saved["selection"]["trials"]):
+            return saved["selection"]
+        reservation.replace(folder / "selection-unmeasured-v1.json")
 
     def trial(alpha):
-        path = folder / (float(alpha).hex() + ".json")
+        path = probe_path(alpha)
         if path.exists():
             doc = read(path)
         else:
             doc = reader.panel(pool, cases, render(cases, alpha))
-            if doc["status"] != "unmeasured":
-                atomic_json(path, dict(alpha=alpha, **doc))
+            if doc["status"] == "unmeasured":
+                raise Unmeasured(f"Strength {alpha:g} was unmeasured; resume to retry this probe")
+            atomic_json(path, dict(alpha=alpha, **doc))
         return doc["score"] if doc["status"] == "pass" else None
 
     trials = search_constant(trial)
@@ -169,9 +190,19 @@ def contact_sheet(pairs, path, width=256, columns=4):
     for index, (off, on) in enumerate(pairs):
         x, y = (index % columns) * width, (index // columns) * 2 * width
         for image, dy in ((off, 0), (on, width)):
+            if file_hash(image["path"]) != image["sha256"]:
+                raise ValueError("Contact sheet image differs from its measured SHA256")
             with Image.open(image["path"]) as picture_:
                 sheet.paste(picture_.convert("RGB").resize((width, width), Image.Resampling.LANCZOS), (x, y + dy))
     sheet.save(path, quality=88)
+
+
+def retained_curve(fit_directory, requested):
+    available = {int(p.stem): p for p in fit_directory.glob("*.json") if p.stem.isdecimal()}
+    steps = [int(value) for value in requested.split(",")]
+    if not set(steps).issubset(available):
+        raise ValueError(f"Requested curve steps {steps} must be retained fit checkpoints: {sorted(available)}")
+    return [(step, read(available[step])["raw"]) for step in steps]
 
 
 def fit(out, cache, watched, rates, updates, horizon):
@@ -224,7 +255,9 @@ def run(root, vibe, provider=None):
     atomic_json(question_path, asked)
     rt = open_runtime(checkpointing=True)
     try:
-        out = WatchedOutputs(root, rt, vibe, asked["rubric"], objective=MATCHED_GAIN)
+        effect = asked["effect"]
+        out = WatchedOutputs(root, rt, vibe, effect["questions"]["effect"], objective=MATCHED_GAIN)
+        out.score_state = effect["state"]
         out.judge = StudyJudge(root / "readings", vibe, provider)
         out.integrity = FrameIntegrity(root / "readings", scene=True)
         out.integrity.judge = out.judge
@@ -249,9 +282,9 @@ def run(root, vibe, provider=None):
             if requested := os.environ.get("ANIMA_REGIME_CURVE"):
                 choice = out.root / f"regime-rates-{updates}.json"
                 chosen = read(choice)["rates"] if choice.exists() else rates
+                checkpoints = retained_curve(arm_path(out.root, chosen) / "fit", requested)
                 ranking = reader.baseline_cases(spec["ranking"])
-                for step in map(int, requested.split(",")):
-                    raw = read(arm_path(out.root, chosen) / "fit" / f"{step}.json")["raw"]
+                for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
                         found = search(root, render, pool, reader, step, raw, search_cases)
                         ranked = reader.panel(pool, ranking, render(ranking, found["alpha"]))
@@ -272,7 +305,7 @@ def run(root, vibe, provider=None):
                     groups["ranking"] = ranking
                 for group, cases in groups.items():
                     images = {c: on[c] for c in cases} if group == "ranking" else render(cases, alpha)
-                    result = reader.panel(pool, cases, images)
+                    result = reader.panel(pool, cases, images, confirmation=group == "confirmation")
                     measured[group] = dict(result, off={c: v["off"] for c, v in cases.items()})
                     atomic_json(root / "verification" / str(updates) / f"{group}.json",
                                 dict(raw=raw, alpha=alpha, **measured[group]))

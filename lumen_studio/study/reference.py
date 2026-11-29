@@ -1,13 +1,15 @@
 """Report the pinned slider effect on exactly matched confirmation cases."""
 
+from dataclasses import asdict
 from pathlib import Path
 from statistics import fmean
 
 from particle_sliders.alpha_tune_jev import JEV_MODEL
+from particle_sliders.candidate_failure import FileRecord
 
 from ..contracts import digest
 from .outputs import read
-from .objectives import BOUND, DISTINCT_BOSS, protocol_id, selection_score
+from .objectives import BOUND, DISTINCT_BOSS, WORKING_BOSS, protocol_id, selection_score
 
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs/anima"
@@ -18,7 +20,7 @@ REFERENCES = {
 }
 
 
-def compare_reference(concept, confirmation, rubric):
+def compare_reference(concept, confirmation, rubric, *, measure_reference=None):
     reference = read(REFERENCES[concept.casefold()])
     report = dict(
         reference=reference["name"],
@@ -65,11 +67,27 @@ def compare_reference(concept, confirmation, rubric):
     if design:
         # A reference is comparable only where it was measured with the same registered objective.
         pinned = reference.get("distinct_boss" if objective == DISTINCT_BOSS else objective, {})
-        if not (pinned.get("protocol") == confirmation.get("design_protocol") == protocol_id(objective)):
+        protocol = protocol_id(objective)
+        trial_value = selection_score(confirmation)
+        if confirmation.get("design_protocol") != protocol or trial_value is None:
             return report
-        reference_value, trial_value = pinned["score"], selection_score(confirmation)
-        if reference_value is None or trial_value is None:
+        if not pinned and objective == WORKING_BOSS and measure_reference and confirmation["status"] == "pass":
+            # The published reference predates the working Boss judge. Reuse its exact ON
+            # pixels with the matched OFFs and the same protocol used for the candidate.
+            pairs = []
+            for pair, row in zip(confirmation["pairs"], rows, strict=True):
+                sha = row["reference_on_sha256"]
+                image = FileRecord.from_path(CONFIGS / "final-boss-reference" / f"{sha}.png")
+                if image.sha256 != sha:
+                    raise ValueError("Bundled Final Boss reference image differs from its pin")
+                pairs.append(dict(case=pair["case"], on=dict(output=asdict(image))))
+            measured = measure_reference(dict(raw={"sha256": reference["raw_sha256"]},
+                                              gains=reference["gains"], pairs=pairs))
+            pinned = dict(protocol=measured["design_protocol"], score=selection_score(measured, objective))
+            report["reference_observation"] = measured["design_observation"]
+        if pinned.get("protocol") != protocol or pinned.get("score") is None:
             return report
+        reference_value = pinned["score"]
         report.update(objective=objective, reference_score=reference_value, trial_score=trial_value)
     decision = "retain_reference"
     if confirmation.get("status") == "pass" and trial_value > reference_value:

@@ -5,7 +5,7 @@ The source includes the original training engine and native runtime integration,
 The routed-particle implementation and fitting algorithm come from the pinned
 [particle-sliders-core](https://github.com/HyperGAN/particle-sliders/tree/a119ca1ecd3d5d6c437065839d22739b04f2f4d8/packages/particle-sliders-core).
 `requirements-legacy.txt` installs that historical core0.3.0 commit.
-`core.lock.json` is its preserved historical record; its original
+`core-legacy.lock.json` is its preserved historical record; its original
 `requirements.txt` note applies to the historical release archive. Use the
 original checkout pinned below for these commands. See
 [installation cohorts](INSTALL-COHORTS.md) for current installations.

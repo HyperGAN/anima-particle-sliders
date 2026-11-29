@@ -6,6 +6,8 @@ These remain routed particle adapters, not conventional two-matrix LoRAs.
 """
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 
 import torch
@@ -59,8 +61,8 @@ def export_with_alpha(source, destination, *, alpha, provenance=None):
     metadata = read_metadata(source)
     if metadata.get("format") != FORMAT or metadata.get("architecture") != ARCHITECTURE:
         raise ValueError("Alpha export requires an original v1 particle checkpoint")
-    if metadata.get("weights") != "ema":
-        raise ValueError("Alpha exports require immutable EMA weights")
+    if metadata.get("weights") not in ("live", "ema"):
+        raise ValueError("Alpha export requires a live or EMA checkpoint")
     state = load_file(str(source))
     if any(k.endswith(".alpha") for k in state):
         raise ValueError("Source already contains alpha")
@@ -72,13 +74,17 @@ def export_with_alpha(source, destination, *, alpha, provenance=None):
                     source_checkpoint_sha256=file_hash(source),
                     alpha_provenance=provenance or {})
     alpha_values(metadata, state)
+    return write_alpha_export(state, metadata, destination)
+
+
+def write_alpha_export(state, metadata, destination):
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         raise FileExistsError("Exports are immutable; use a new checkpoint path")
-    temporary = destination.with_suffix(".tmp")
-    save_file(state, str(temporary), metadata={"anima": canonical(metadata)})
-    temporary.replace(destination)
+    with tempfile.NamedTemporaryFile(dir=destination.parent) as temporary:
+        save_file(state, temporary.name, metadata={"anima": canonical(metadata)})
+        os.link(temporary.name, destination)
     return file_hash(destination)
 
 

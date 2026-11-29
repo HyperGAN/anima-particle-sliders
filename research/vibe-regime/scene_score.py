@@ -32,7 +32,7 @@ class SceneReader:
 
     def measure(self, off, on, baseline):
         candidate = self.single(on)
-        pair = tuple(_Image.read(FileRecord.from_path(Path(r["path"]))) for r in (off, on))
+        pair = tuple(_Image.read(FileRecord(**r)) for r in (off, on))
         matched = self.answer(pair, "pair", "matched")
         before, after = baseline["effect"], candidate["effect"]
         broken, off_broken = candidate["broken"], baseline["broken"]
@@ -67,7 +67,7 @@ class SceneReader:
                 raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in four seeds")
         return cases
 
-    def panel(self, pool: ThreadPoolExecutor, cases, on):
+    def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False):
         rows = {}
         for _ in range(4):
             jobs = {c: pool.submit(self.measure, case["off"], on[c], case["baseline"])
@@ -79,6 +79,7 @@ class SceneReader:
         score = fmean(values) if None not in values else None
         working = sum(row["case"] is not None and row["case"] > 0 and row["quality"] >= MIN_QUALITY
                       and ws.effect(row["boss"], row["original"]) >= .5 for row in rows.values())
+        required = max(1, (len(cases) + 1) // 2) if confirmation else 1
         status = ("fail" if any(row["candidate_structure"] == "fail" for row in rows.values())
-                  else "unmeasured" if score is None else "pass" if working else "fail")
-        return dict(status=status, score=score, working=working, rows=rows)
+                  else "unmeasured" if score is None else "pass" if working >= required else "fail")
+        return dict(status=status, score=score, working=working, required_working=required, rows=rows)

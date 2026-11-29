@@ -1,5 +1,6 @@
 """The study's U²-Net foreground procedure for one neutral render. Run with a Python that has OpenCV."""
 from pathlib import Path
+import os
 import sys
 
 import cv2
@@ -8,7 +9,7 @@ from PIL import Image
 
 source, destination = sys.argv[1:]
 cv2.setNumThreads(2)
-net = cv2.dnn.readNetFromONNX(str(Path.home() / ".u2net/u2net.onnx"))
+net = cv2.dnn.readNetFromONNX(os.environ.get("ANIMA_MATTE_MODEL") or str(Path.home() / ".u2net/u2net.onnx"))
 with Image.open(source) as image:
     small = np.asarray(image.convert("RGB").resize((320, 320), Image.Resampling.LANCZOS), np.float32)
 normalized = (small / 255 - np.array([.485, .456, .406], np.float32)) / np.array([.229, .224, .225], np.float32)

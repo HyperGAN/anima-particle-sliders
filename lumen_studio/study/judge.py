@@ -33,21 +33,26 @@ def provider_decision(provider, receipts, role, images, state, questions):
         for delay in (1, 3, None):
             try:
                 reply = provider.decide(role, images, state, questions)
-            except OSError as exc:
-                if getattr(exc, "code", None) not in (None, 408, 429, 500, 502, 503, 504):
-                    raise
+            except Exception as exc:
+                # SDKs expose HTTP status on the exception or its response. A custom
+                # transport may have no status at all. Retry only the provider call.
+                response = getattr(exc, "response", None)
+                for status in (getattr(response, "status_code", None), getattr(exc, "status_code", None),
+                               getattr(exc, "status", None), getattr(exc, "code", None)):
+                    if isinstance(status, int) and 400 <= status < 500 and status not in (408, 429):
+                        raise
                 reply = None
             if isinstance(reply, dict):
                 if "answers" in reply:
                     try:
                         values = _response_values({"answers": reply["answers"]}, questions)
-                    except (ValueError, TypeError, KeyError):
+                    except (ValueError, TypeError, KeyError, ZeroDivisionError):
                         return None
                 else:
-                    if (set(reply) != set(questions) or
-                            any(type(v) not in (int, float) or not 0 <= v <= 1 for v in reply.values())):
-                        return None
                     values = reply
+                if (not isinstance(values, dict) or set(values) != set(questions)
+                        or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in values.values())):
+                    return None
                 atomic_json(path, dict(request=binding, values=values, values_sha256=digest(values)))
                 return values
             if delay is not None:

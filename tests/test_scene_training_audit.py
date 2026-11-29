@@ -33,6 +33,12 @@ def test_full_field_includes_explicit_cue_at_every_position():
         result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
         torch.testing.assert_close(result, after * .65 + 4. * .35)
 
+    # A cue cancelling the positive direction contributes no residual dose.
+    runtime.predict = lambda latent, timestep, embedding: -after * (.65 / .35)
+    for position in (0, 9):
+        result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
+        torch.testing.assert_close(result, before, rtol=0, atol=1e-6)
+
 
 def test_unmeasured_off_never_scores_and_requested_lighting_is_allowed(regime, tmp_path):
     from PIL import Image
@@ -95,7 +101,9 @@ def test_scene_search_brackets_real_peak_and_excludes_failed_strengths(regime, t
                       448, {"sha256": "different weights"}, {"case": "OFF"})
 
 
-def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path):
+def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path, monkeypatch):
+    import slider_export
+    monkeypatch.setattr(slider_export, "exchange", lambda *_: pytest.fail("New runs must use portable rename"))
     def publish(step, corrupt=False):
         path = tmp_path / f"RAW{step}.safetensors"
         path.write_bytes(str(step).encode())
@@ -113,6 +121,8 @@ def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path)
     assert all(read(weights.with_suffix(s))["completed_steps"] == 640 for s in (".scoped.json", ".engine.json"))
     assert read(tmp_path / "result.json")["updates"] == 640
     assert (weights.parent / "samples.jpg").read_bytes() == b"640"
+    archived, = (tmp_path / "previous-sliders").iterdir()
+    assert read(archived / "use.json")["updates"] == 448
 
 
 def test_provider_normalizes_typed_scores_and_retries_transients(monkeypatch, tmp_path):
@@ -154,12 +164,12 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
     monkeypatch.setattr(training, "open_training", resume)
     monkeypatch.setattr(training, "resolve_rates", lambda *a: rates)
     watched = []
-    def compare(cases, variation, raw, alpha, profile, *, owner):
-        watched.append(Path(raw.path).name)
+    def compare(cases, variation, raw, alpha, profile, *, owner, integrity_only):
+        watched.append((Path(raw.path).name, integrity_only))
         return dict(raw=asdict(raw), mean_gain=.3, status="pass")
     outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
     result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4)
-    assert watched == ["RAW3", "RAW5", "RAW7"]
+    assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
     assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
     assert read(arm / "updates/000003.json")["raw"] == asdict(owner.entry_RAW)
 
@@ -217,6 +227,9 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
     monkeypatch.setattr(regime, "add_boss_scenes", targets)
     def train(out, cache, panels, rates, updates, phase, **kw):
         assert cache == "scene targets" and panels["steps"][0]["prompt"] == "watched"
+        asked = regime.questions.build(phrase)["effect"]
+        assert out.score_state == asked["state"] and out.rubric == asked["questions"]["effect"]
+        assert panels["steps"][0]["off"]["judgment"]["score"] == .1
         weights = tmp_path / f"raw{updates}.safetensors"
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
@@ -284,3 +297,146 @@ def test_migrated_scene_cache_is_visible_to_distillation_and_legacy_cache_is_ret
     assert read(old / "index.json") == {"method": "whole-scene"}
     archived, = (tmp_path / "previous-targets").iterdir()
     assert read(archived / "index.json") == {"method": "legacy"}
+
+
+def test_search_pauses_and_recovers_legacy_incomplete_reservation(regime, tmp_path):
+    calls = []
+    status = "unmeasured"
+    def panel(pool, cases, alpha):
+        calls.append(alpha)
+        return dict(status=status if alpha == 1.25 else "pass", score=1 / (1 + abs(alpha - 1.25)))
+    def run():
+        return regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel),
+                             448, {"sha256": "raw"}, {"scene": "source"})
+    with pytest.raises(Unmeasured, match="1.25"):
+        run()
+    assert calls == [1., .75, 1.25]
+    folder, = (tmp_path / "search").iterdir()
+    reservation = folder / "selection.json"
+    assert not reservation.exists()
+    # Reproduce a frozen old-format selection with a missing refusal receipt.
+    status = "fail"
+    run()
+    (folder / (float(1.25).hex() + ".json")).unlink()
+    calls.clear()
+    status = "unmeasured"
+    with pytest.raises(Unmeasured, match="1.25"):
+        run()
+    assert calls == [1.25] and not reservation.exists()
+    status = "pass"
+    calls.clear()
+    assert run()["alpha"] == 1.25
+    assert calls[0] == 1.25 and 1. not in calls
+    calls.clear()
+    assert run()["alpha"] == 1.25 and not calls
+
+
+def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, monkeypatch):
+    monkeypatch.setattr(regime, "LIMIT", 1)
+    scene = dict(id="desk", neutral="before", seed=7, framing="wide",
+                 treatments=[dict(positive="after", explicit="cue")])
+    spec = dict(vibe="lighting", teaching=[scene])
+    image = tmp_path / "sample"
+    image.write_bytes(b"image")
+    renders = []
+    def render(prompt, seed):
+        renders.append((prompt, seed))
+        return file_pin(image)
+    out = SimpleNamespace(root=tmp_path, image=render)
+    baseline = dict(structure="unmeasured", broken=None, effect=None)
+    reader = SimpleNamespace(single=lambda _: baseline, measure=lambda *_: dict(
+        original=.1, boss=.9, matched=.8, quality=1, case=.8, baseline_structure="pass", candidate_structure="pass"))
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(3):
+            with pytest.raises(Unmeasured):
+                regime.collect(out, spec, pool, reader, 1)
+            assert renders == [("before", 7), ("after", 7)]
+            receipt = read(tmp_path / "teacher-rounds.json")
+            assert [r["attempt"] for r in receipt["record"]] == [0]
+        baseline.update(structure="pass", broken=.05, effect=.1)
+        result = regime.collect(out, spec, pool, reader, 1)
+    assert len(renders) == 2 and read(tmp_path / "teacher-rounds.json") == result
+    assert result["kept"]["desk"]["seed"] == 7
+
+
+@pytest.mark.parametrize("count,working,passes", [(16, 1, False), (16, 7, False), (16, 8, True),
+                                                  (5, 2, False), (5, 3, True), (1, 1, True)])
+def test_held_out_coverage_is_stricter_than_search(regime, count, working, passes):
+    cases = {i: dict(off=i, baseline={}) for i in range(count)}
+    reader = regime.SceneReader(None, {})
+    def measure(off, on, baseline):
+        qualifies = off < working
+        return dict(case=1. if qualifies else 0., quality=1., candidate_structure="pass",
+                    boss=1. if qualifies else 0., original=0.)
+    reader.measure = measure
+    with ThreadPoolExecutor(2) as pool:
+        assert reader.panel(pool, cases, cases)["status"] == "pass"
+        result = reader.panel(pool, cases, cases, confirmation=True)
+    assert (result["status"] == "pass") == passes
+    assert result["working"] == working and result["required_working"] == (count + 1) // 2
+
+
+def test_provider_sdk_errors_retry_and_fatal_http_status_propagates(monkeypatch, tmp_path):
+    from lumen_studio.study import judge
+    class SDKError(Exception):
+        def __init__(self, status=None):
+            self.response = SimpleNamespace(status_code=status)
+    attempts = []
+    responses = [SDKError(), SDKError(429), {"effect": .8}]
+    def decide(*args):
+        attempts.append(True)
+        reply = responses.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    provider = SimpleNamespace(config={}, decide=decide)
+    monkeypatch.setattr(judge.time, "sleep", lambda _: None)
+    def ask(state):
+        return judge.provider_decision(provider, tmp_path, "judge", [b"image"], state, {"effect": {}})
+    assert ask("scene") == ask("scene") == {"effect": .8} and len(attempts) == 3
+    responses.append(SDKError(403))
+    with pytest.raises(SDKError):
+        ask("another shot")
+    assert len(attempts) == 4
+
+def test_curve_lists_retained_steps_and_sheet_rejects_replaced_image(regime, tmp_path):
+    from PIL import Image
+
+    fit = tmp_path / "fit"
+    for step in (112, 224, 336, 448):
+        atomic_json(fit / f"{step}.json", {"raw": {"sha256": str(step)}})
+    assert regime.retained_curve(fit, "224,112")[0] == (224, {"sha256": "224"})
+    with pytest.raises(ValueError, match=r"112, 224, 336, 448"):
+        regime.retained_curve(fit, "128,256")
+    path = tmp_path / "preview.png"
+    Image.new("RGB", (16, 16)).save(path)
+    saved = asdict(file_pin(path))
+    Image.new("RGB", (16, 16), "red").save(path)
+    with pytest.raises(ValueError, match="measured SHA256"):
+        regime.contact_sheet([(saved, saved)], tmp_path / "sheet.jpg")
+
+
+def test_partial_round_with_one_ambiguous_image_can_continue_after_resume(regime, tmp_path, monkeypatch):
+    monkeypatch.setattr(regime, "LIMIT", 1)
+    spec = dict(vibe="Evening", teaching=[dict(id="desk", neutral="off", seed=7, framing="wide",
+                treatments=[dict(positive=p, explicit=p) for p in ("uncertain", "measured")])])
+    def render(prompt, seed):
+        path = tmp_path / f"{prompt}-{seed}"
+        path.write_text(prompt)
+        return file_pin(path)
+    calls = []
+    def measure(off, on, baseline):
+        name = Path(on["path"]).name
+        calls.append(name)
+        after = .85 if name.endswith("-104736") else .3
+        return dict(original=.1, boss=after, matched=.8, quality=.9,
+                    case=None if name == "uncertain-7" else .4,
+                    baseline_structure="pass", candidate_structure="pass")
+    out = SimpleNamespace(root=tmp_path, image=render)
+    reader = SimpleNamespace(single=lambda _: dict(structure="pass", effect=.1, broken=.02), measure=measure)
+    with ThreadPoolExecutor(1) as pool:
+        with pytest.raises(RuntimeError, match="after 1 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 1)
+        result = regime.collect(out, spec, pool, reader, 2)
+    assert result["kept"]["desk"]["seed"] == 104736
+    assert calls.count("uncertain-7") == 2 and calls.count("measured-7") == 1

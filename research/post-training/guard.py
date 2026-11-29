@@ -13,10 +13,35 @@ import time
 
 import psutil
 
-from campaign import CODE, PARENT_STUDY, ROOT
+from campaign import CODE, ROOT
 
 GIB = 2**30
-LOCKS = Path("/mnt/nvme/sliders/locks")
+# Keep sharing leases with older campaigns on an equipped host.
+legacy_locks = Path("/mnt/nvme/sliders/locks")
+LOCKS = Path(os.environ.get("ANIMA_GPU_LOCK_DIR") or (
+    legacy_locks if legacy_locks.is_dir() else Path.home() / ".cache" / "sliders" / "locks"
+))
+
+
+def stop_family(child, managed):
+    if managed:
+        # The Studio job owns our process group. Kill only this worker's family on a guard failure.
+        try:
+            process = psutil.Process(child.pid)
+            family = [*process.children(recursive=True), process]
+        except psutil.NoSuchProcess:
+            return
+        for member in family:
+            try:
+                member.kill()
+            except psutil.NoSuchProcess:
+                pass
+    else:
+        os.killpg(child.pid, signal.SIGTERM)
+        try:
+            child.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
 
 
 def nv(gpu, field):
@@ -28,6 +53,8 @@ def nv(gpu, field):
 
 
 def run(gpu, worker, arguments, product=None):
+    if not re.fullmatch(r"(?:[0-9]+|(?:GPU|MIG)-[a-zA-Z0-9-]+)", str(gpu)):
+        raise ValueError("Expected one GPU index or UUID")
     parent = os.getpid()
 
     def death_guard():
@@ -35,7 +62,7 @@ def run(gpu, worker, arguments, product=None):
             os._exit(1)
 
     logs = ROOT / "runs"
-    logs.mkdir(exist_ok=True)
+    logs.mkdir(parents=True, exist_ok=True)
     label = re.sub(r"[^\w-]+", "-", arguments[0] if arguments else "all")[:80] + (f"+{len(arguments) - 1}" if len(arguments) > 1 else "")
     stem = logs / f"{Path(worker).stem}-{label}-{time.time_ns()}"
     # Training shares the equipped study's per-card leases. Inference-only calibration takes this
@@ -53,7 +80,13 @@ def run(gpu, worker, arguments, product=None):
         if training
         else ["post-training-companion"]
     )
-    leases = [(LOCKS / f"gpu-{gpu}-anima-{name}.lock").open("a+") for name in names]
+    LOCKS.mkdir(parents=True, exist_ok=True)
+    lease_gpu = str(gpu)
+    if not lease_gpu.isdecimal():
+        lease_gpu = nv(gpu, "gpu=index")[0].strip()
+        if not lease_gpu.isdecimal():
+            raise ValueError("Could not identify physical GPU for lease")
+    leases = [(LOCKS / f"gpu-{int(lease_gpu)}-anima-{name}.lock").open("a+") for name in names]
     try:
         for lease in leases:
             fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -62,7 +95,12 @@ def run(gpu, worker, arguments, product=None):
         return 75
     free = int(nv(gpu, "gpu=memory.free")[0])
     host = psutil.virtual_memory().available
-    if free < (18 if second else 13 if training else 11) * 1024 or host < (44 if training else 50) * GIB:
+    host_budget = float(os.environ.get("ANIMA_WORKER_RAM_GIB", 24))
+    host_reserve = float(os.environ.get("ANIMA_HOST_RESERVE_GIB", 2))
+    if not (0 < host_budget < float("inf") and 0 <= host_reserve < float("inf")):
+        raise ValueError("Invalid Anima worker RAM budget or host reserve")
+    # Model load peaks around 15.4 GiB. The RSS cap covers later training work.
+    if free < (18 if second else 13 if training else 11) * 1024 or host < (min(16, host_budget) + host_reserve) * GIB:
         print(f"Entry refused: GPU {free} MiB free, host {host / GIB:.1f} GiB", flush=True)
         return 75
     env = dict(
@@ -79,12 +117,13 @@ def run(gpu, worker, arguments, product=None):
         TRANSFORMERS_OFFLINE="1",
     )
     with stem.with_suffix(".log").open("x", buffering=1) as log:
+        managed = os.environ.get("SLIDERS_WORKER_PROCESS_GROUP") == "1"
         child = subprocess.Popen(
-            [str(PARENT_STUDY / "env/bin/python"), "-u", str(CODE / worker), *arguments],
+            [os.environ.get("SLIDERS_ANIMA_PYTHON") or sys.executable, "-u", str(CODE / worker), *arguments],
             env=env,
             stdout=log,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            start_new_session=not managed,
             preexec_fn=death_guard,
             pass_fds=tuple(lease.fileno() for lease in leases),
         )
@@ -104,20 +143,16 @@ def run(gpu, worker, arguments, product=None):
                 peak = max(peak, used)
                 free = int(nv(gpu, "gpu=memory.free")[0])
                 host = psutil.virtual_memory().available
-                if free < 5 * 1024 or host < 36 * GIB:
+                if free < 5 * 1024 or host < host_reserve * GIB:
                     reason = f"live floor crossed: GPU {free} MiB, host {host / GIB:.1f} GiB"
-                elif used > 20 * 1024 or rss > 8 * GIB:
+                elif used > 20 * 1024 or rss > host_budget * GIB:
                     reason = f"owned cap crossed: GPU {used} MiB, RSS {rss / GIB:.1f} GiB"
                 if reason:
                     break
                 time.sleep(2)
         finally:
             if child.poll() is None:
-                os.killpg(child.pid, signal.SIGTERM)
-                try:
-                    child.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
+                stop_family(child, managed)
             code = child.wait()
             terminal = dict(gpu=gpu, returncode=code, reason=reason, peak_gpu_mib=peak)
             stem.with_suffix(".terminal.json").write_text(json.dumps(terminal, indent=2) + "\n")
@@ -127,4 +162,4 @@ def run(gpu, worker, arguments, product=None):
 
 if __name__ == "__main__":
     product = os.environ.get("ANIMA_POST_TRAINING_PRODUCT")
-    sys.exit(run(int(sys.argv[1]), sys.argv[2], sys.argv[3:], product))
+    sys.exit(run(sys.argv[1], sys.argv[2], sys.argv[3:], product))

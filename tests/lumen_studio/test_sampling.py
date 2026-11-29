@@ -1,7 +1,7 @@
 from collections import defaultdict
 
 from lumen_studio.particles import ParticleAdapter
-from lumen_studio.sampling import enqueue_cadence, selection_rows
+from lumen_studio.sampling import enqueue_cadence, select_checkpoint, selection_rows
 from lumen_studio.store import Store
 
 
@@ -37,3 +37,10 @@ def test_reduced_cadence_retains_pilot_and_selection_coverage(tmp_path, tiny):
         for step in (0, 19, 21, 300, 500, 600, 700, 900, 1000, 1100, 1300, 1400, 1500):
             assert enqueue_cadence(store, tiny.identity, variation, sha, step) == []
         assert len(store.jobs(limit=1000)) == before
+
+def test_selection_uses_latest_scheduled_checkpoint():
+    eligible = dict(step=1600, cases=8, atmosphere_wins=8, major_regressions=0)
+    off_cadence = dict(eligible, step=1650)
+    assert select_checkpoint(iter([eligible, off_cadence])) == eligible
+    # A newer scheduled checkpoint with bad results must still block promotion.
+    assert select_checkpoint([eligible, off_cadence, dict(eligible, step=2000, major_regressions=4)]) is None
