@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@73985661bddbfabbaa422896697747180160e510#subdirectory=packages/particle-slider-merging"]
+merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@84c285b38c56d153fb76cd643bb47346579ae29b#subdirectory=packages/particle-slider-merging"]
 vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@5e52fd8ebd018e362e22f1b12b5284d1afa35fac#subdirectory=packages/particle-sliders-vibe"]
 native = [
   "numpy>=1.26", "pillow>=13.0.0,<14", "torchvision>=0.21,<1", "accelerate==1.14.0",
