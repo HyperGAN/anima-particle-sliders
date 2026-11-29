@@ -175,3 +175,32 @@ def test_old_drawing_auth_receipt_can_recover_and_null_defects_stay_unmeasured(t
     assert reader.tile(b"tile") == .5
     result = _check(SimpleNamespace(_decide=lambda *args: {"no_readable_image": None}), object())
     assert result["status"] == "unmeasured"
+
+def test_new_panel_requests_spell_out_caption_schema_and_reuse_saved_old_batches(writer, tmp_path):
+    from lumen_studio.contracts import atomic_json, digest
+
+    vibe = "Soft evening light"
+    grid = writer.library.scene_grid(vibe)
+    grid["teaching"] = [dict(neutral="previously authored teaching shot")]
+    settings = dict(model="fixture", instructions=writer.BRIEF)
+    old_settings = dict(settings, instructions=writer.BRIEF.split("The user message")[0] +
+        "Write distinct, neutral starting scenes suited to testing the idea. "
+        "Avoid its cues, including synonyms and incidental lighting or colors that already express it. "
+        "Return JSON with a scenes array containing one id and standalone neutral prompt per anchor.")
+    anchors = [{k: r[k] for k in ("id", "framing")} for r in grid["watched"][:3]]
+    old_inputs = dict(idea=vibe, split="watched", scenes=anchors)
+    legacy = digest(dict(version=writer.library.WRITER_VERSION, writer=old_settings, inputs=old_inputs))
+    atomic_json(tmp_path / "prompt-rewrites" / (legacy + ".json"),
+                {"model": "first", "scenes": [dict(id=a["id"], neutral="frozen " + a["id"]) for a in anchors]})
+    called = []
+
+    def complete(settings, inputs):
+        called.append(inputs)
+        rows = inputs["response_schema"]["scenes"]
+        assert [r["id"] for r in rows] == [a["id"] for a in inputs["scenes"]]
+        assert all(set(r) == {"id", "neutral"} for r in rows)
+        return "next", {"scenes": [dict(id=r["id"], neutral="new " + r["id"]) for r in rows]}
+
+    writer.author_scenes(grid, tmp_path, settings, complete, groups=["watched"])
+    assert len(called) == 1 and grid["watched"][0]["neutral"].startswith("frozen ")
+    writer.author_scenes(grid, tmp_path, settings, lambda *_: pytest.fail("rewrote panels"), groups=["watched"])
