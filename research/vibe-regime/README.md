@@ -29,6 +29,7 @@ Teacher rounds and strength probes reuse saved images after a judge outage. Resu
 | `NANOGPT_API_KEY` | Credential for the default prompt writer and image judge. Studio can supply its own run-scoped provider. |
 | `ANIMA_PROMPT_MODEL` | Model used to write prompts for a new run. Defaults to `google/gemini-flash-latest`. |
 | `ANIMA_REGIME_TEACHER_ROUNDS` | Maximum teacher rounds. Increase it to continue a short collection. |
+| `ANIMA_REGIME_BASELINE_SEEDS` | Maximum deterministic OFF seeds per evaluation scene (default 4). Increasing it on resume preserves earlier accepted baselines and tries further seeds for a scene whose OFF images were rejected. Selection uses only OFF images. |
 | `ANIMA_REGIME_UPDATES` | Positive training budget. Defaults to 448. A continuation can extend the budget within the optimizer horizon frozen at the start. |
 | `ANIMA_REGIME_HORIZON` | Initial optimizer horizon, at least the requested budget. Defaults to 1024. |
 | `ANIMA_REGIME_G_LR`, `ANIMA_REGIME_D_LR`, `ANIMA_REGIME_PARTICLE_LR` | Starting rates for the generator, critic and particle table. Known phrases can use their recorded recipe. |

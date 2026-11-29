@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+import os
 from pathlib import Path
 from statistics import fmean
 
@@ -50,9 +51,12 @@ class SceneReader:
                     quality=quality, case=case)
 
     def baseline_cases(self, scenes):
+        attempts = int(os.environ.get("ANIMA_REGIME_BASELINE_SEEDS", 4))
+        if attempts < 1:
+            raise ValueError("The OFF baseline seed budget must be positive")
         cases = {}
         for scene in scenes:
-            for attempt in range(4):
+            for attempt in range(attempts):
                 seed = scene["seed"] + attempt * 104729
                 off = asdict(self.out.image(scene["neutral"], seed))
                 baseline = self.single(off)
@@ -64,7 +68,8 @@ class SceneReader:
                                               framing=scene["framing"])
                     break
             else:
-                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in four seeds")
+                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in {attempts} seeds; "
+                                   "raise ANIMA_REGIME_BASELINE_SEEDS to continue the same seed sequence")
         return cases
 
     def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False):
