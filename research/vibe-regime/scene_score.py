@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+import os
 from pathlib import Path
 from statistics import fmean
 
@@ -26,9 +27,13 @@ class SceneReader:
         if record.sha256 != ref["sha256"]:
             raise ValueError("Rendered image changed before scoring")
         picture = _Image.read(record)
+        integrity = self.out.integrity.check(record)
+        status, checks = integrity["status"], integrity.get("checks")
+        if status == "unmeasured" and checks and all(value is not None for value in checks.values()):
+            # The judge answered every defect question, but did not establish an intact image.
+            status = "ambiguous"
         return dict(effect=self.answer((picture,), "effect", "effect"),
-                    broken=self.out.drawing.broken(record.path),
-                    structure=self.out.integrity.check(record)["status"])
+                    broken=self.out.drawing.broken(record.path), structure=status)
 
     def measure(self, off, on, baseline):
         candidate = self.single(on)
@@ -41,7 +46,7 @@ class SceneReader:
             damage = max(0, broken - off_broken) / ws.SPAN
             quality = min(1 - broken, 1 - off_broken, max(0, 1 - damage), matched)
         statuses = (baseline["structure"], candidate["structure"])
-        if "fail" in statuses:
+        if any(status in ("fail", "ambiguous") for status in statuses):
             case = 0.
         elif statuses == ("pass", "pass") and None not in (before, after, quality):
             case = ws.effect(after, before) * quality
@@ -50,9 +55,12 @@ class SceneReader:
                     quality=quality, case=case)
 
     def baseline_cases(self, scenes):
+        attempts = int(os.environ.get("ANIMA_REGIME_BASELINE_SEEDS", 4))
+        if attempts < 1:
+            raise ValueError("The OFF baseline seed budget must be positive")
         cases = {}
         for scene in scenes:
-            for attempt in range(4):
+            for attempt in range(attempts):
                 seed = scene["seed"] + attempt * 104729
                 off = asdict(self.out.image(scene["neutral"], seed))
                 baseline = self.single(off)
@@ -64,7 +72,8 @@ class SceneReader:
                                               framing=scene["framing"])
                     break
             else:
-                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in four seeds")
+                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in {attempts} seeds; "
+                                   "raise ANIMA_REGIME_BASELINE_SEEDS to continue the same seed sequence")
         return cases
 
     def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False):
@@ -80,6 +89,6 @@ class SceneReader:
         working = sum(row["case"] is not None and row["case"] > 0 and row["quality"] >= MIN_QUALITY
                       and ws.effect(row["boss"], row["original"]) >= .5 for row in rows.values())
         required = max(1, (len(cases) + 1) // 2) if confirmation else 1
-        status = ("fail" if any(row["candidate_structure"] == "fail" for row in rows.values())
+        status = ("fail" if any(row["candidate_structure"] in ("fail", "ambiguous") for row in rows.values())
                   else "unmeasured" if score is None else "pass" if working >= required else "fail")
         return dict(status=status, score=score, working=working, required_working=required, rows=rows)

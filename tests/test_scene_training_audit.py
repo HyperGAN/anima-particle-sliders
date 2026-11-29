@@ -440,3 +440,48 @@ def test_partial_round_with_one_ambiguous_image_can_continue_after_resume(regime
         result = regime.collect(out, spec, pool, reader, 2)
     assert result["kept"]["desk"]["seed"] == 104736
     assert calls.count("uncertain-7") == 2 and calls.count("measured-7") == 1
+
+
+def test_baseline_seed_cap_can_extend_the_same_off_only_sequence(regime, tmp_path, monkeypatch):
+    scene = dict(id="coast", seed=44, neutral="coastal village", framing="wide")
+    rendered = []
+    def image(prompt, seed):
+        assert prompt == scene["neutral"]
+        rendered.append(seed)
+        path = tmp_path / str(seed)
+        path.write_text("fixture")
+        return file_pin(path)
+    reader = regime.SceneReader(SimpleNamespace(image=image), {})
+    seeds = [scene["seed"] + i * 104729 for i in range(6)]
+    reader.single = lambda off: dict(effect=.1 if Path(off["path"]).name == str(seeds[4]) else .6,
+                                     broken=.05, structure="pass")
+    monkeypatch.delenv("ANIMA_REGIME_BASELINE_SEEDS", raising=False)
+    with pytest.raises(RuntimeError, match="in 4 seeds"):
+        reader.baseline_cases([scene])
+    monkeypatch.setenv("ANIMA_REGIME_BASELINE_SEEDS", "6")
+    selected = reader.baseline_cases([scene])
+    assert rendered == seeds[:4] + seeds[:5] and selected["coast"]["seed"] == seeds[4]
+
+
+def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retryable(regime, tmp_path):
+    from PIL import Image
+    path = tmp_path / "neutral.png"
+    Image.new("RGB", (32, 32), "white").save(path)
+    record = file_pin(path)
+    integrity = dict(status="unmeasured", checks={"broken_structure": .55})
+    outputs = SimpleNamespace(
+        image=lambda *_: record, integrity=SimpleNamespace(check=lambda _: integrity),
+        drawing=SimpleNamespace(broken=lambda _: .03),
+        judge=SimpleNamespace(_decide=lambda images, state, questions: dict.fromkeys(questions, .1)))
+    reader = regime.SceneReader(outputs, regime.questions.build("Soft evening light"))
+    scene = dict(id="coast", neutral="village", seed=1, framing="wide")
+    assert reader.single(asdict(record))["structure"] == "ambiguous"
+    with pytest.raises(RuntimeError, match="in 4 seeds"):
+        reader.baseline_cases([scene])
+    cases = {"coast": dict(off=asdict(record), baseline=dict(effect=.1, broken=.03, structure="pass"))}
+    with ThreadPoolExecutor(1) as pool:
+        assert reader.panel(pool, cases, {"coast": asdict(record)}, confirmation=True)["status"] == "fail"
+    integrity["checks"]["broken_structure"] = None
+    assert reader.single(asdict(record))["structure"] == "unmeasured"
+    with pytest.raises(RuntimeError, match="Unmeasured OFF"):
+        reader.baseline_cases([scene])
