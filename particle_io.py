@@ -51,8 +51,13 @@ class ParticleNetwork(nn.Module):
     def load(cls,path):
         with safe_open(str(path),framework='pt',device='cpu') as f:
             metadata=json.loads(f.metadata()['anima'])
+        try:
+            from .lumen_studio import particle_merge
+        except ImportError:
+            from lumen_studio import particle_merge
+        merged = metadata['format'] == particle_merge.FORMAT
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-        if (metadata['format'] not in (FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
+        if (not merged and metadata['format'] not in (FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
                 or metadata['architecture']!=(SINGLE_ARCH if single else ARCHITECTURE)):
             raise ValueError('Expected a native Anima Turbo particle adapter')
         if metadata['model_identity']['model']!='circlestone-labs/Anima:turbo-v1.1':
@@ -66,4 +71,4 @@ class ParticleNetwork(nn.Module):
         if any(not torch.isfinite(v).all() for v in state.values()):
             raise ValueError('Non-finite particle checkpoint')
         with torch.random.fork_rng(devices=[]):
-            return cls(state,metadata), metadata
+            return (particle_merge.from_state(state, metadata) if merged else cls(state,metadata)), metadata
