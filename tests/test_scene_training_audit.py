@@ -295,16 +295,19 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
     scenes["teaching"] = [dict(base, treatments=[dict(positive="evening kitchen", explicit="glowing kitchen")])]
     spec = dict(vibe=phrase, **scenes)
     model = dict(model="turbo fixture")
-    from lumen_studio.model_profiles import TURBO
-    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: TURBO)
+    from lumen_studio.model_profiles import non_turbo
+    profile = non_turbo()
+    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: profile)
     monkeypatch.setattr("lumen_studio.provenance.model_identity", lambda _: model)
-    runtime = SimpleNamespace(close=lambda: None, identity=model)
+    runtime = SimpleNamespace(close=lambda: None, identity=model, sampling=profile)
     observed = []
     monkeypatch.setattr(regime, "current_spec", lambda *a, **kw: spec)
     monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
     monkeypatch.setattr(regime, "LIMIT", 1)
     monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
     def picture(self, prompt, seed, **kwargs):
+        if prompt == "watched" and kwargs.get("raw"):
+            assert kwargs["gains"] == [1.0] * profile.steps
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
@@ -329,7 +332,7 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
         (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
-        assert preview["case"] == "watched" and preview["seed"] == 17
+        assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.0
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
         return dict(raw=raw, status="pass")

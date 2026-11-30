@@ -250,9 +250,8 @@ def fit(out, cache, watched, rates, updates, horizon):
             rates = read(cursors[0])["rates"]
         atomic_json(choice, dict(rates=rates, updates=updates, horizon=horizon))
 
-    profile = sampling(out.runtime)
-    strength = min(1.0, 1.0 / profile.cfg)
-    gains = [strength] * profile.steps
+    strength = 1.0
+    gains = [strength] * sampling(out.runtime).steps
 
     def preview(raw, variation, owner):
         pairs = []
