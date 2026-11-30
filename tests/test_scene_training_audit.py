@@ -463,7 +463,11 @@ def test_study_cli_authors_unlisted_phrase_and_honors_explicit_spec(monkeypatch,
     args = cli.arguments(["--vibe", phrase, "--model-dir", "model", "--out", str(tmp_path)])
     groups = {g: [dict(seed=i, neutral=g, treatments=[dict(positive="evening")])]
               for i, g in enumerate(("teaching", "search", "watched", "confirmation"))}
-    monkeypatch.setattr(scene_prompts, "current_spec", lambda root, vibe, *, sampling_profile=None: groups)
+    def authored(root, vibe, *, sampling_profile=None, model_dir=None):
+        assert model_dir == args.model_dir
+        return groups
+
+    monkeypatch.setattr(scene_prompts, "current_spec", authored)
     spec, name = cli.load_study_spec(args, tmp_path)
     assert name == phrase and spec["concepts"][name]["scene_phrase"]
     assert spec["validation"]["confirm"][0]["prompt"] == "confirmation"

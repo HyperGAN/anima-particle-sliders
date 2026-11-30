@@ -6,6 +6,7 @@ import sys
 import urllib.request
 
 from .contracts import atomic_json, file_hash
+from .study.scene_prompts import TRAINING_STYLE_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,6 +64,7 @@ def convert(output):
     subprocess.run(command, check=True)
     lock["environment_sha256"] = file_hash(ROOT / "configs/anima/requirements.lock")
     lock["files"] = {str(p.relative_to(output)): file_hash(p)
-                     for p in sorted(output.rglob("*")) if p.is_file() and p.name != "anima-lock.json"}
+                     for p in sorted(output.rglob("*"))
+                     if p.is_file() and p.name not in ("anima-lock.json", TRAINING_STYLE_FILE)}
     atomic_json(output / "anima-lock.json", lock)
     return output

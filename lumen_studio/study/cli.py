@@ -321,7 +321,7 @@ def load_study_spec(args, root, profile=None):
         raise ValueError("--vibe must name a concept in --spec")
     from .scene_prompts import current_spec
     from .scene_questions import build
-    scenes = current_spec(root / "phrase", concept, sampling_profile=profile)
+    scenes = current_spec(root / "phrase", concept, sampling_profile=profile, model_dir=args.model_dir)
     config = dict(effect=build(concept)["rubric"], neutral_ceiling=.35, scene_phrase=True,
                   teachers=[dict(neutral=s["neutral"], seed=s["seed"],
                                  treatments=[t["positive"] for t in s["treatments"]]) for s in scenes["teaching"]])

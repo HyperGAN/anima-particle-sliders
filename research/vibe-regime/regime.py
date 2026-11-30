@@ -457,7 +457,7 @@ def run(root, vibe, provider=None):
                                         ("spec.json", "prompt-rewrites", "teachers.json", "targets")):
         raise ValueError("Choose a fresh run directory for the non-Turbo model")
     atomic_json(model_receipt, model)
-    spec = current_spec(root, vibe, provider, sampling_profile=profile)
+    spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:

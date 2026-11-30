@@ -126,6 +126,58 @@ def test_v2_partial_writer_plan_resumes_with_its_original_grid(writer, tmp_path)
     assert writer.load_spec(tmp_path, vibe, ask=lambda *_: pytest.fail("rewrote frozen prompts")) == saved
 
 
+def test_checkpoint_style_is_saved_and_used_for_new_and_replacement_captions(writer, tmp_path, monkeypatch):
+    import teacher_extension
+    from lumen_studio.study import scene_prompts
+
+    model = tmp_path / "prepared-model"
+    model.mkdir()
+    preference = model / writer.TRAINING_STYLE_FILE
+    style = "hand-drawn anime illustration, clean ink outlines, cel-shaded colors"
+    preference.write_text(style + "\n", encoding="utf-8")
+    run = tmp_path / "run"
+    vibe = "mage"
+    splits = []
+
+    def styled(settings, inputs):
+        assert inputs["training_style"] == style
+        assert writer.STYLE_GUIDANCE in settings["instructions"]
+        splits.append(inputs["split"])
+        if inputs["split"] == "evaluation_off_retry":
+            return "served-model", {"scenes": [
+                {"id": inputs["scenes"][0]["id"], "neutral": "Anime ink drawing of an office clerk"}
+            ]}
+        return completion(settings, inputs)
+
+    def interrupt(settings, inputs):
+        if splits:
+            raise RuntimeError("interrupted")
+        return styled(settings, inputs)
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        writer.load_spec(run, vibe, model_dir=model, ask=interrupt)
+    preference.write_text("photorealistic", encoding="utf-8")
+    spec = writer.load_spec(run, vibe, model_dir=model, ask=styled)
+    assert spec["prompt_writer"]["training_style"] == style
+    assert set(splits) == set(writer.GROUPS)
+    assert writer.load_spec(run, vibe, model_dir=model, ask=lambda *_: pytest.fail("rewrote saved prompts")) == spec
+
+    def request(settings, inputs, *, provider=None):
+        return styled(settings, inputs)
+
+    monkeypatch.setattr(scene_prompts, "request_batch", request)
+    anchor = spec["search"][0]
+    assert writer.rewrite_baseline(run, spec, anchor, [anchor["neutral"]]) == "Anime ink drawing of an office clerk"
+    assert splits[-1] == "evaluation_off_retry"
+
+    monkeypatch.setattr(teacher_extension, "request_batch", request)
+    extension = teacher_extension.load_extension(run, spec["teaching_sha256"])
+    scenes = {row["id"]: row for row in spec["teaching"]}
+    added = teacher_extension.next_scenes(run, spec, scenes, {}, 1, 1, extension, None, None)
+    assert len(added) == 1
+    assert splits[-1] == "teaching"
+
+
 @pytest.mark.parametrize("version", ["wardrobe-v0", "literal-v1", "literal-scene-v2"])
 def test_saved_template_runs_never_contact_writer(writer, tmp_path, version):
     old = writer.library.spec("old phrase", version=version)

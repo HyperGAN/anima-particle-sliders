@@ -347,6 +347,14 @@ Start a new run directory when changing the checkpoint or sampling settings.
 Use the same `--model-dir` with `anima-vibe-render` to replay a confirmed RAW.
 Non-Turbo confirmation measures the adapter against its own matched OFF images.
 
+To guide the phrase writer toward a checkpoint's preferred medium, add an
+`anima-training-style.txt` file inside the prepared model directory. For example,
+use `hand-drawn anime illustration, clean ink outlines, cel-shaded colors`.
+This works for Turbo and non-Turbo, including Sliders app training. It applies
+to newly written teaching and evaluation prompts. The writer keeps the medium
+consistent within each pair and avoids style cues that would already express the
+vibe in the starting image. A continued run uses the style saved with its prompts.
+
 At startup three pinned PNGs check the image judge on a coherent portrait, a
 broken drawing and a split frame. The script checks both images in each teacher
 pair. It tries another matched seed for rejected scenes, with eight attempts per

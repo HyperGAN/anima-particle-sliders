@@ -14,6 +14,7 @@ from . import scene_library as library
 DEFAULT_MODEL = "google/gemini-flash-latest"
 TARGET = "Anima Turbo v1.1"
 BATCH_SIZE = 3
+TRAINING_STYLE_FILE = "anima-training-style.txt"
 NEUTRAL_GUIDANCE = """Use the requested idea as an exclusion when writing the neutral caption.
 Work out which visible details would make a viewer infer that idea. Omit its name, synonyms,
 signature clothing, props, pose, palette, lighting, setting and style when they would signal it.
@@ -23,6 +24,13 @@ in simple surroundings and neutral lighting. Use a waist-up, three-quarter,
 side-profile, full-length or seated portrait. Keep the face and features that the edit will affect
 readable and unobstructed. Use an object, environment or group as the subject when the requested
 change depends on it. Read the neutral caption on its own and remove any hints of the target."""
+
+STYLE_GUIDANCE = """The supplied training_style describes the image medium this checkpoint renders well.
+Put explicit visual cues for that medium near the start of each standalone caption. Keep the same
+medium cues in the neutral, positive and explicit prompts of a matched scene unless the idea itself
+changes them. Prefer a compatible medium that does not show the idea when the preferred style would
+already express it in the neutral. In that case apply only the requested style change in the treatments.
+Use the training_style only as visual direction for the images."""
 
 BRIEF = """You are the prompt writer for Anima Turbo v1.1, an illustration model running at 512x512,
 10 steps, CFG 1. Translate the user's visual idea into original, adventurous image prompts.
@@ -196,7 +204,7 @@ whole-scene lighting or style idea, preserve the objects, geometry and shot in t
     return dict(target=name, instructions=brief)
 
 
-def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None):
+def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None, model_dir=None):
     if provider is not None:
         from functools import partial
         ask = partial(request_batch, provider=provider)
@@ -246,6 +254,14 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
         else:
             writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
                           **writer_target(sampling_profile))
+            if model_dir is not None:
+                try:
+                    style = (Path(model_dir) / TRAINING_STYLE_FILE).read_text(encoding="utf-8").strip()
+                except FileNotFoundError:
+                    style = ""
+                if style:
+                    writer["training_style"] = style
+                    writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
         if provider is not None:
             writer = dict(writer, **provider.writer)
         current_plan = dict(phrase=vibe, phrase_version=version, writer=writer)
@@ -292,6 +308,8 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
             group = grid[split][start:start + BATCH_SIZE]
             anchors = [{k: scene[k] for k in ("id", "framing")} for scene in group]
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
+            if style := writer.get("training_style"):
+                inputs["training_style"] = style
             if request_context:
                 inputs.update(request_context)
             def receipt_for(request):
@@ -327,10 +345,10 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
     grid["panels_sha256"] = panel_digest(grid)
 
 
-def current_spec(root, vibe, provider=None, *, sampling_profile=None):
+def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=None):
     """Keep older teaching images usable while giving them independent evaluation panels."""
     from functools import partial
-    saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile)
+    saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile, model_dir=model_dir)
     if saved.get("phrase_version") in library.SCENE_WRITER_VERSIONS:
         return saved
     path = root / "scene-panels-v2.json"
@@ -366,6 +384,9 @@ def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
                   rejected_off_captions=list(rejected), response_schema={"scenes": [
                       {"id": anchor["id"], "neutral": "<standalone neutral image caption as a string>"}
                   ]})
+    if style := writer.get("training_style"):
+        inputs["training_style"] = style
+        writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
     identity = digest(dict(writer=writer, inputs=inputs))
     path = root / "prompt-rewrites" / (identity + ".json")
     originals = (row["neutral"] for group in GROUPS for row in spec.get(group, ()))
