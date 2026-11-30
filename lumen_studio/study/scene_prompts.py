@@ -238,6 +238,11 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                 raise ValueError("The saved teaching grid differs from the run specification")
             return saved
 
+        if character_scenes():
+            # A character role is taught as one person's clothing changing in a fixed sentence.
+            grid = library.spec(vibe, version=library.WARDROBE_VERSION)
+            atomic_json(path, grid)
+            return grid
         folder = root / "prompt-rewrites"
         plan_path = folder / "writer.json"
         plan = None
@@ -278,6 +283,14 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
 
 
 GROUPS = ("teaching", "watched", "search", "ranking", "confirmation")
+
+
+def character_scenes():
+    """``ANIMA_REGIME_SCENES=character`` starts a run on the wardrobe grid and its held-out people."""
+    choice = os.environ.get("ANIMA_REGIME_SCENES", "written")
+    if choice not in ("written", "character"):
+        raise ValueError("ANIMA_REGIME_SCENES is 'written' or 'character'")
+    return choice == "character"
 
 
 def panel_digest(grid):
@@ -356,6 +369,11 @@ def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=
         panels = json.loads(path.read_bytes())
         if panels["vibe"] != vibe or panels["panels_sha256"] != panel_digest(panels):
             raise ValueError("Changed evaluation panels")
+        return dict(saved, **{group: panels[group] for group in GROUPS[1:]})
+    if "phrase_version" not in saved and character_scenes():
+        panels = library.character_panels(vibe)
+        panels["panels_sha256"] = panel_digest(panels)
+        atomic_json(path, panels)
         return dict(saved, **{group: panels[group] for group in GROUPS[1:]})
     grid = library.scene_grid(vibe)
     grid["teaching"] = saved["teaching"]

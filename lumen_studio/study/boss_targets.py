@@ -1,6 +1,7 @@
 """Apply the measured Final Boss field recipe to a pinned set of matched teaching images."""
 
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -51,7 +52,7 @@ def field_context(runtime, recipe, directory, row, shape):
             "This Final Boss field recipe has no matte and explicit cue for the selected image pair"
         )
     if recipe.get("method") == SCENE_METHOD:
-        return None, runtime.encode(entry["explicit"]), None
+        return None, runtime.encode(entry["explicit"]), None, recipe.get("edit_scale")
     path = directory / entry["matte"]
     if (
         Path(entry["matte"]).name != entry["matte"]
@@ -67,18 +68,23 @@ def field_context(runtime, recipe, directory, row, shape):
             raise ValueError("A background floor lies in [0, 0.45]")
         # ``dose`` scales the whole edit, so the trained strength of 1 can be the working strength.
         weight, reference = (floor + (1 - floor) * matte) * recipe.get("dose", 1.0), weight
-    return weight, runtime.encode(entry["explicit"]), reference
+    return weight, runtime.encode(entry["explicit"]), reference, None
 
 
 def target_field(runtime, record, neutral, positive, context):
-    weight, embedding, reference = context
+    weight, embedding, reference, edit_scale = context
     cue = None
     if weight is None or record.get("step_index", record["position"]) * 10 >= 7 * sampling(runtime).steps:
         cue = runtime.predict(
             record["latent"].to(runtime.device), record["timestep"], embedding
         )
     if weight is None:
-        return positive.lerp(cue, 0.35)
+        target = positive.lerp(cue, 0.35)
+        if edit_scale is None:
+            return target
+        # Guidance multiplies the conditional edit by CFG when the path is sampled, so the raw
+        # edit is that much smaller than the one the picture shows. Teach it at the sampled size.
+        return neutral + (target - neutral) * edit_scale
     return edited_target(neutral, positive, weight, 0.35, explicit=cue, reference=reference)
 
 
@@ -416,10 +422,13 @@ def quiet_boss_background(runtime, parent, destination, floor, dose=1.0):
 
 
 @torch.no_grad()
-def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, whole_scene=False):
+def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, whole_scene=False,
+                    edit_scale=None):
     """Derive a late-cues cache that teaches further scenes beside the parent's.
 
     With no parent, ``scenes`` are the whole teaching set of a new ``variation``.
+
+    ``edit_scale`` multiplies the taught edit of a new whole-scene set. A guided sampler uses its CFG.
 
     ``scenes`` maps a new scene id to its ``neutral`` and ``positive`` prompts, its
     ``explicit`` cue prompt, ``seed``, the rendered ``neutral_image`` and
@@ -442,6 +451,10 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
             layout=layout,
             field_recipe=dict(method=SCENE_METHOD if whole_scene else "late-cues-v1", rows={}),
         )
+        if edit_scale is not None:
+            if not whole_scene or not math.isfinite(edit_scale) or edit_scale <= 0:
+                raise ValueError("An edit scale is a positive factor for a whole-scene set")
+            identity["field_recipe"]["edit_scale"] = float(edit_scale)
         earlier = []
     else:
         identity = parent.index["identity"]

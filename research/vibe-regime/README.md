@@ -15,6 +15,12 @@ ANIMA_POST_TRAINING_ROOT="$run_dir" ANIMA_POST_TRAINING_PRODUCT="$product" \
 
 For non-Turbo training, point `SLIDERS_ANIMA_MODEL` at the prepared regular model directory and use a fresh run directory. The trainer reads its sampler settings for teacher images, frozen paths, strength search and verification. [Prepare a non-Turbo model](../../VIBE.md#train-on-a-non-turbo-model).
 
+A guided sampler multiplies the conditional edit by its CFG when it draws a picture, so the raw edit is that much smaller than Turbo's. A new non-Turbo run teaches the edit at the drawn size. The gain that reproduces a teacher is then `1 / CFG`, and the strength search, checkpoint previews and `result.json` work in multiples of it: `strength_unit` records the gain and `alpha` is the gain to apply. `ANIMA_REGIME_GUIDED_TARGETS=0` keeps the raw edit. A run keeps the choice its targets were built with.
+
+The strength search scores each strength by the mean ON minus OFF effect on the search scenes, weighted by image quality. A broken drawing rejects the strength. An uncertain structure reading does not.
+
+For a character role such as "mage" or "pirate captain", `ANIMA_REGIME_SCENES=character` starts the run on fixed matched scenes: one person in one place, with only the clothing changed. The strength search and the held-out checks use people the slider never trained on.
+
 The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share GPU leases across jobs. The worker defaults to a 24 GiB RSS budget and a 2 GiB host reserve, configurable through `ANIMA_WORKER_RAM_GIB` and `ANIMA_HOST_RESERVE_GIB`. Historical post-training arms require their parent study under `ANIMA_PARENT_STUDY`.
 
 1. The writer authors 24 teaching scenes and three matched treatments per scene. It favors single-character profiles and removes visual cues that would already suggest the target in the neutral caption. For a character role, the treatments change the same person's outfit, props or action in the same composition. The writer also authors independent neutral prompts for previews, strength search, ranking and confirmation. Prompt receipts are in `prompt-rewrites/`, and the finished prompts and seeds are in `spec.json`.
