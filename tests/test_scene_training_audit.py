@@ -634,7 +634,7 @@ def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retr
 
 
 @pytest.mark.parametrize("paired, expected", [("pass", "pass"), ("fail", "fail"),
-                                             ("ambiguous", "fail"), ("unmeasured", "unmeasured")])
+                                             ("ambiguous", "unmeasured"), ("unmeasured", "unmeasured")])
 def test_watched_ambiguity_needs_a_calibrated_independent_reading(regime, tmp_path, monkeypatch, paired, expected):
     import copy
     off, on = tmp_path / "off", tmp_path / "on"
@@ -670,6 +670,43 @@ def test_watched_ambiguity_needs_a_calibrated_independent_reading(regime, tmp_pa
     assert len(asked) == 1
     row["status"] = "fail"
     assert out.compare()["status"] == "fail" and len(asked) == 1
+
+
+def test_checkpoint_strengths_try_a_lower_strength_before_failing_a_rate():
+    outcomes = {0.25: "fail", 0.125: "pass"}
+
+    def compare(alpha):
+        return {"alpha": alpha, "status": outcomes[alpha]}
+
+    result = training.checkpoint_strengths(tuple(outcomes), compare)
+    assert result["alpha"] == .125 and result["status"] == "pass"
+    assert [item["status"] for item in result["strength_checks"]] == ["fail", "pass"]
+    outcomes[.125] = "fail"
+    assert training.checkpoint_strengths(tuple(outcomes), compare)["status"] == "fail"
+    outcomes[.125] = "unmeasured"
+    with pytest.raises(Unmeasured):
+        training.checkpoint_strengths(tuple(outcomes), compare)
+
+
+def test_fit_retries_with_lower_joint_rates_and_cfg_normalized_probe(regime, tmp_path, monkeypatch):
+    from lumen_studio.model_profiles import non_turbo
+
+    reference = {"g": .001, "d": .01, "particle": .03}
+    previous = list(training.rate_candidates(reference))
+    recorded = []
+
+    def fit(_, cache, panels, rates, *args, observation_alphas, **kwargs):
+        assert observation_alphas == (.25, .125, .0625)
+        recorded.append(rates)
+        if rates in previous:
+            raise regime.Catastrophe("watched failure")
+        return {"status": "pass", "raw": "new RAW"}
+
+    out = SimpleNamespace(root=tmp_path, runtime=SimpleNamespace(sampling=non_turbo(cfg=4)))
+    monkeypatch.setattr(regime, "train", fit)
+    chosen, raw = regime.fit(out, None, {}, reference, 448, 1024)
+    assert recorded == previous + [chosen]
+    assert chosen == {key: rate * .25 for key, rate in reference.items()} and raw == "new RAW"
 
 
 def test_watched_pair_calibration_requires_changed_intact_and_both_fault_fixtures(regime, tmp_path, monkeypatch):

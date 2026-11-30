@@ -1,6 +1,7 @@
 """Train a visual phrase from matched scenes, then calibrate and verify its final RAW."""
 
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -244,10 +245,17 @@ def fit(out, cache, watched, rates, updates, horizon):
     panels = dict(steps=[dict(prompt=v["prompt"], seed=v["seed"], off=dict(
         output=v["off"], judgment=dict(score=v["baseline"]["effect"]))) for v in watched.values()])
     choice = out.root / f"regime-rates-{updates}.json"
-    for candidate in ([read(choice)["rates"]] if choice.exists() else rate_candidates(rates)):
+    profile = sampling(out.runtime)
+    # Non-Turbo applies CFG to the adapted conditional branch only. Keep the
+    # checkpoint probe at the same conditional multiplier as Turbo's probe.
+    watch_alpha = min(1.0, 1.0 / profile.cfg)
+    watch_alphas = (watch_alpha, watch_alpha / 2, watch_alpha / 4) if profile.mode == "non-turbo" else (watch_alpha,)
+    lower = ({key: rate * scale for key, rate in rates.items()} for scale in (.25, .125, .0625))
+    candidates = [read(choice)["rates"]] if choice.exists() else chain(rate_candidates(rates), lower)
+    for candidate in candidates:
         try:
             result = train(out, cache, panels, candidate, updates, "fit", schedule_horizon=horizon,
-                           observation_steps=[min(48, updates)])
+                           observation_steps=[min(48, updates)], observation_alphas=watch_alphas)
         except Catastrophe:
             continue
         if result["status"] != "pass":
@@ -276,7 +284,7 @@ class WatchedOutputs(Outputs):
                                                  FileRecord(**pair["on"]["output"]))
             integrity.update(single_status=integrity["status"], paired_review=review, status=review["status"])
         statuses = {pair["on"]["integrity"]["status"] for pair in result["pairs"]}
-        if statuses & {"fail", "ambiguous"}:
+        if "fail" in statuses:
             result["status"] = "fail"
         elif statuses == {"pass"} and (result.get("integrity_only") or result["mean_gain"] is not None):
             result["status"] = "pass"

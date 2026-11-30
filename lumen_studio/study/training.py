@@ -132,6 +132,7 @@ def train(
     schedule_horizon=None,
     always_check_rates=False,
     observation_steps=(),
+    observation_alphas=(1.0,),
     parent=None,
     seed=1,
     parent_full=None,
@@ -146,11 +147,11 @@ def train(
     with (arm / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-                      always_check_rates, observation_steps, parent, seed, parent_full)
+                      always_check_rates, observation_steps, observation_alphas, parent, seed, parent_full)
 
 
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-           always_check_rates, observation_steps, parent=None, seed=1, parent_full=None):
+           always_check_rates, observation_steps, observation_alphas, parent=None, seed=1, parent_full=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
@@ -165,6 +166,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     milestones = {max(1, end * part // 4) for part in range(1, 5)}
     if any(type(n) is not int or not 0 < n <= end for n in observation_steps):
         raise ValueError("Extra observation steps must be within the training budget")
+    if not observation_alphas or any(not math.isfinite(alpha) or alpha <= 0 for alpha in observation_alphas):
+        raise ValueError("Observation strengths must be finite and positive")
     milestones = set(milestones).union(observation_steps)
 
     intent = dest / "pending-update.json"
@@ -179,8 +182,12 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                 raise ValueError("Saved observation differs from RAW")
         if result is None or result.get("integrity_only") and not intermediate:
             cases = panels["rates" if phase == "screen" else "steps"]
-            result = outputs.compare(
-                cases, variation, raw, 1.0, "constant", owner=inference, integrity_only=intermediate
+            def compare(alpha):
+                return outputs.compare(cases, variation, raw, alpha, "constant", owner=inference,
+                                       integrity_only=intermediate)
+
+            result = compare(observation_alphas[0]) if len(observation_alphas) == 1 else checkpoint_strengths(
+                observation_alphas, compare
             )
             atomic_json(result_path, result)
             print(
@@ -337,6 +344,22 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     finally:
         owner.close()
     return read(last_result)
+
+
+def checkpoint_strengths(alphas, compare):
+    """A confirmed failure at one strength may still have a usable lower setting."""
+    readings = []
+    for alpha in alphas:
+        try:
+            reading = compare(alpha)
+        except Unmeasured as error:
+            reading = dict(alpha=alpha, status="unmeasured", reason=str(error))
+        readings.append(reading)
+        if reading["status"] == "pass":
+            return dict(reading, strength_checks=readings)
+    if any(reading["status"] == "unmeasured" for reading in readings):
+        raise Unmeasured("Watched checkpoint was unmeasured at a tested strength; resume to retry")
+    return dict(readings[-1], strength_checks=readings)
 
 
 def rate_candidates(reference):
