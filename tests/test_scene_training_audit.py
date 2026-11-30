@@ -360,12 +360,17 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
     def picture(self, prompt, seed, **kwargs):
         if prompt == "watched" and kwargs.get("raw"):
-            assert kwargs["gains"] == [1.0] * profile.steps
+            alpha = kwargs["gains"][0]
+            assert alpha in {.75, 1.0, 1.25} and kwargs["gains"] == [alpha] * profile.steps
+            prompt += f"-{alpha}"
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
     monkeypatch.setattr(regime.Outputs, "image", picture)
-    monkeypatch.setattr(regime.SceneReader, "single", lambda *a: dict(effect=.1, structure="pass", broken=0.))
+    def single(self, image):
+        effect = .7 if Path(image["path"]).stem == "watched-1.25" else .1
+        return dict(effect=effect, structure="pass", broken=0.)
+    monkeypatch.setattr(regime.SceneReader, "single", single)
     failed = {"search"} if mode == "all_damaged" else set()
     def measure(self, off, on, baseline):
         group = Path(off["path"]).stem
@@ -385,14 +390,14 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
         (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
-        assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.0
+        assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.25
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
         return dict(raw=raw, pairs=[preview])
     monkeypatch.setattr(regime, "train", train)
     @contextmanager
     def load(rt, out, updates, raw):
-        yield lambda cases, alpha: {k: asdict(out.image("on-" + k, c["seed"])) for k, c in cases.items()}
+        yield lambda cases, alpha: {k: asdict(out.image(f"on-{k}-{alpha}", c["seed"])) for k, c in cases.items()}
     monkeypatch.setattr(regime, "loaded", load)
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
     monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "0" if mode == "fixed" else "1")
@@ -400,6 +405,7 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     result = read(tmp_path / "result.json")
     if mode == "fixed":
         assert result["alpha"] == 1.0 and result["strength_mode"] == "fixed" and result["updates"] == 7
+        assert Path(result["samples"]["on"]["watched"]["path"]).stem == "on-watched-1.0"
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
         assert observed == ["kitchen"]
@@ -510,6 +516,57 @@ def test_search_keeps_legacy_receipts_and_continues_past_missing_readings(regime
     calls.clear()
     assert run() == first and not calls
     assert read(legacy) == {"selection": "historic"}
+
+
+@pytest.mark.parametrize(("mode", "strength", "reason"), [
+    ("damaged_high", .75, "Highest measured vibe gain"),
+    ("intact_high", 1.25, "Highest measured vibe gain"),
+    ("unavailable", 1.0, "could not be measured"),
+    ("all_damaged", 1.0, "Every tested strength"),
+    ("no_gain", .75, "no positive vibe gain"),
+])
+def test_checkpoint_preview_search_is_bounded_and_advisory(regime, tmp_path, mode, strength, reason):
+    from lumen_studio.model_profiles import non_turbo
+
+    runtime = SimpleNamespace(sampling=non_turbo())
+    scenes = [dict(id=f"watched-{seed}", neutral=f"scene {seed}", seed=seed) for seed in range(4)]
+    renders = []
+    measured = []
+
+    def image(prompt, seed, *, raw=None, variation=None, gains=None):
+        assert prompt == scenes[seed]["neutral"]
+        alpha = gains[0] if gains else 0
+        if gains:
+            assert gains == [alpha] * runtime.sampling.steps and raw == "pinned-raw" and variation == "slider"
+        renders.append((seed, alpha))
+        path = tmp_path / f"{seed}_{alpha}"
+        path.write_text(prompt)
+        return file_pin(path)
+
+    def read_image(ref):
+        seed, alpha = Path(ref["path"]).name.split("_")
+        seed, alpha = int(seed), float(alpha)
+        measured.append((seed, alpha))
+        if mode == "unavailable":
+            raise OSError("judge unreachable")
+        if alpha and (mode == "all_damaged" or mode == "damaged_high" and alpha == 1.25 and seed == 0):
+            return dict(effect=.99, structure="fail")
+        value = {0: .20, .75: .75, 1.0: .60, 1.25: .80}[alpha] if mode != "no_gain" else .20
+        return dict(effect=value, structure="pass")
+
+    out = SimpleNamespace(runtime=runtime, image=image)
+    with ThreadPoolExecutor(2) as pool:
+        pairs = regime.checkpoint_preview(out, scenes, SimpleNamespace(sha256="pinned-raw"),
+                                          "slider", None, pool, SimpleNamespace(single=read_image))
+    assert {(seed, alpha) for seed, alpha in measured} == {
+        (seed, alpha) for seed in (0, 1) for alpha in (0, .75, 1, 1.25)
+    }
+    assert len(renders) == 12 and len(set(renders)) == 12
+    assert [pair["case"] for pair in pairs] == [scene["id"] for scene in scenes]
+    for pair in pairs:
+        assert pair["strength"] == strength and reason in pair["reason"]
+        assert Path(pair["off"]["path"]).name == f"{pair['seed']}_0"
+        assert Path(pair["on"]["path"]).name == f"{pair['seed']}_{strength}"
 
 
 def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, monkeypatch):

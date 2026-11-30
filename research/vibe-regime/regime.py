@@ -1,6 +1,6 @@
 """Train a visual phrase from matched scenes, then calibrate and verify its final RAW."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from pathlib import Path
@@ -301,7 +301,72 @@ def retained_curve(fit_directory, requested):
     return [(step, read(available[step])["raw"]) for step in steps]
 
 
-def fit(out, cache, watched, rates, updates, horizon):
+def checkpoint_preview(out, watched, raw, variation, owner, pool, reader):
+    if not watched:
+        return []
+    strengths = (1.0, .75, 1.25)
+    watched_by_id = {scene["id"]: scene for scene in watched}
+    probe_ids = list(watched_by_id)[:2]
+
+    def render(alpha, ids):
+        gains = [alpha] * sampling(out.runtime).steps
+        with owner.scheduled(gains) if owner else nullcontext():
+            images = {}
+            for sid in ids:
+                scene = watched_by_id[sid]
+                images[sid] = asdict(out.image(scene["neutral"], scene["seed"], raw=raw.sha256,
+                                              variation=variation, gains=gains))
+            return images
+
+    off = {scene["id"]: asdict(out.image(scene["neutral"], scene["seed"])) for scene in watched}
+    readings = {0.0: {sid: pool.submit(reader.single, off[sid]) for sid in probe_ids}}
+    images = {}
+    for alpha in strengths:
+        try:
+            images[alpha] = render(alpha, probe_ids)
+        except (OSError, RuntimeError):
+            continue
+        readings[alpha] = {sid: pool.submit(reader.single, image) for sid, image in images[alpha].items()}
+    done, pending = wait([task for group in readings.values() for task in group.values()], timeout=20)
+    for task in pending:
+        task.cancel()
+
+    def reading(task):
+        if task in done:
+            try:
+                return task.result()
+            except (OSError, RuntimeError):
+                pass
+        return {}
+
+    before = {sid: reading(task) for sid, task in readings[0.0].items()}
+    valid = {sid: row["effect"] for sid, row in before.items()
+             if row.get("structure") == "pass" and row.get("effect") is not None
+             and row["effect"] <= MAX_NEUTRAL_SCORE}
+    scores = {}
+    damaged = set()
+    for alpha in images:
+        after = {sid: reading(task) for sid, task in readings[alpha].items()}
+        if any(row.get("structure") == "fail" for row in after.values()):
+            damaged.add(alpha)
+        elif valid and all(after[sid].get("structure") == "pass" and after[sid].get("effect") is not None
+                           for sid in valid):
+            scores[alpha] = fmean(after[sid]["effect"] - effect for sid, effect in valid.items())
+    if scores:
+        strength = max(scores, key=lambda alpha: (scores[alpha], -alpha))
+        reason = ("Highest measured vibe gain in the quick strength search." if scores[strength] > 0
+                  else "The quick strength search found no positive vibe gain.")
+    else:
+        strength = 1.0 if 1.0 in images or not images else next(iter(images))
+        reason = ("Every tested strength produced a broken preview."
+                  if damaged == set(strengths) else "Quick strength search could not be measured.")
+    chosen = images.get(strength, {})
+    chosen.update(render(strength, [sid for sid in watched_by_id if sid not in chosen]))
+    return [dict(case=sid, seed=scene["seed"], strength=strength, off=off[sid], on=chosen[sid], reason=reason)
+            for sid, scene in watched_by_id.items()]
+
+
+def fit(out, cache, watched, rates, updates, horizon, pool, reader):
     choice = out.root / f"regime-rates-{updates}.json"
     if choice.exists():
         rates = read(choice)["rates"]
@@ -311,18 +376,8 @@ def fit(out, cache, watched, rates, updates, horizon):
             rates = read(cursors[0])["rates"]
         atomic_json(choice, dict(rates=rates, updates=updates, horizon=horizon))
 
-    strength = 1.0
-    gains = [strength] * sampling(out.runtime).steps
-
     def preview(raw, variation, owner):
-        pairs = []
-        with owner.scheduled(gains) if owner else nullcontext():
-            for scene in watched:
-                prompt, seed = scene["neutral"], scene["seed"]
-                off = out.image(prompt, seed)
-                on = out.image(prompt, seed, raw=raw.sha256, variation=variation, gains=gains)
-                pairs.append(dict(case=scene["id"], seed=seed, strength=strength, off=asdict(off), on=asdict(on)))
-        return pairs
+        return checkpoint_preview(out, watched, raw, variation, owner, pool, reader)
 
     result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
                    observation_steps=[min(48, updates)], preview=preview)
@@ -333,7 +388,7 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
     raw = result["raw"]
     pairs = result.get("pairs", [])
     if any(pair["strength"] != 1.0 for pair in pairs):
-        # A completed legacy fit may have used a different preview strength.
+        # The checkpoint preview may show a different strength from the fixed export.
         scenes = {scene["id"]: scene for scene in spec["watched"]}
         cases = {pair["case"]: dict(prompt=scenes[pair["case"]]["neutral"], seed=pair["seed"])
                  for pair in pairs}
@@ -508,7 +563,7 @@ def run(root, vibe, provider=None):
                     atomic_json(root / "curve" / f"{step}.json", dict(found, step=step, raw=raw,
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
-            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
+            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader)
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]))
             else:
