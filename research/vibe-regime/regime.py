@@ -26,7 +26,7 @@ from lumen_studio.study.working_score import DrawingReader
 from lumen_studio.vibe_integrity import FrameIntegrity, complete_ambiguity
 
 from campaign import MODEL, ROOT, open_runtime
-from prompt_writer import current_spec
+from prompt_writer import current_spec, rewrite_baseline
 import questions
 from scene_score import SceneReader
 from slider_export import export_slider, expose_targets
@@ -337,7 +337,10 @@ def run(root, vibe, provider=None):
         atomic_json(root / "integrity-calibration.json", calibration)
         if not calibration["passed"]:
             raise Unmeasured("Structural detector did not pass its calibration fixtures")
-        reader = SceneReader(out, asked)
+        def rewrite_off(scene, rejected):
+            return rewrite_baseline(root, spec, scene, rejected, provider=provider)
+
+        reader = SceneReader(out, asked, rewrite_off=rewrite_off)
         with ThreadPoolExecutor(24) as pool:
             teachers = collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size)
             # A legacy FULL cannot resume on changed target tensors. Keep the old arm available for replay.
@@ -363,15 +366,16 @@ def run(root, vibe, provider=None):
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
             watched = reader.baseline_cases(spec["watched"])
+            ranking = reader.baseline_cases(spec["ranking"])
+            confirmation = reader.baseline_cases(spec["confirmation"])
             rates, raw = fit(out, cache, watched, rates, updates, horizon)
             with loaded(rt, out, updates, raw) as render:
                 found = search(root, render, pool, reader, updates, raw, search_cases)
                 alpha = found["alpha"]
-                ranking = reader.baseline_cases(spec["ranking"])
                 shown = search_cases | ranking
                 on = render(shown, alpha)
                 measured = {}
-                groups = {"confirmation": reader.baseline_cases(spec["confirmation"])}
+                groups = {"confirmation": confirmation}
                 if os.environ.get("ANIMA_REGIME_MEASURE") == "1":
                     groups["ranking"] = ranking
                 for group, cases in groups.items():

@@ -15,8 +15,9 @@ from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY
 
 
 class SceneReader:
-    def __init__(self, outputs, questions):
+    def __init__(self, outputs, questions, *, rewrite_off=None):
         self.out, self.questions = outputs, questions
+        self.rewrite_off = rewrite_off
 
     def answer(self, images, key, field):
         question = self.questions[key]
@@ -59,23 +60,32 @@ class SceneReader:
         attempts = int(os.environ.get("ANIMA_REGIME_BASELINE_SEEDS", 4))
         if attempts < 1:
             raise ValueError("The OFF baseline seed budget must be positive")
-        cases = {}
-        for scene in scenes:
+        rewrites = int(os.environ.get("ANIMA_REGIME_BASELINE_REWRITES", 4)) if self.rewrite_off else 0
+        if rewrites < 0:
+            raise ValueError("The OFF baseline rewrite budget must be nonnegative")
+        return {scene["id"]: self.baseline_case(scene, attempts, rewrites) for scene in scenes}
+
+    def baseline_case(self, scene, attempts, rewrites):
+        prompt = scene["neutral"]
+        rejected = []
+        for variant in range(rewrites + 1):
             for attempt in range(attempts):
                 seed = scene["seed"] + attempt * 104729
-                off = asdict(self.out.image(scene["neutral"], seed))
+                off = asdict(self.out.image(prompt, seed))
                 baseline = self.single(off)
                 if None in baseline.values() or baseline["structure"] == "unmeasured":
                     raise RuntimeError(f"Unmeasured OFF baseline for {scene['id']}; resume to retry")
                 if (baseline["effect"] <= MAX_NEUTRAL_SCORE and baseline["structure"] == "pass"
                         and 1 - baseline["broken"] >= MIN_QUALITY):
-                    cases[scene["id"]] = dict(prompt=scene["neutral"], seed=seed, off=off, baseline=baseline,
-                                              framing=scene["framing"])
-                    break
-            else:
-                raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in {attempts} seeds; "
-                                   "raise ANIMA_REGIME_BASELINE_SEEDS to continue the same seed sequence")
-        return cases
+                    return dict(prompt=prompt, seed=seed, off=off, baseline=baseline, framing=scene["framing"])
+            rejected.append(prompt)
+            if variant < rewrites:
+                prompt = self.rewrite_off(scene, rejected)
+        if rewrites:
+            raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} after {rewrites} rewrites "
+                               f"with {attempts} seeds per prompt; resume with a larger OFF baseline budget")
+        raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in {attempts} seeds; "
+                           "raise ANIMA_REGIME_BASELINE_SEEDS to continue the same seed sequence")
 
     def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False):
         rows = {}

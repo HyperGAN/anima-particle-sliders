@@ -332,3 +332,39 @@ def current_spec(root, vibe, provider=None, *, sampling_profile=None):
     author_scenes(grid, root, writer, partial(request_batch, provider=provider), groups=GROUPS[1:])
     atomic_json(path, grid)
     return grid
+
+
+def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
+    """Replace a measured, unqualified OFF caption without inspecting any ON output."""
+    writer = dict(spec.get("prompt_writer") or {}, instructions=(
+        "Write one standalone illustration prompt for an OFF evaluation scene. Use the supplied "
+        "shot framing but choose a different everyday subject, action and setting from the rejected "
+        "captions. Describe only what should be visible. Omit the requested vibe, its synonyms, "
+        "associated props, costumes and lighting, and any negative instructions naming those cues. "
+        "For a character role, show an ordinary adult with the relevant body area unobstructed. "
+        "Use clear anatomy and simple composition. Match response_schema exactly. The neutral field "
+        "must contain one plain string that can be used directly as an image prompt."
+    ))
+    writer.setdefault("model", os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL)
+    if provider is not None:
+        writer.update(provider.writer)
+    anchor = {key: scene[key] for key in ("id", "framing")}
+    inputs = dict(idea=spec["vibe"], split="evaluation_off_retry", scenes=[anchor],
+                  rejected_off_captions=list(rejected), response_schema={"scenes": [
+                      {"id": anchor["id"], "neutral": "<standalone neutral image caption as a string>"}
+                  ]})
+    identity = digest(dict(writer=writer, inputs=inputs))
+    path = root / "prompt-rewrites" / (identity + ".json")
+    originals = (row["neutral"] for group in GROUPS for row in spec.get(group, ()))
+    used = {" ".join(caption.casefold().split()) for caption in (*originals, *rejected)}
+    if path.is_file():
+        batch = json.loads(path.read_bytes())
+        rows = check_new_captions(validate_rows(batch, [anchor], teaching=False), spec["vibe"], used)
+    else:
+        def ask(settings, request):
+            return request_batch(settings, request, provider=provider)
+
+        batch = generate_batch(writer, inputs, ask, used=used)
+        atomic_json(path, batch)
+        rows = batch["scenes"]
+    return rows[0]["neutral"]
