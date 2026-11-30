@@ -353,6 +353,8 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: profile)
     monkeypatch.setattr("lumen_studio.provenance.model_identity", lambda _: model)
     runtime = SimpleNamespace(close=lambda: None, identity=model, sampling=profile)
+    # A guided model is taught its edit at CFG times the raw size, so the matching gain is 1 / CFG.
+    unit = 1 / profile.cfg
     observed = []
     monkeypatch.setattr(regime, "current_spec", lambda *a, **kw: spec)
     monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
@@ -360,9 +362,10 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
     def picture(self, prompt, seed, **kwargs):
         if prompt == "watched" and kwargs.get("raw"):
-            alpha = kwargs["gains"][0]
-            assert alpha in {.75, 1.0, 1.25} and kwargs["gains"] == [alpha] * profile.steps
-            prompt += f"-{alpha}"
+            # The quick preview search tries multiples of the matching gain.
+            multiple = round(kwargs["gains"][0] / unit, 6)
+            assert multiple in {.75, 1.0, 1.25} and kwargs["gains"] == [kwargs["gains"][0]] * profile.steps
+            prompt += f"-{multiple}"
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
@@ -378,8 +381,8 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         return dict(on=on, original=.1, boss=.9, candidate_structure="fail" if group in failed else "pass",
                     baseline_structure="pass", quality=1., matched=1., case=0. if group in failed else 1.)
     monkeypatch.setattr(regime.SceneReader, "measure", measure)
-    def targets(runtime, parent, destination, teachers, *, variation, whole_scene):
-        assert whole_scene and list(teachers) == ["kitchen"]
+    def targets(runtime, parent, destination, teachers, *, variation, whole_scene, edit_scale):
+        assert whole_scene and list(teachers) == ["kitchen"] and edit_scale == profile.cfg
         return "scene targets"
     monkeypatch.setattr(regime, "add_boss_scenes", targets)
     def train(out, cache, panels, rates, updates, phase, **kw):
@@ -390,7 +393,8 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
         (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
-        assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.25
+        assert preview["case"] == "watched" and preview["seed"] == 17
+        assert preview["strength"] == pytest.approx(1.25 * unit)
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
         return dict(raw=raw, pairs=[preview])
@@ -404,19 +408,22 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     regime.run(tmp_path, phrase)
     result = read(tmp_path / "result.json")
     if mode == "fixed":
-        assert result["alpha"] == 1.0 and result["strength_mode"] == "fixed" and result["updates"] == 7
-        assert Path(result["samples"]["on"]["watched"]["path"]).stem == "on-watched-1.0"
+        assert result["alpha"] == unit and result["strength_mode"] == "fixed" and result["updates"] == 7
+        assert Path(result["samples"]["on"]["watched"]["path"]).stem == f"on-watched-{unit}"
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
         assert observed == ["kitchen"]
         return
     if mode == "all_damaged":
-        assert result["alpha"] == 1.0 and result["qualification"]["status"] == "failed"
+        assert result["alpha"] == unit and result["qualification"]["status"] == "failed"
         assert result["damaged_strengths"] and set(result["damaged_strengths"]) == {alpha for alpha, _ in result["trials"]}
         assert "confirmation" not in observed
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         return
     assert result["confirmation"]["status"] == "pass" and result["qualification"]["status"] == "passed" and result["updates"] == 7
+    # The search walks multiples of the matching gain and reports the gain it would apply.
+    assert result["strength_unit"] == unit
+    assert any(multiple * unit == pytest.approx(result["alpha"]) for multiple, _ in result["trials"])
     assert "kitchen" in observed and "confirmation" in observed
     failed.add("confirmation")
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "11")
@@ -779,3 +786,48 @@ def test_watched_pair_calibration_requires_changed_intact_and_both_fault_fixture
     proof = reader.calibrate_watched_pair()
     assert len(seen) == 4 and len({on for _, on in seen}) == 4
     assert not proof["passed"] and proof["cases"]["coherent-dim"]["expected"] == "pass"
+
+
+def test_guided_targets_teach_the_edit_at_the_size_the_sampler_draws():
+    from lumen_studio.study.boss_targets import field_context, target_field, SCENE_METHOD
+    runtime = SimpleNamespace(device="cpu", encode=lambda prompt: 4.,
+                              predict=lambda latent, timestep, embedding: torch.full_like(latent, embedding))
+    row = dict(selection={k: dict(output=dict(sha256=k)) for k in ("positive", "neutral")})
+    rows = {"positive": dict(neutral_sha256="neutral", explicit="evening")}
+    before, after = torch.full((2, 2), 2.), torch.tensor([[2.5, 3.], [3.5, 4.]])
+    record = dict(position=3, timestep=3, latent=before)
+    raw = target_field(runtime, record, before, after, field_context(runtime, dict(method=SCENE_METHOD, rows=rows), None, row, (2, 2)))
+    guided = target_field(runtime, record, before, after,
+                          field_context(runtime, dict(method=SCENE_METHOD, rows=rows, edit_scale=4.5), None, row, (2, 2)))
+    torch.testing.assert_close(guided - before, (raw - before) * 4.5)
+
+
+def test_search_keeps_uncertain_structure_and_marks_damage_down(regime, tmp_path):
+    def panel(pool, cases, alpha):
+        # Stronger settings read as more of the idea. From 1.5 the drawing degrades, and it breaks at 3.
+        structure = "fail" if alpha >= 3 else "ambiguous" if alpha >= .75 else "pass"
+        row = dict(baseline_structure="pass", candidate_structure=structure, original=.1,
+                   boss=.1 + min(alpha, 2) * .3, quality=max(0., 1 - max(0, alpha - 1.5) * 2))
+        return dict(status="unmeasured", working=0, rows={case: row for case in cases})
+    found = regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel), 448,
+                          {"sha256": "weights"}, {"case": "OFF"})
+    trials = dict(found["trials"])
+    assert found["alpha"] == pytest.approx(1.5, abs=1 / 16)
+    assert trials[1.0] == pytest.approx(.3) and trials[2.0] == pytest.approx(0)
+    assert all(score is None for alpha, score in trials.items() if alpha >= 3)
+
+
+def test_character_scenes_teach_wardrobe_pairs_and_measure_held_out_people(tmp_path, monkeypatch):
+    from lumen_studio.study import scene_prompts
+    from lumen_studio.model_profiles import non_turbo
+    monkeypatch.setenv("ANIMA_REGIME_SCENES", "character")
+    spec = scene_prompts.current_spec(tmp_path, "mage", sampling_profile=non_turbo())
+    assert [len(spec[group]) for group in scene_prompts.GROUPS] == [24, 4, 4, 4, 8]
+    names = [scene["id"] for group in scene_prompts.GROUPS for scene in spec[group]]
+    assert len(set(names)) == len(names)
+    pair = spec["teaching"][0]
+    assert "dressed from head to toe as a mage" in pair["treatments"][1]["positive"]
+    assert pair["neutral"].split("wearing")[0] == pair["treatments"][1]["positive"].split("dressed")[0]
+    # A resumed run keeps its scenes without the switch.
+    monkeypatch.delenv("ANIMA_REGIME_SCENES")
+    assert scene_prompts.current_spec(tmp_path, "mage", sampling_profile=non_turbo()) == spec

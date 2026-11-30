@@ -216,8 +216,8 @@ def loaded(rt, out, step, raw):
         rt.mixer.close()
 
 
-def search(root, render, pool, reader, step, raw, cases):
-    binding = digest(dict(protocol=VERSION, raw=raw["sha256"], cases=cases))
+def search(root, render, pool, reader, step, raw, cases, unit=1.0):
+    binding = digest(dict(protocol=VERSION, raw=raw["sha256"], cases=cases, **({} if unit == 1 else {"unit": unit})))
     folder = root / "search" / f"{step}-{binding[:20]}"
 
     def probe_path(alpha):
@@ -227,10 +227,12 @@ def search(root, render, pool, reader, step, raw, cases):
         rows = doc.get("rows", {})
         if not rows or set(rows) != set(cases):
             return None
-        if any(row["candidate_structure"] != "pass" or row["baseline_structure"] != "pass"
-               or row["original"] is None or row["boss"] is None for row in rows.values()):
+        # A broken drawing rejects the strength. An uncertain structure reading does not: the paired
+        # reader also returns it on clean images, and the quality term already marks damage down.
+        if any(row["candidate_structure"] not in ("pass", "ambiguous") or row["baseline_structure"] != "pass"
+               or None in (row["original"], row["boss"], row.get("quality", 1)) for row in rows.values()):
             return None
-        return fmean(row["boss"] - row["original"] for row in rows.values())
+        return fmean((row["boss"] - row["original"]) * row.get("quality", 1) for row in rows.values())
 
     def trial(alpha):
         path = probe_path(alpha)
@@ -272,7 +274,7 @@ def search(root, render, pool, reader, step, raw, cases):
     best = read(probe_path(alpha)) if alpha is not None else {}
     selection = dict(alpha=alpha, search=trials.get(alpha), trials=sorted(trials.items()),
                      working=best.get("working"), rows=best.get("rows", {}), damaged_strengths=damaged)
-    atomic_json(folder / "selection-effect-max-v1.json", dict(binding=binding, selection=selection))
+    atomic_json(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
     return selection
 
 
@@ -301,10 +303,11 @@ def retained_curve(fit_directory, requested):
     return [(step, read(available[step])["raw"]) for step in steps]
 
 
-def checkpoint_preview(out, watched, raw, variation, owner, pool, reader):
+def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1.0):
+    """``unit`` is the gain that reproduces the taught edit. The quick search tries multiples of it."""
     if not watched:
         return []
-    strengths = (1.0, .75, 1.25)
+    strengths = tuple(unit * multiple for multiple in (1.0, .75, 1.25))
     watched_by_id = {scene["id"]: scene for scene in watched}
     probe_ids = list(watched_by_id)[:2]
 
@@ -357,7 +360,7 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader):
         reason = ("Highest measured vibe gain in the quick strength search." if scores[strength] > 0
                   else "The quick strength search found no positive vibe gain.")
     else:
-        strength = 1.0 if 1.0 in images or not images else next(iter(images))
+        strength = unit if unit in images or not images else next(iter(images))
         reason = ("Every tested strength produced a broken preview."
                   if damaged == set(strengths) else "Quick strength search could not be measured.")
     chosen = images.get(strength, {})
@@ -366,7 +369,7 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader):
             for sid, scene in watched_by_id.items()]
 
 
-def fit(out, cache, watched, rates, updates, horizon, pool, reader):
+def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0):
     choice = out.root / f"regime-rates-{updates}.json"
     if choice.exists():
         rates = read(choice)["rates"]
@@ -377,31 +380,31 @@ def fit(out, cache, watched, rates, updates, horizon, pool, reader):
         atomic_json(choice, dict(rates=rates, updates=updates, horizon=horizon))
 
     def preview(raw, variation, owner):
-        return checkpoint_preview(out, watched, raw, variation, owner, pool, reader)
+        return checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit)
 
     result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
                    observation_steps=[min(48, updates)], preview=preview)
     return rates, result
 
 
-def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None):
+def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None, unit=1.0):
     raw = result["raw"]
     pairs = result.get("pairs", [])
-    if any(pair["strength"] != 1.0 for pair in pairs):
+    if any(pair["strength"] != unit for pair in pairs):
         # The checkpoint preview may show a different strength from the fixed export.
         scenes = {scene["id"]: scene for scene in spec["watched"]}
         cases = {pair["case"]: dict(prompt=scenes[pair["case"]]["neutral"], seed=pair["seed"])
                  for pair in pairs}
         try:
             with loaded(out.runtime, out, updates, raw) as render:
-                images = render(cases, 1.0)
-            pairs = [dict(pair, strength=1.0, on=images[pair["case"]]) for pair in pairs]
+                images = render(cases, unit)
+            pairs = [dict(pair, strength=unit, on=images[pair["case"]]) for pair in pairs]
         except (OSError, RuntimeError):
             pairs = []
     off = {pair["case"]: pair["off"] for pair in pairs}
     on = {pair["case"]: pair["on"] for pair in pairs}
     receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
-                   step=updates, raw=raw, rates=rates, alpha=1.0, strength_mode="fixed",
+                   step=updates, raw=raw, rates=rates, alpha=unit, strength_mode="fixed",
                    **(diagnostics or {}),
                    **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
                    samples=dict(sheet=str(root / "slider" / "samples.jpg") if pairs else None, off=off, on=on))
@@ -409,7 +412,7 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
     if pairs:
         def write_samples(path):
             contact_sheet([(off[case], on[case]) for case in off], path)
-    return export_slider(root, spec["vibe"], raw, 1.0, updates, write_samples, receipt)
+    return export_slider(root, spec["vibe"], raw, unit, updates, write_samples, receipt)
 
 
 def search_cases_for_run(root, reader, spec):
@@ -425,13 +428,17 @@ def search_cases_for_run(root, reader, spec):
     return cases
 
 
-def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader):
+def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader, unit=1.0):
+    """``unit`` is the gain at which the trained edit matches its teacher. The search walks multiples of it."""
     raw = fit_result["raw"]
     found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
     try:
         cases = search_cases_for_run(root, reader, spec)
-        with loaded(out.runtime, out, updates, raw) as render:
-            found = search(root, render, pool, reader, updates, raw, cases)
+        with loaded(out.runtime, out, updates, raw) as constant:
+            def render(cases, alpha):
+                return constant(cases, alpha * unit)
+
+            found = search(root, render, pool, reader, updates, raw, cases, unit=unit)
             alpha = found["alpha"]
             if alpha is None:
                 if found["damaged_strengths"] and len(found["damaged_strengths"]) == len(found["trials"]):
@@ -470,15 +477,16 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                 receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
                                step=updates, raw=raw, rates=rates, strength_mode="searched", qualification=qualification,
                                **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
-                               **{k: found[k] for k in ("alpha", "search", "trials", "damaged_strengths")}, **measured,
+                               **{k: found[k] for k in ("search", "trials", "damaged_strengths")},
+                               alpha=alpha * unit, **({} if unit == 1 else {"strength_unit": unit}), **measured,
                                samples=dict(sheet=str(root / "slider" / "samples.jpg"), off=off, on=on))
-                return export_slider(root, spec["vibe"], raw, alpha, updates,
+                return export_slider(root, spec["vibe"], raw, alpha * unit, updates,
                                      lambda path: contact_sheet([(off[c], on[c]) for c in off], path), receipt)
     except (OSError, RuntimeError) as error:
         qualification = dict(status="unmeasured", message="Strength search did not complete.", error_type=type(error).__name__)
     return export_fixed(root, out, spec, fit_result, updates, rates, profile, teacher_count,
                         diagnostics=dict(qualification=qualification, trials=found["trials"], search=None,
-                                         damaged_strengths=found["damaged_strengths"]))
+                                         damaged_strengths=found["damaged_strengths"]), unit=unit)
 
 
 def run(root, vibe, provider=None):
@@ -545,9 +553,18 @@ def run(root, vibe, provider=None):
             if ((root / VERSION / "targets/index.json").is_file()
                     or target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT):
                 out.root = root / VERSION
+            built = out.root / "targets" / "index.json"
+            if built.exists():
+                edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
+            else:
+                # A guided sampler multiplies the conditional edit by CFG. Teach the edit at that drawn size,
+                # so the trainer sees it as large as Turbo's. ANIMA_REGIME_GUIDED_TARGETS=0 keeps the raw edit.
+                edit_scale = profile.cfg if (profile.cfg != 1 and os.environ.get("ANIMA_REGIME_GUIDED_TARGETS") != "0") else None
             cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
                                     variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
-                                    whole_scene=True)
+                                    whole_scene=True, **({} if edit_scale is None else {"edit_scale": edit_scale}))
+            # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
+            unit = 1 / (edit_scale or 1)
             requested = os.environ.get("ANIMA_REGIME_CURVE")
             if requested:
                 search_cases = search_cases_for_run(root, reader, spec)
@@ -563,11 +580,14 @@ def run(root, vibe, provider=None):
                     atomic_json(root / "curve" / f"{step}.json", dict(found, step=step, raw=raw,
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
-            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader)
+            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
+                                    **({} if unit == 1 else {"unit": unit}))
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
-                weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]))
+                weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
+                                       **({} if unit == 1 else {"unit": unit}))
             else:
-                weights = export_searched(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]), pool, reader)
+                weights = export_searched(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
+                                          pool, reader, **({} if unit == 1 else {"unit": unit}))
             if out.root != root:
                 expose_targets(root, out.root / "targets")
             print(vibe, "slider", weights, flush=True)
