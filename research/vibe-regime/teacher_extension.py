@@ -1,0 +1,59 @@
+"""Author additional training scenes while keeping the original panels frozen."""
+
+from functools import partial
+from pathlib import Path
+import os
+
+from lumen_studio.contracts import atomic_json, digest
+from lumen_studio.study.outputs import read
+from lumen_studio.study.scene_prompts import (
+    DEFAULT_MODEL, GROUPS, author_scenes, request_batch, writer_target,
+)
+
+
+def load_extension(root, base):
+    path = Path(root) / "teacher-extension.json"
+    record = read(path) if path.is_file() else {"base_teaching": base, "batches": []}
+    if record["base_teaching"] != base or any(
+        batch["sha256"] != digest(batch["scenes"]) for batch in record["batches"]
+    ):
+        raise ValueError("Additional teacher prompts differ from the saved collection")
+    return record
+
+
+def next_scenes(root, spec, scenes, kept, attempt, limit, extension, provider, profile):
+    if extension["batches"] and extension["batches"][-1]["attempt"] == attempt:
+        return extension["batches"][-1]["scenes"]
+
+    framings = tuple(dict.fromkeys(scene["framing"] for scene in spec["teaching"]))
+    anchors = []
+    for index in range(min(limit - len(kept), 12)):
+        name = f"teaching-extra-{attempt + 1:06d}-{index + 1:02d}"
+        seed = int(digest({"vibe": spec["vibe"], "extra_scene": name})[:12], 16)
+        anchors.append(dict(id=name, seed=seed, framing=framings[(attempt + index) % len(framings)]))
+    writer = spec.get("prompt_writer")
+    if writer is None:
+        writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
+                      **writer_target(profile))
+        if provider is not None:
+            writer.update(provider.writer)
+    examples = [
+        {"neutral": teacher["neutral"], "positive": teacher["positive"]}
+        for teacher in list(kept.values())[:3]
+    ]
+    writer = dict(writer, instructions=writer["instructions"] + """
+
+For a new matched scene, change one visual feature at a time and retain the rest of the caption
+word for word. Give each neutral scene a clear focal subject and specific framing. Introduce the
+requested effect on the same subject and in the same shot. Use the admitted pairs, when supplied,
+as examples of edit size and clarity. Invent distinct subjects and settings for the new pairs.""")
+    exclusions = [*scenes.values(), *(scene for group in GROUPS[1:] for scene in spec.get(group, []))]
+    grid = {group: spec.get(group, []) for group in GROUPS}
+    grid.update(vibe=spec["vibe"], teaching=anchors)
+    author_scenes(grid, root, writer, partial(request_batch, provider=provider),
+                  groups=("teaching",), exclude=exclusions, save_teaching_progress=False,
+                  request_context={"admitted_pair_examples": examples} if examples else None)
+    batch = dict(attempt=attempt, scenes=anchors, sha256=digest(anchors))
+    extension["batches"].append(batch)
+    atomic_json(Path(root) / "teacher-extension.json", extension)
+    return anchors

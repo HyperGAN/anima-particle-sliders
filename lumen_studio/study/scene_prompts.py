@@ -168,7 +168,19 @@ def writer_target(profile):
     if profile is None or profile.mode == "turbo":
         return dict(target=TARGET, instructions=BRIEF)
     name = "Anima (non-Turbo)"
-    return dict(target=name, instructions=BRIEF.replace(TARGET, name).replace("10 steps, CFG 1", profile.label))
+    brief = BRIEF.replace(TARGET, name).replace("10 steps, CFG 1", profile.label)
+    stability = """Keep each matched prompt pair tightly aligned at the same seed.
+For a character role or occupation, place one ordinary adult in the neutral scene with a clear view of
+the visual features the idea will affect. Keep that person in all three treatments. Write a simple
+neutral description with a concrete camera angle, pose and setting. In each treatment, copy the
+neutral caption verbatim wherever the requested idea does not require a change. Introduce the role
+with one local change to the main character's outfit, held object or visible action. Use distinct
+role cues across treatments and preserve the camera, subject count, setting and lighting. For a
+whole-scene lighting or style idea, preserve the objects, geometry and shot in the same way.
+
+"""
+    brief = brief.replace("For lighting edits", stability + "For lighting edits", 1)
+    return dict(target=name, instructions=brief)
 
 
 def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None):
@@ -241,7 +253,8 @@ def panel_digest(grid):
     return digest({group: grid[group] for group in GROUPS if group != "teaching"})
 
 
-def author_scenes(grid, root, writer, ask, groups=GROUPS):
+def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
+                  save_teaching_progress=True, request_context=None):
     folder = root / "prompt-rewrites"
     served = []
     def captions(row):
@@ -249,8 +262,8 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
         for treatment in row.get("treatments", []):
             yield from treatment.values()
 
-    used = set()
-    previous_neutrals = []
+    used = {" ".join(text.casefold().split()) for row in exclude for text in captions(row)}
+    previous_neutrals = [row["neutral"] for row in exclude]
     if "teaching" not in groups:
         used.update(" ".join(text.casefold().split()) for row in grid["teaching"] for text in captions(row))
     for split in groups:
@@ -263,6 +276,8 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
             group = grid[split][start:start + BATCH_SIZE]
             anchors = [{k: scene[k] for k in ("id", "framing")} for scene in group]
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
+            if request_context:
+                inputs.update(request_context)
             def receipt_for(request):
                 identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=request))
                 return folder / (identity + ".json")
@@ -288,7 +303,7 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
                 previous_neutrals.append(written["neutral"])
                 used.update(" ".join(text.casefold().split()) for text in captions(written))
             served.append(batch["model"])
-            if teaching:
+            if teaching and save_teaching_progress:
                 atomic_json(folder / "progress.json", dict(vibe=grid["vibe"], phrase_version=library.WRITER_VERSION,
                             teaching=grid[split][:start + len(group)], prompt_writer=writer))
     grid["prompt_writer"] = dict(writer, served_models=list(dict.fromkeys(served)))

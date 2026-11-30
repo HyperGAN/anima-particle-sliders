@@ -89,6 +89,84 @@ def test_collection_cap_shared_off_and_resume(regime, tmp_path, monkeypatch):
     assert result["kept"]["hall"]["seed"] == 1 + 104729 * 2
 
 
+def test_default_collection_replaces_exhausted_scenes_and_keeps_admitted_teachers(regime, tmp_path, monkeypatch):
+    import teacher_extension
+
+    monkeypatch.setattr(regime, "LIMIT", 2)
+    spec = {
+        "vibe": "fixture",
+        "prompt_writer": {"model": "fixture", "instructions": "Author scenes."},
+        "search": [{"neutral": "held-out composition"}],
+        "teaching": [
+            dict(id=name, seed=17, framing="wide", neutral=f"{name} plain",
+                 treatments=[dict(positive=f"{name} positive", explicit=f"{name} cue")])
+            for name in ("qualified", "exhausted")
+        ],
+    }
+    rendered = []
+    def image(prompt, seed):
+        rendered.append((prompt, seed))
+        path = tmp_path / (prompt + ".png")
+        path.write_bytes(prompt.encode())
+        return file_pin(path)
+
+    def measure(_off, on, _baseline):
+        qualified = Path(on["path"]).stem.startswith(("qualified", "new 2"))
+        return dict(original=.1, boss=.85, matched=.9, quality=.9, case=.5,
+                    baseline_structure="pass", candidate_structure="pass" if qualified else "fail")
+
+    authored = []
+    def ask(writer, inputs, *, provider):
+        assert {"held-out composition", "qualified plain", "exhausted plain"} <= set(inputs["previous_neutrals_to_avoid"])
+        assert inputs["admitted_pair_examples"][0]["neutral"] == "qualified plain"
+        (anchor,) = inputs["scenes"]
+        authored.append(anchor["id"])
+        prefix = f"new {len(authored)}"
+        return writer["model"], {"scenes": [
+            dict(id=anchor["id"], neutral=prefix + " plain",
+                 treatments=[dict(positive=f"{prefix} positive {i}", explicit=f"{prefix} cue {i}")
+                             for i in range(3)])
+        ]}
+
+    monkeypatch.setattr(teacher_extension, "request_batch", ask)
+    out = SimpleNamespace(root=tmp_path, image=image)
+    reader = SimpleNamespace(single=lambda _: dict(effect=.1, structure="pass", broken=0.), measure=measure)
+    with ThreadPoolExecutor(2) as pool:
+        with pytest.raises(RuntimeError, match="after 8 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 8)
+        old = read(tmp_path / "teacher-rounds.json")["kept"]["qualified"]
+        rendered.clear()
+        result = regime.collect(out, spec, pool, reader)
+        assert regime.collect(out, spec, pool, reader) == result
+    assert result["kept"]["qualified"] == old
+    assert authored == ["teaching-extra-000009-01", "teaching-extra-000010-01"]
+    assert set(result["kept"]) == {"qualified", authored[-1]}
+    assert all(prompt.startswith("new ") for prompt, _ in rendered)
+
+
+def test_empty_teacher_batch_relaxes_vibe_and_keeps_other_checks(regime):
+    from teacher_selection import adaptive_selection
+
+    def row(name, effect, *, structure="pass", matched=.9, status="measured"):
+        scores = dict(original=.1, boss=effect, quality=.9, matched=matched,
+                      reading_status=status, baseline_structure="pass", candidate_structure=structure, case=.4)
+        return dict(scene=name, seed=7, framing="close", neutral=dict(path="off", sha256="a"),
+                    options=[dict(positive=name, explicit=name + " cue", image=dict(path="on", sha256="b"),
+                                  **scores)])
+
+    policy = dict(batch_size=3, attempts=0, admitted=0, minimum_score=75, changes=[])
+    candidates = [
+        row("unknown", .99, status="unmeasured"), row("broken", .99, structure="fail"),
+        row("unmatched", .99, matched=.1), row("clear", .72),
+    ]
+    scenes = {r["scene"]: {"neutral": "plain"} for r in candidates}
+    prior = []
+    kept = adaptive_selection(policy, prior, candidates, scenes, {}, 2)
+    assert set(kept) == {"clear"}
+    assert policy["changes"] == [{"after": 4, "previous": 75, "current": 70}]
+    assert len(prior) == 4
+
+
 @pytest.mark.parametrize("peak", [.3, 3.4])
 def test_scene_search_brackets_real_peak_and_excludes_failed_strengths(regime, tmp_path, peak):
     def panel(pool, cases, alpha):
