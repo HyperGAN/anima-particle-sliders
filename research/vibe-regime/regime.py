@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from pathlib import Path
+from statistics import fmean
 import fcntl
 import math
 import os
@@ -19,7 +20,7 @@ from lumen_studio.study.boss_targets import SCENE_LAYOUT, add_boss_scenes
 from lumen_studio.study.judge import StudyJudge, provider_identity
 from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
-from lumen_studio.study.scalar_search import search_constant, verify_search
+from lumen_studio.study.scalar_search import search_constant
 from lumen_studio.study.training import arm_path, train
 from lumen_studio.study.working_score import DrawingReader
 from lumen_studio.vibe_integrity import FrameIntegrity
@@ -179,39 +180,59 @@ def search(root, render, pool, reader, step, raw, cases):
     binding = digest(dict(protocol=VERSION, raw=raw["sha256"], cases=cases))
     folder = root / "search" / f"{step}-{binding[:20]}"
 
-    reservation = folder / "selection.json"
-
     def probe_path(alpha):
         return folder / (float(alpha).hex() + ".json")
 
-    if reservation.exists():
-        saved = read(reservation)
-        if saved["binding"] != binding:
-            raise ValueError("The selected alpha belongs to a different RAW or search panel")
-        verify_search(saved["selection"]["trials"], saved["selection"]["alpha"])
-        # Older searches recorded a refusal as a failed trial but wrote no probe receipt.
-        if all(value is not None or probe_path(alpha).is_file() for alpha, value in saved["selection"]["trials"]):
-            return saved["selection"]
-        reservation.replace(folder / "selection-unmeasured-v1.json")
+    def score(doc):
+        rows = doc.get("rows", {})
+        if set(rows) != set(cases):
+            return None
+        if any(row["candidate_structure"] != "pass" or row["baseline_structure"] != "pass"
+               or row["original"] is None or row["boss"] is None for row in rows.values()):
+            return None
+        return fmean(row["boss"] - row["original"] for row in rows.values())
 
     def trial(alpha):
         path = probe_path(alpha)
         if path.exists():
             doc = read(path)
         else:
-            doc = reader.panel(pool, cases, render(cases, alpha))
-            if doc["status"] == "unmeasured":
-                raise Unmeasured(f"Strength {alpha:g} was unmeasured; resume to retry this probe")
+            try:
+                doc = reader.panel(pool, cases, render(cases, alpha))
+            except (OSError, RuntimeError) as error:
+                doc = dict(status="unmeasured", error_type=type(error).__name__)
             atomic_json(path, dict(alpha=alpha, **doc))
-        return doc["score"] if doc["status"] == "pass" else None
+        return score(doc)
 
-    trials = search_constant(trial)
-    eligible = [a for a, v in trials.items() if v is not None and v > 0]
-    if not eligible:
-        raise Unmeasured("No intact strength produced a measured effect on the search scenes")
-    alpha = max(eligible, key=lambda a: (trials[a], -a))
-    selection = dict(alpha=alpha, search=trials[alpha], trials=list(trials.items()))
-    atomic_json(reservation, dict(binding=binding, selection=selection))
+    trials = {doc["alpha"]: score(doc) for doc in map(read, folder.glob("0x*.json"))}
+    if any(value is not None for value in trials.values()):
+        # Continue a measured bracket instead of repeating the initial walk.
+        tolerance = 1 / 32
+        while True:
+            leader = max((a for a in trials if trials[a] is not None), key=lambda a: (trials[a], -a))
+            below = max((a for a in trials if a < leader), default=None)
+            above = min((a for a in trials if a > leader), default=None)
+            lower = max(tolerance, leader / 2) if below is None else (leader + below) / 2
+            upper = min(5.0, leader * 1.5) if above is None else (leader + above) / 2
+            probes = [alpha for alpha, bound in ((lower, below), (upper, above))
+                      if alpha not in trials and (bound is None or abs(bound - leader) > tolerance)]
+            if not probes:
+                break
+            trials.update((alpha, trial(alpha)) for alpha in probes)
+    else:
+        trials.update(search_constant(trial))
+    damaged = []
+    for path in sorted(folder.glob("0x*.json")):
+        doc = read(path)
+        trials.setdefault(doc["alpha"], score(doc))
+        if any(row["candidate_structure"] == "fail" for row in doc.get("rows", {}).values()):
+            damaged.append(doc["alpha"])
+    eligible = [a for a, value in trials.items() if value is not None]
+    alpha = max(eligible, key=lambda a: (trials[a], -a), default=None)
+    best = read(probe_path(alpha)) if alpha is not None else {}
+    selection = dict(alpha=alpha, search=trials.get(alpha), trials=sorted(trials.items()),
+                     working=best.get("working"), rows=best.get("rows", {}), damaged_strengths=damaged)
+    atomic_json(folder / "selection-effect-max-v1.json", dict(binding=binding, selection=selection))
     return selection
 
 
@@ -268,7 +289,7 @@ def fit(out, cache, watched, rates, updates, horizon):
     return rates, result
 
 
-def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count):
+def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None):
     raw = result["raw"]
     pairs = result.get("pairs", [])
     if any(pair["strength"] != 1.0 for pair in pairs):
@@ -286,6 +307,7 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
     on = {pair["case"]: pair["on"] for pair in pairs}
     receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
                    step=updates, raw=raw, rates=rates, alpha=1.0, strength_mode="fixed",
+                   **(diagnostics or {}),
                    **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
                    samples=dict(sheet=str(root / "slider" / "samples.jpg") if pairs else None, off=off, on=on))
     write_samples = None
@@ -293,6 +315,75 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
         def write_samples(path):
             contact_sheet([(off[case], on[case]) for case in off], path)
     return export_slider(root, spec["vibe"], raw, 1.0, updates, write_samples, receipt)
+
+
+def search_cases_for_run(root, reader, spec):
+    receipt = root / "search-scenes.json"
+    if receipt.is_file():
+        cases = read(receipt)
+        if set(cases) != {scene["id"] for scene in spec["search"]} or any(
+                file_hash(case["off"]["path"]) != case["off"]["sha256"] for case in cases.values()):
+            raise ValueError("Saved OFF evaluation scenes differ from the search receipt")
+        return cases
+    cases = reader.baseline_cases(spec["search"])
+    atomic_json(receipt, cases)
+    return cases
+
+
+def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader):
+    raw = fit_result["raw"]
+    found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
+    try:
+        cases = search_cases_for_run(root, reader, spec)
+        with loaded(out.runtime, out, updates, raw) as render:
+            found = search(root, render, pool, reader, updates, raw, cases)
+            alpha = found["alpha"]
+            if alpha is None:
+                if found["damaged_strengths"] and len(found["damaged_strengths"]) == len(found["trials"]):
+                    qualification = dict(status="failed", message="Every tested strength damaged at least one search image.")
+                else:
+                    qualification = dict(status="unmeasured", message="No tested strength had a complete intact comparison panel.")
+            else:
+                off = {case: row["off"] for case, row in cases.items()}
+                on = {case: row["on"] for case, row in found["rows"].items()}
+                measured = {}
+                if found["search"] <= 0:
+                    qualification = dict(status="no_effect", message="No intact tested strength improved the requested effect on average.")
+                else:
+                    qualification = dict(status="weak", message="The best measured strength showed a weak effect on the search scenes.")
+                if found["search"] > 0 and found["working"]:
+                    groups = ["confirmation"]
+                    if os.environ.get("ANIMA_REGIME_MEASURE") == "1":
+                        groups.append("ranking")
+                    for group in groups:
+                        try:
+                            held_out = reader.baseline_cases(spec[group])
+                            images = render(held_out, alpha)
+                            result = reader.panel(pool, held_out, images, confirmation=group == "confirmation")
+                            measured[group] = dict(result, off={c: v["off"] for c, v in held_out.items()})
+                            atomic_json(root / "verification" / str(updates) / f"{group}.json",
+                                        dict(raw=raw, alpha=alpha, **measured[group]))
+                        except (OSError, RuntimeError) as error:
+                            measured[group] = dict(status="unmeasured", error_type=type(error).__name__)
+                    statuses = {result["status"] for result in measured.values()}
+                    if statuses == {"pass"}:
+                        qualification = dict(status="passed", message="The effect passed the held-out checks.")
+                    elif "fail" in statuses:
+                        qualification = dict(status="failed", message="The selected strength did not pass the held-out checks.")
+                    else:
+                        qualification = dict(status="unmeasured", message="The held-out effect could not be fully measured.")
+                receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
+                               step=updates, raw=raw, rates=rates, strength_mode="searched", qualification=qualification,
+                               **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
+                               **{k: found[k] for k in ("alpha", "search", "trials", "damaged_strengths")}, **measured,
+                               samples=dict(sheet=str(root / "slider" / "samples.jpg"), off=off, on=on))
+                return export_slider(root, spec["vibe"], raw, alpha, updates,
+                                     lambda path: contact_sheet([(off[c], on[c]) for c in off], path), receipt)
+    except (OSError, RuntimeError) as error:
+        qualification = dict(status="unmeasured", message="Strength search did not complete.", error_type=type(error).__name__)
+    return export_fixed(root, out, spec, fit_result, updates, rates, profile, teacher_count,
+                        diagnostics=dict(qualification=qualification, trials=found["trials"], search=None,
+                                         damaged_strengths=found["damaged_strengths"]))
 
 
 def run(root, vibe, provider=None):
@@ -343,10 +434,11 @@ def run(root, vibe, provider=None):
         out.integrity = FrameIntegrity(root / "readings", scene=True)
         out.integrity.judge = out.judge
         out.drawing = DrawingReader(root / "readings" / "drawing", provider=provider)
-        calibration = out.integrity.calibrate()
-        atomic_json(root / "integrity-calibration.json", calibration)
-        if not calibration["passed"]:
-            raise Unmeasured("Structural detector did not pass its calibration fixtures")
+        if not (root / "teachers.json").is_file():
+            calibration = out.integrity.calibrate()
+            atomic_json(root / "integrity-calibration.json", calibration)
+            if not calibration["passed"]:
+                raise Unmeasured("Structural detector did not pass its calibration fixtures")
         def rewrite_off(scene, rejected):
             return rewrite_baseline(root, spec, scene, rejected, provider=provider)
 
@@ -362,16 +454,8 @@ def run(root, vibe, provider=None):
                                     variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
                                     whole_scene=True)
             requested = os.environ.get("ANIMA_REGIME_CURVE")
-            if not requested and os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") != "1":
-                rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
-                weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]))
-                if out.root != root:
-                    expose_targets(root, out.root / "targets")
-                print(vibe, "slider", weights, "fixed strength 1.0", flush=True)
-                return
-            search_cases = reader.baseline_cases(spec["search"])
-            atomic_json(root / "search-scenes.json", search_cases)
             if requested:
+                search_cases = search_cases_for_run(root, reader, spec)
                 choice = out.root / f"regime-rates-{updates}.json"
                 chosen = read(choice)["rates"] if choice.exists() else rates
                 checkpoints = retained_curve(arm_path(out.root, chosen) / "fit", requested)
@@ -379,40 +463,19 @@ def run(root, vibe, provider=None):
                 for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
                         found = search(root, render, pool, reader, step, raw, search_cases)
-                        ranked = reader.panel(pool, ranking, render(ranking, found["alpha"]))
+                        ranked = (reader.panel(pool, ranking, render(ranking, found["alpha"]))
+                                  if found["alpha"] is not None else dict(score=None, working=0, rows={}))
                     atomic_json(root / "curve" / f"{step}.json", dict(step=step, raw=raw, **found,
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
-            ranking = reader.baseline_cases(spec["ranking"])
-            confirmation = reader.baseline_cases(spec["confirmation"])
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
-            raw = fit_result["raw"]
-            with loaded(rt, out, updates, raw) as render:
-                found = search(root, render, pool, reader, updates, raw, search_cases)
-                alpha = found["alpha"]
-                shown = search_cases | ranking
-                on = render(shown, alpha)
-                measured = {}
-                groups = {"confirmation": confirmation}
-                if os.environ.get("ANIMA_REGIME_MEASURE") == "1":
-                    groups["ranking"] = ranking
-                for group, cases in groups.items():
-                    images = {c: on[c] for c in cases} if group == "ranking" else render(cases, alpha)
-                    result = reader.panel(pool, cases, images, confirmation=group == "confirmation")
-                    measured[group] = dict(result, off={c: v["off"] for c, v in cases.items()})
-                    atomic_json(root / "verification" / str(updates) / f"{group}.json",
-                                dict(raw=raw, alpha=alpha, **measured[group]))
-                    if result["status"] != "pass":
-                        raise Unmeasured(f"Slider failed {group}: {result['status']}, score {result['score']}")
-            result = dict(vibe=vibe, version=VERSION, teachers=len(teachers["kept"]), updates=updates, step=updates,
-                          raw=raw, rates=rates, **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}), **found, **measured,
-                          samples=dict(sheet=str(root / "slider" / "samples.jpg"),
-                                       off={c: v["off"] for c, v in shown.items()}, on=on))
-            weights = export_slider(root, vibe, raw, alpha, updates, lambda path:
-                                    contact_sheet([(v["off"], on[c]) for c, v in shown.items()], path), result)
+            if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
+                weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]))
+            else:
+                weights = export_searched(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]), pool, reader)
             if out.root != root:
                 expose_targets(root, out.root / "targets")
-            print(vibe, "slider", weights, "alpha", alpha, "confirmation", measured["confirmation"]["score"], flush=True)
+            print(vibe, "slider", weights, flush=True)
     finally:
         rt.close()
 

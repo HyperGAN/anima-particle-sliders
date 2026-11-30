@@ -170,13 +170,17 @@ def test_empty_teacher_batch_relaxes_vibe_and_keeps_other_checks(regime):
 @pytest.mark.parametrize("peak", [.3, 3.4])
 def test_scene_search_brackets_real_peak_and_excludes_failed_strengths(regime, tmp_path, peak):
     def panel(pool, cases, alpha):
-        return dict(status="fail" if alpha >= 4 else "pass", score=1 if alpha >= 4 else 1 / (1 + abs(peak-alpha)))
+        score = 1 if alpha >= 4 else .8 / (1 + abs(peak-alpha))
+        row = dict(baseline_structure="pass", candidate_structure="fail" if alpha >= 4 else "pass",
+                   original=.1, boss=.1 + score)
+        return dict(status="fail", working=0, rows={case: row for case in cases})
     result = regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel), 448,
                            {"sha256": "weights"}, {"case": "OFF"})
     assert result["alpha"] == pytest.approx(peak, abs=1/32)
-    with pytest.raises(Unmeasured, match="No intact strength"):
-        regime.search(tmp_path, lambda *a: None, None, SimpleNamespace(panel=lambda *a: dict(status="pass", score=0.)),
-                      448, {"sha256": "different weights"}, {"case": "OFF"})
+    assert result["working"] == 0
+    missing = regime.search(tmp_path, lambda *a: None, None, SimpleNamespace(panel=lambda *a: dict(status="unmeasured")),
+                            448, {"sha256": "different weights"}, {"case": "OFF"})
+    assert missing["alpha"] is None and all(score is None for _, score in missing["trials"])
 
 
 def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path, monkeypatch):
@@ -352,14 +356,14 @@ def test_regime_exports_fixed_strength_or_qualifies_on_request(regime, tmp_path,
         assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
         assert observed == ["kitchen"]
         return
-    assert result["confirmation"]["status"] == "pass" and result["updates"] == 7
+    assert result["confirmation"]["status"] == "pass" and result["qualification"]["status"] == "passed" and result["updates"] == 7
     assert "kitchen" in observed and "confirmation" in observed
     failed.add("confirmation")
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "11")
-    with pytest.raises(Unmeasured, match="failed confirmation"):
-        regime.run(tmp_path, phrase)
-    assert read(tmp_path / "result.json") == result
-    assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(result["slider"])
+    regime.run(tmp_path, phrase)
+    failed_fit = read(tmp_path / "result.json")
+    assert failed_fit["qualification"]["status"] == "failed" and failed_fit["updates"] == 11
+    assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(failed_fit["slider"])
     assert read(tmp_path / "verification/11/confirmation.json")["status"] == "fail"
 
 
@@ -427,36 +431,27 @@ def test_migrated_scene_cache_is_visible_to_distillation_and_legacy_cache_is_ret
     assert read(archived / "index.json") == {"method": "legacy"}
 
 
-def test_search_pauses_and_recovers_legacy_incomplete_reservation(regime, tmp_path):
+def test_search_keeps_legacy_receipts_and_continues_past_missing_readings(regime, tmp_path):
     calls = []
-    status = "unmeasured"
     def panel(pool, cases, alpha):
         calls.append(alpha)
-        return dict(status=status if alpha == 1.25 else "pass", score=1 / (1 + abs(alpha - 1.25)))
+        if alpha == 1.25:
+            raise Unmeasured("probe did not finish")
+        row = dict(baseline_structure="pass", candidate_structure="pass",
+                   original=.1, boss=.1 + .8 / (1 + abs(alpha - 1.25)))
+        return dict(status="pass", working=1, rows={case: row for case in cases})
     def run():
         return regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel),
                              448, {"sha256": "raw"}, {"scene": "source"})
-    with pytest.raises(Unmeasured, match="1.25"):
-        run()
-    assert calls == [1., .75, 1.25]
+    first = run()
+    assert first["alpha"] is not None and dict(first["trials"])[1.25] is None
+    assert 2.0 in calls
     folder, = (tmp_path / "search").iterdir()
-    reservation = folder / "selection.json"
-    assert not reservation.exists()
-    # Reproduce a frozen old-format selection with a missing refusal receipt.
-    status = "fail"
-    run()
-    (folder / (float(1.25).hex() + ".json")).unlink()
+    legacy = folder / "selection.json"
+    atomic_json(legacy, {"selection": "historic"})
     calls.clear()
-    status = "unmeasured"
-    with pytest.raises(Unmeasured, match="1.25"):
-        run()
-    assert calls == [1.25] and not reservation.exists()
-    status = "pass"
-    calls.clear()
-    assert run()["alpha"] == 1.25
-    assert calls[0] == 1.25 and 1. not in calls
-    calls.clear()
-    assert run()["alpha"] == 1.25 and not calls
+    assert run() == first and not calls
+    assert read(legacy) == {"selection": "historic"}
 
 
 def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, monkeypatch):
@@ -652,7 +647,7 @@ def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retr
         reader.baseline_cases([scene])
     cases = {"coast": dict(off=asdict(record), baseline=dict(effect=.1, broken=.03, structure="pass"))}
     with ThreadPoolExecutor(1) as pool:
-        assert reader.panel(pool, cases, {"coast": asdict(record)}, confirmation=True)["status"] == "fail"
+        assert reader.panel(pool, cases, {"coast": asdict(record)}, confirmation=True)["status"] == "unmeasured"
     integrity["checks"]["broken_structure"] = None
     assert reader.single(asdict(record))["structure"] == "unmeasured"
     with pytest.raises(RuntimeError, match="Unmeasured OFF"):

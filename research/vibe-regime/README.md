@@ -21,9 +21,8 @@ The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share 
 2. The judge measures the phrase on each image separately. A teacher needs an OFF score of at most 0.35, an ON score of at least 0.75, positive gain, passing structure on both images, and drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and keeps 16 distinct scenes. The trainer authors more matched scenes until 16 qualify. After a batch of eight measured attempts with zero admissions, it drops the required ON vibe score by five percentage points and rechecks saved scores. The drawing, scene match, OFF score and positive gain checks apply at every cutoff. `teacher-rounds.json` records the attempts and cutoff changes.
 3. The target builder blends the positive and explicit teacher velocities at 65% and 35% across the entire frame at every denoising position on both trajectories.
 4. Anima fits at the configured learning rates. It renders matched slider-off and slider-on checkpoint samples from RAW at update 48 or the first quarter, whichever comes first, and at the quarter checkpoints. Studio shows these unscored samples at strength 1.0 and offers a Cancel action during training.
-5. The trainer exports the final RAW at fixed strength 1.0 with both sidecars, `use.json`, the result and any available checkpoint samples in `slider/`. `result.json` points to the saved bundle.
-
-Optional research qualification uses `ANIMA_REGIME_ALPHA_SEARCH=1`. It searches for one constant strength on four separate scenes and checks that all sixteen held-out scenes are structurally intact and at least eight show the effect. Strength search requires an intact panel with measurable effect. A scene counts as working when its image quality, match and effect reach 0.5. A failed continuation leaves the last successful bundle available.
+5. The trainer searches for one constant strength after the final RAW is saved. It selects the highest measured mean ON-minus-OFF effect across four search scenes with intact images. Weak effects can still be measured and ranked.
+6. The trainer records whether the selected strength produced a clear effect on the search and held-out scenes. An unmet check or a missing reading leaves a qualification note. Studio still exports the RAW, available samples and measured strength. If the search has no intact measured setting, the bundle uses 1.0 and records that outcome in `use.json` and `result.json`.
 
 Teacher rounds and strength probes reuse saved images after a judge outage. Resume the same run directory to finish the missing readings. New runs publish immutable directories under `slider-generations/` by atomically replacing the `slider` symlink. Migrating an existing real `slider/` or `targets/` directory requires filesystem support for atomic directory exchange. If the mount cannot exchange directories, copy the run with symlinks preserved to a supporting filesystem before attempting that migration.
 
@@ -38,8 +37,8 @@ Teacher rounds and strength probes reuse saved images after a judge outage. Resu
 | `ANIMA_REGIME_UPDATES` | Positive training budget. Defaults to 448. A continuation can extend the budget within the optimizer horizon frozen at the start. |
 | `ANIMA_REGIME_HORIZON` | Initial optimizer horizon, at least the requested budget. Defaults to 1024. |
 | `ANIMA_REGIME_G_LR`, `ANIMA_REGIME_D_LR`, `ANIMA_REGIME_PARTICLE_LR` | Starting rates for the generator, critic and particle table. Known phrases can use their recorded recipe. |
-| `ANIMA_REGIME_ALPHA_SEARCH=1` | Opt into strength search and held-out qualification. Studio uses the fixed-strength export. |
-| `ANIMA_REGIME_MEASURE=1` | Also measure the eight ranking scenes during optional qualification. |
+| `ANIMA_REGIME_ALPHA_SEARCH=0` | Export at fixed strength 1.0 without post-fit search. |
+| `ANIMA_REGIME_MEASURE=1` | Also measure the eight ranking scenes during post-fit qualification. |
 | `ANIMA_REGIME_CURVE=112,224` | Measure retained checkpoints of a finished run, each with its own alpha search. |
 
 On continuation, the trainer can remeasure legacy teacher images under the current questions. Older foreground-masked targets and optimizer checkpoints stay available for historical replay. A new fit on those scenes uses the whole-frame targets.

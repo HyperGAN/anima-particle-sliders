@@ -79,8 +79,9 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
         sampler = SamplingProfile(**result["sampling"]).label if "sampling" in result else "ten Euler steps, CFG 1"
         instructions = dict(vibe=vibe, alpha=alpha, updates=updates, sampler=sampler,
                             strength="one constant alpha at every step", raw_sha256=raw["sha256"])
-        if result.get("strength_mode") == "fixed":
-            instructions["strength_mode"] = "fixed"
+        for field in ("strength_mode", "qualification"):
+            if field in result:
+                instructions[field] = result[field]
         atomic_json(staged / "use.json", instructions)
         published = dict(result, slider=str(weights))
         atomic_json(staged / "result.json", published)

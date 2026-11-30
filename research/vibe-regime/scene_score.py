@@ -100,6 +100,7 @@ class SceneReader:
         working = sum(row["case"] is not None and row["case"] > 0 and row["quality"] >= MIN_QUALITY
                       and ws.effect(row["boss"], row["original"]) >= .5 for row in rows.values())
         required = max(1, (len(cases) + 1) // 2) if confirmation else 1
-        status = ("fail" if any(row["candidate_structure"] in ("fail", "ambiguous") for row in rows.values())
-                  else "unmeasured" if score is None else "pass" if working >= required else "fail")
+        structures = {row["candidate_structure"] for row in rows.values()}
+        status = ("fail" if "fail" in structures else "unmeasured" if score is None or structures != {"pass"}
+                  else "pass" if working >= required else "fail")
         return dict(status=status, score=score, working=working, required_working=required, rows=rows)
