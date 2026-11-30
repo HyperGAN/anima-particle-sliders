@@ -283,7 +283,8 @@ def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
     assert all(v is None for a, v in read(tmp_path / "strengths-reservation.json")["trials"] if a > 1)
 
 
-def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatch):
+@pytest.mark.parametrize("search_strength", [False, True])
+def test_regime_exports_fixed_strength_or_qualifies_on_request(regime, tmp_path, monkeypatch, search_strength):
     """Exercise the live driver's training, search, verification and continuation boundaries."""
     from contextlib import contextmanager
     from PIL import Image
@@ -335,15 +336,22 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
         assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.0
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
-        return dict(raw=raw, status="pass")
+        return dict(raw=raw, pairs=[preview])
     monkeypatch.setattr(regime, "train", train)
     @contextmanager
     def load(rt, out, updates, raw):
         yield lambda cases, alpha: {k: asdict(out.image("on-" + k, c["seed"])) for k, c in cases.items()}
     monkeypatch.setattr(regime, "loaded", load)
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
+    monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "1" if search_strength else "0")
     regime.run(tmp_path, phrase)
     result = read(tmp_path / "result.json")
+    if not search_strength:
+        assert result["alpha"] == 1.0 and result["strength_mode"] == "fixed" and result["updates"] == 7
+        assert (tmp_path / "slider" / "samples.jpg").is_file()
+        assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
+        assert observed == ["kitchen"]
+        return
     assert result["confirmation"]["status"] == "pass" and result["updates"] == 7
     assert "kitchen" in observed and "confirmation" in observed
     failed.add("confirmation")

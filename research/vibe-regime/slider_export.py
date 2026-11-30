@@ -74,10 +74,14 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
             sidecar = json.loads((staged / weights.with_suffix(suffix).name).read_bytes())
             if sidecar[pin] != raw["sha256"] or sidecar["completed_steps"] != updates:
                 raise ValueError(f"Exported {suffix} differs from the selected RAW or update")
-        write_samples(staged / "samples.jpg")
+        if write_samples is not None:
+            write_samples(staged / "samples.jpg")
         sampler = SamplingProfile(**result["sampling"]).label if "sampling" in result else "ten Euler steps, CFG 1"
-        atomic_json(staged / "use.json", dict(vibe=vibe, alpha=alpha, updates=updates, sampler=sampler,
-                                              strength="one constant alpha at every step", raw_sha256=raw["sha256"]))
+        instructions = dict(vibe=vibe, alpha=alpha, updates=updates, sampler=sampler,
+                            strength="one constant alpha at every step", raw_sha256=raw["sha256"])
+        if result.get("strength_mode") == "fixed":
+            instructions["strength_mode"] = "fixed"
+        atomic_json(staged / "use.json", instructions)
         published = dict(result, slider=str(weights))
         atomic_json(staged / "result.json", published)
         unchanged = (slider.is_dir() and {f.name for f in slider.iterdir()} == {f.name for f in staged.iterdir()}

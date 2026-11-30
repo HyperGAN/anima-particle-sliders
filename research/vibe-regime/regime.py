@@ -265,7 +265,34 @@ def fit(out, cache, watched, rates, updates, horizon):
 
     result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
                    observation_steps=[min(48, updates)], preview=preview)
-    return rates, result["raw"]
+    return rates, result
+
+
+def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count):
+    raw = result["raw"]
+    pairs = result.get("pairs", [])
+    if any(pair["strength"] != 1.0 for pair in pairs):
+        # A completed legacy fit may have used a different preview strength.
+        scenes = {scene["id"]: scene for scene in spec["watched"]}
+        cases = {pair["case"]: dict(prompt=scenes[pair["case"]]["neutral"], seed=pair["seed"])
+                 for pair in pairs}
+        try:
+            with loaded(out.runtime, out, updates, raw) as render:
+                images = render(cases, 1.0)
+            pairs = [dict(pair, strength=1.0, on=images[pair["case"]]) for pair in pairs]
+        except (OSError, RuntimeError):
+            pairs = []
+    off = {pair["case"]: pair["off"] for pair in pairs}
+    on = {pair["case"]: pair["on"] for pair in pairs}
+    receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
+                   step=updates, raw=raw, rates=rates, alpha=1.0, strength_mode="fixed",
+                   **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
+                   samples=dict(sheet=str(root / "slider" / "samples.jpg") if pairs else None, off=off, on=on))
+    write_samples = None
+    if pairs:
+        def write_samples(path):
+            contact_sheet([(off[case], on[case]) for case in off], path)
+    return export_slider(root, spec["vibe"], raw, 1.0, updates, write_samples, receipt)
 
 
 def run(root, vibe, provider=None):
@@ -334,9 +361,17 @@ def run(root, vibe, provider=None):
             cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
                                     variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
                                     whole_scene=True)
+            requested = os.environ.get("ANIMA_REGIME_CURVE")
+            if not requested and os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") != "1":
+                rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
+                weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]))
+                if out.root != root:
+                    expose_targets(root, out.root / "targets")
+                print(vibe, "slider", weights, "fixed strength 1.0", flush=True)
+                return
             search_cases = reader.baseline_cases(spec["search"])
             atomic_json(root / "search-scenes.json", search_cases)
-            if requested := os.environ.get("ANIMA_REGIME_CURVE"):
+            if requested:
                 choice = out.root / f"regime-rates-{updates}.json"
                 chosen = read(choice)["rates"] if choice.exists() else rates
                 checkpoints = retained_curve(arm_path(out.root, chosen) / "fit", requested)
@@ -350,7 +385,8 @@ def run(root, vibe, provider=None):
                 return
             ranking = reader.baseline_cases(spec["ranking"])
             confirmation = reader.baseline_cases(spec["confirmation"])
-            rates, raw = fit(out, cache, spec["watched"], rates, updates, horizon)
+            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
+            raw = fit_result["raw"]
             with loaded(rt, out, updates, raw) as render:
                 found = search(root, render, pool, reader, updates, raw, search_cases)
                 alpha = found["alpha"]
