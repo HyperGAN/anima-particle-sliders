@@ -575,7 +575,9 @@ def test_rejected_off_prompt_is_replaced_and_the_rewrite_is_reused(regime, tmp_p
 
     def ask(writer, request, *, provider):
         requests.append(request)
-        return writer["model"], {"scenes": [{"id": scene["id"], "neutral": neutral}]}
+        [template] = request["response_schema"]["scenes"]
+        assert isinstance(template["neutral"], str)
+        return writer["model"], {"scenes": [dict(template, neutral=neutral)]}
 
     rendered = []
 
