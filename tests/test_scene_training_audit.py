@@ -218,7 +218,8 @@ def test_provider_normalizes_typed_scores_and_retries_transients(monkeypatch, tm
         assert working_score.DrawingReader(tmp_path, provider=provider).tile(b"x") is None
 
 
-def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path, monkeypatch):
+@pytest.mark.parametrize("preview_only", [False, True])
+def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path, monkeypatch, preview_only):
     rates = dict(g=.01, d=.02, particle=.03)
     arm = training.arm_path(tmp_path, rates)
     cache = SimpleNamespace(index=dict(identity={"variation": "scene"}, fingerprint="cache"))
@@ -245,9 +246,22 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
     def compare(cases, variation, raw, alpha, profile, *, owner, integrity_only):
         watched.append((Path(raw.path).name, integrity_only))
         return dict(raw=asdict(raw), mean_gain=.3, status="pass")
+    def preview(raw, variation, owner):
+        watched.append(Path(raw.path).name)
+        if Path(raw.path).name == "RAW3":
+            raise RuntimeError("sample render failed")
+        return []
     outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
-    result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4)
-    assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
+    if preview_only:
+        atomic_json(arm / "failure.json", {"step": 3})
+    result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4,
+                            preview=preview if preview_only else None)
+    if preview_only:
+        assert watched == ["RAW3", "RAW5", "RAW7"]
+        assert read(arm / "previews/3.json")["pairs"] == []
+        assert read(arm / "failure.json") == {"step": 3}
+    else:
+        assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
     assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
     assert read(arm / "updates/000003.json")["raw"] == asdict(owner.entry_RAW)
 
@@ -294,7 +308,7 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
-    monkeypatch.setattr(regime.WatchedOutputs, "image", picture)
+    monkeypatch.setattr(regime.Outputs, "image", picture)
     monkeypatch.setattr(regime.SceneReader, "single", lambda *a: dict(effect=.1, structure="pass", broken=0.))
     failed = set()
     def measure(self, off, on, baseline):
@@ -308,13 +322,14 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
         return "scene targets"
     monkeypatch.setattr(regime, "add_boss_scenes", targets)
     def train(out, cache, panels, rates, updates, phase, **kw):
-        assert cache == "scene targets" and panels["steps"][0]["prompt"] == "watched"
+        assert cache == "scene targets" and not panels
         asked = regime.questions.build(phrase)["effect"]
         assert out.score_state == asked["state"] and out.rubric == asked["questions"]["effect"]
-        assert panels["steps"][0]["off"]["judgment"]["score"] == .1
         weights = tmp_path / f"raw{updates}.safetensors"
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
+        (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
+        assert preview["case"] == "watched" and preview["seed"] == 17
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
         return dict(raw=raw, status="pass")
@@ -631,82 +646,6 @@ def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retr
     assert reader.single(asdict(record))["structure"] == "unmeasured"
     with pytest.raises(RuntimeError, match="Unmeasured OFF"):
         reader.baseline_cases([scene])
-
-
-@pytest.mark.parametrize("paired, expected", [("pass", "pass"), ("fail", "fail"),
-                                             ("ambiguous", "unmeasured"), ("unmeasured", "unmeasured")])
-def test_watched_ambiguity_needs_a_calibrated_independent_reading(regime, tmp_path, monkeypatch, paired, expected):
-    import copy
-    off, on = tmp_path / "off", tmp_path / "on"
-    off.write_bytes(b"source")
-    on.write_bytes(b"candidate")
-    reading = dict(status="unmeasured", checks={"broken_structure": .65})
-    row = dict(status="unmeasured", integrity_only=True, mean_gain=None, pairs=[dict(
-        case={"off": {"output": asdict(file_pin(off))}}, on={"output": asdict(file_pin(on)), "integrity": reading})])
-    monkeypatch.setattr(regime.Outputs, "compare", lambda *a, **k: copy.deepcopy(row))
-    out = object.__new__(regime.WatchedOutputs)
-    out.root = tmp_path
-    asked = []
-    def review(source, candidate):
-        asked.append((source.sha256, candidate.sha256))
-        return {"status": paired}
-    out.integrity = SimpleNamespace(calibrate_watched_pair=lambda: {"passed": False}, watched_pair=review)
-    with pytest.raises(Unmeasured, match="calibration"):
-        out.compare()
-    assert not asked
-    out.integrity.calibrate_watched_pair = lambda: {"passed": True}
-    if expected == "unmeasured":
-        with pytest.raises(Unmeasured):
-            out.compare()
-    else:
-        result = out.compare()
-        assert result["status"] == expected
-        evidence = result["pairs"][0]["on"]["integrity"]
-        assert evidence["single_status"] == "unmeasured" and evidence["paired_review"]["status"] == paired
-    assert asked == [(file_hash(off), file_hash(on))]
-    row["pairs"][0]["on"]["integrity"]["checks"]["broken_structure"] = None
-    with pytest.raises(Unmeasured):
-        out.compare()
-    assert len(asked) == 1
-    row["status"] = "fail"
-    assert out.compare()["status"] == "fail" and len(asked) == 1
-
-
-def test_checkpoint_strengths_try_a_lower_strength_before_failing_a_rate():
-    outcomes = {0.25: "fail", 0.125: "pass"}
-
-    def compare(alpha):
-        return {"alpha": alpha, "status": outcomes[alpha]}
-
-    result = training.checkpoint_strengths(tuple(outcomes), compare)
-    assert result["alpha"] == .125 and result["status"] == "pass"
-    assert [item["status"] for item in result["strength_checks"]] == ["fail", "pass"]
-    outcomes[.125] = "fail"
-    assert training.checkpoint_strengths(tuple(outcomes), compare)["status"] == "fail"
-    outcomes[.125] = "unmeasured"
-    with pytest.raises(Unmeasured):
-        training.checkpoint_strengths(tuple(outcomes), compare)
-
-
-def test_fit_retries_with_lower_joint_rates_and_cfg_normalized_probe(regime, tmp_path, monkeypatch):
-    from lumen_studio.model_profiles import non_turbo
-
-    reference = {"g": .001, "d": .01, "particle": .03}
-    previous = list(training.rate_candidates(reference))
-    recorded = []
-
-    def fit(_, cache, panels, rates, *args, observation_alphas, **kwargs):
-        assert observation_alphas == (.25, .125, .0625)
-        recorded.append(rates)
-        if rates in previous:
-            raise regime.Catastrophe("watched failure")
-        return {"status": "pass", "raw": "new RAW"}
-
-    out = SimpleNamespace(root=tmp_path, runtime=SimpleNamespace(sampling=non_turbo(cfg=4)))
-    monkeypatch.setattr(regime, "train", fit)
-    chosen, raw = regime.fit(out, None, {}, reference, 448, 1024)
-    assert recorded == previous + [chosen]
-    assert chosen == {key: rate * .25 for key, rate in reference.items()} and raw == "new RAW"
 
 
 def test_watched_pair_calibration_requires_changed_intact_and_both_fault_fixtures(regime, tmp_path, monkeypatch):

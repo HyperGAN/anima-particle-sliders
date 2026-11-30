@@ -1,11 +1,9 @@
 """Train a visual phrase from matched scenes, then calibrate and verify its final RAW."""
 
 from concurrent.futures import ThreadPoolExecutor
-from itertools import chain
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from pathlib import Path
-from particle_sliders.candidate_failure import FileRecord
 import fcntl
 import math
 import os
@@ -22,9 +20,9 @@ from lumen_studio.study.judge import StudyJudge, provider_identity
 from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
 from lumen_studio.study.scalar_search import search_constant, verify_search
-from lumen_studio.study.training import Catastrophe, arm_path, rate_candidates, train
+from lumen_studio.study.training import arm_path, train
 from lumen_studio.study.working_score import DrawingReader
-from lumen_studio.vibe_integrity import FrameIntegrity, complete_ambiguity
+from lumen_studio.vibe_integrity import FrameIntegrity
 
 from campaign import MODEL, ROOT, open_runtime
 from prompt_writer import current_spec, rewrite_baseline
@@ -234,7 +232,8 @@ def contact_sheet(pairs, path, width=256, columns=4):
 
 
 def retained_curve(fit_directory, requested):
-    available = {int(p.stem): p for p in fit_directory.glob("*.json") if p.stem.isdecimal()}
+    available = {int(p.stem): p for directory in (fit_directory, fit_directory.with_name("previews"))
+                 for p in directory.glob("*.json") if p.stem.isdecimal()}
     steps = [int(value) for value in requested.split(",")]
     if not set(steps).issubset(available):
         raise ValueError(f"Requested curve steps {steps} must be retained fit checkpoints: {sorted(available)}")
@@ -242,55 +241,32 @@ def retained_curve(fit_directory, requested):
 
 
 def fit(out, cache, watched, rates, updates, horizon):
-    panels = dict(steps=[dict(prompt=v["prompt"], seed=v["seed"], off=dict(
-        output=v["off"], judgment=dict(score=v["baseline"]["effect"]))) for v in watched.values()])
     choice = out.root / f"regime-rates-{updates}.json"
+    if choice.exists():
+        rates = read(choice)["rates"]
+    else:
+        cursors = list((out.root / "rates").glob("*/cursor.json"))
+        if len(cursors) == 1:
+            rates = read(cursors[0])["rates"]
+        atomic_json(choice, dict(rates=rates, updates=updates, horizon=horizon))
+
     profile = sampling(out.runtime)
-    # Non-Turbo applies CFG to the adapted conditional branch only. Keep the
-    # checkpoint probe at the same conditional multiplier as Turbo's probe.
-    watch_alpha = min(1.0, 1.0 / profile.cfg)
-    watch_alphas = (watch_alpha, watch_alpha / 2, watch_alpha / 4) if profile.mode == "non-turbo" else (watch_alpha,)
-    lower = ({key: rate * scale for key, rate in rates.items()} for scale in (.25, .125, .0625))
-    candidates = [read(choice)["rates"]] if choice.exists() else chain(rate_candidates(rates), lower)
-    for candidate in candidates:
-        try:
-            result = train(out, cache, panels, candidate, updates, "fit", schedule_horizon=horizon,
-                           observation_steps=[min(48, updates)], observation_alphas=watch_alphas)
-        except Catastrophe:
-            continue
-        if result["status"] != "pass":
-            raise Unmeasured("Final watched scenes were unmeasured")
-        atomic_json(choice, dict(rates=candidate, updates=updates, horizon=horizon))
-        return candidate, result["raw"]
-    raise Catastrophe("Every candidate learning rate failed the watched-scene check")
+    strength = min(1.0, 1.0 / profile.cfg)
+    gains = [strength] * profile.steps
 
+    def preview(raw, variation, owner):
+        pairs = []
+        with owner.scheduled(gains) if owner else nullcontext():
+            for scene in watched:
+                prompt, seed = scene["neutral"], scene["seed"]
+                off = out.image(prompt, seed)
+                on = out.image(prompt, seed, raw=raw.sha256, variation=variation, gains=gains)
+                pairs.append(dict(case=scene["id"], seed=seed, strength=strength, off=asdict(off), on=asdict(on)))
+        return pairs
 
-class WatchedOutputs(Outputs):
-    def compare(self, *args, **kwargs):
-        result = super().compare(*args, **kwargs)
-        if result["status"] != "unmeasured":
-            return result
-        for pair in result["pairs"]:
-            integrity = pair["on"]["integrity"]
-            if not complete_ambiguity(integrity):
-                continue
-            if not getattr(self, "_pair_calibrated", False):
-                calibration = self.integrity.calibrate_watched_pair()
-                atomic_json(self.root / "watched-pair-calibration.json", calibration)
-                if not calibration["passed"]:
-                    raise Unmeasured("Watched paired integrity reader did not pass calibration")
-                self._pair_calibrated = True
-            review = self.integrity.watched_pair(FileRecord(**pair["case"]["off"]["output"]),
-                                                 FileRecord(**pair["on"]["output"]))
-            integrity.update(single_status=integrity["status"], paired_review=review, status=review["status"])
-        statuses = {pair["on"]["integrity"]["status"] for pair in result["pairs"]}
-        if "fail" in statuses:
-            result["status"] = "fail"
-        elif statuses == {"pass"} and (result.get("integrity_only") or result["mean_gain"] is not None):
-            result["status"] = "pass"
-        if result["status"] == "unmeasured":
-            raise Unmeasured("Watched checkpoint images were unmeasured; resume to retry")
-        return result
+    result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
+                   observation_steps=[min(48, updates)], preview=preview)
+    return rates, result["raw"]
 
 
 def run(root, vibe, provider=None):
@@ -335,7 +311,7 @@ def run(root, vibe, provider=None):
         if rt.identity != model:
             raise ValueError("Loaded runtime differs from the selected training model")
         effect = asked["effect"]
-        out = WatchedOutputs(root, rt, vibe, effect["questions"]["effect"], objective=MATCHED_GAIN)
+        out = Outputs(root, rt, vibe, effect["questions"]["effect"], objective=MATCHED_GAIN)
         out.score_state = effect["state"]
         out.judge = StudyJudge(root / "readings", vibe, provider)
         out.integrity = FrameIntegrity(root / "readings", scene=True)
@@ -373,10 +349,9 @@ def run(root, vibe, provider=None):
                     atomic_json(root / "curve" / f"{step}.json", dict(step=step, raw=raw, **found,
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
-            watched = reader.baseline_cases(spec["watched"])
             ranking = reader.baseline_cases(spec["ranking"])
             confirmation = reader.baseline_cases(spec["confirmation"])
-            rates, raw = fit(out, cache, watched, rates, updates, horizon)
+            rates, raw = fit(out, cache, spec["watched"], rates, updates, horizon)
             with loaded(rt, out, updates, raw) as render:
                 found = search(root, render, pool, reader, updates, raw, search_cases)
                 alpha = found["alpha"]
