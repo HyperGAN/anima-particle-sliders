@@ -30,22 +30,32 @@ from prompt_writer import current_spec
 import questions
 from scene_score import SceneReader
 from slider_export import export_slider, expose_targets
-from teacher_selection import LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, select_teachers
+from teacher_extension import load_extension, next_scenes
+from teacher_selection import (
+    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, select_teachers,
+)
 
 VERSION = "matched-scene-v2"
 
 
-def collect(out, spec, pool, reader, attempts):
+def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size=8):
     scenes = {s["id"]: s for s in spec["teaching"]}
     selection = dict(protocol=VERSION, metric="boss", minimum_score=MIN_VIBE_SCORE,
                      max_neutral_score=MAX_NEUTRAL_SCORE, limit=LIMIT, teaching=digest(spec["teaching"]))
     root = out.root
+    extension = load_extension(root, selection["teaching"])
+    for batch in extension["batches"]:
+        scenes.update((scene["id"], scene) for scene in batch["scenes"])
     path, progress = root / "teachers.json", root / "teacher-rounds.json"
     receipts = [read(p) for p in (path, progress, root / "teachers-incomplete.json") if p.exists()]
     prior = next((doc for doc in receipts if doc.get("selection") == selection), receipts[0] if receipts else {})
     if prior and prior["vibe"] != spec["vibe"]:
         raise ValueError("Teacher rounds belong to a different phrase")
     rounds = prior.get("record", [])
+    admission = prior.get("admission")
+    if admission is not None and admission["batch_size"] != batch_size:
+        raise ValueError("Teacher admission batch size changed across continuation")
+    retained = prior.get("kept") if admission is not None else None
 
     def measure_rows(rows, *, retry=False):
         # Each neutral is read once, regardless of how many treatments share it.
@@ -72,11 +82,18 @@ def collect(out, spec, pool, reader, attempts):
             option.update({k: v for k, v in row.items() if k != "on"})
             option["reading_status"] = "unmeasured" if row["case"] is None else "measured"
 
-    def receipt():
-        return dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=select_teachers(rounds, scenes))
+    def selected():
+        minimum_score = admission["minimum_score"] / 100 if admission is not None else MIN_VIBE_SCORE
+        return select_teachers(rounds, scenes, limit=LIMIT, minimum_score=minimum_score, retained=retained)
+
+    def receipt(kept):
+        result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept)
+        if admission is not None:
+            result["admission"] = admission
+        return result
 
     if path.exists() and prior is receipts[0] and prior.get("selection") == selection:
-        if len(prior["kept"]) != LIMIT or prior["kept"] != select_teachers(rounds, scenes):
+        if len(prior["kept"]) != LIMIT or prior["kept"] != selected():
             raise ValueError("Final teachers differ from their recorded admission decisions")
         return prior
     legacy = bool(prior) and prior.get("selection") != selection
@@ -86,7 +103,11 @@ def collect(out, spec, pool, reader, attempts):
         o.get("reading_status") == "unmeasured" for o in row["options"])]
     if pending:
         measure_rows(pending, retry=not legacy)
-    result = receipt()
+    kept = selected()
+    if attempts is None and admission is None:
+        admission = dict(batch_size=batch_size, attempts=0, admitted=0, minimum_score=round(MIN_VIBE_SCORE * 100),
+                         changes=[])
+    result = receipt(kept)
     attempt = max((row.get("attempt", 0) for row in rounds), default=-1) + 1
     if pending:
         atomic_json(progress, result)
@@ -95,19 +116,31 @@ def collect(out, spec, pool, reader, attempts):
         last_options = (o for row in rounds if row.get("attempt", 0) == attempt - 1 for o in row["options"])
         if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in last_options):
             raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
-    while len(result["kept"]) < LIMIT and attempt < attempts:
+    while len(result["kept"]) < LIMIT and (attempts is None or attempt < attempts):
+        if attempt == 0 or (attempts is not None and not extension["batches"]):
+            candidates = [s for s in scenes.values() if s["id"] not in result["kept"]]
+        else:
+            limit = LIMIT
+            if admission is not None:
+                remaining = admission["batch_size"] - admission["attempts"]
+                limit = min(limit, len(kept) + remaining)
+            candidates = next_scenes(root, spec, scenes, kept, attempt, limit, extension,
+                                     provider, sampling(getattr(out, "runtime", None)))
+            scenes.update((scene["id"], scene) for scene in candidates)
         rows = []
-        for scene in scenes.values():
-            if scene["id"] in result["kept"]:
-                continue
+        for scene in candidates:
             seed = scene["seed"] + 104729 * attempt
             neutral = asdict(out.image(scene["neutral"], seed))
             options = [dict(t, image=asdict(out.image(t["positive"], seed))) for t in scene["treatments"]]
             rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
                              neutral=neutral, options=options))
         measure_rows(rows)
-        rounds.extend(rows)
-        result = receipt()
+        if admission is None:
+            rounds.extend(rows)
+            kept = selected()
+        else:
+            kept = adaptive_selection(admission, rounds, rows, scenes, kept, LIMIT)
+        result = receipt(kept)
         atomic_json(progress, result)
         if all(o["reading_status"] == "unmeasured" for row in rows for o in row["options"]):
             raise Unmeasured("Teacher round was unmeasured; resume to retry the saved images")
@@ -255,9 +288,11 @@ class WatchedOutputs(Outputs):
 def run(root, vibe, provider=None):
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
-    attempts = int(os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS", 8))
-    if updates < 1 or attempts < 1:
-        raise ValueError("Update and teacher-round budgets must be positive")
+    cap = os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS")
+    attempts = int(cap) if cap is not None else None
+    batch_size = int(os.environ.get("SLIDERS_VIBE_TEACHER_BATCH_SIZE", 8))
+    if updates < 1 or batch_size < 1 or (attempts is not None and attempts < 1):
+        raise ValueError("Update and teacher batch budgets must be positive")
     recipes = read(CODE.parents[1] / "configs/anima/study-recipes.json")["concepts"]
     recipe = next((v for k, v in recipes.items() if k.casefold() == vibe.casefold()), {})
     defaults = recipe.get("rates", dict(g=.00075, d=.009, particle=.03))
@@ -304,7 +339,7 @@ def run(root, vibe, provider=None):
             raise Unmeasured("Structural detector did not pass its calibration fixtures")
         reader = SceneReader(out, asked)
         with ThreadPoolExecutor(24) as pool:
-            teachers = collect(out, spec, pool, reader, attempts)
+            teachers = collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size)
             # A legacy FULL cannot resume on changed target tensors. Keep the old arm available for replay.
             target_index = root / "targets" / "index.json"
             if ((root / VERSION / "targets/index.json").is_file()

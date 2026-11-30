@@ -10,25 +10,31 @@ def unit(value):
     return type(value) in (float, int) and 0 <= value <= 1
 
 
-def qualifies(option):
-    return (option.get("baseline_structure") == option.get("candidate_structure") == "pass"
+def qualifies(option, minimum_score=MIN_VIBE_SCORE):
+    return (option.get("reading_status") != "unmeasured"
+            and option.get("baseline_structure") == option.get("candidate_structure") == "pass"
             and all(unit(option.get(key)) for key in ("original", "boss", "quality", "matched"))
-            and option["original"] <= MAX_NEUTRAL_SCORE and option["boss"] >= MIN_VIBE_SCORE
+            and option["original"] <= MAX_NEUTRAL_SCORE and option["boss"] >= minimum_score
             and option["boss"] > option["original"] and option["quality"] >= MIN_QUALITY
             and option["matched"] >= MIN_QUALITY)
 
 
-def select_teachers(rounds, scenes, limit=LIMIT):
-    """Resolve ties by recorded order across all admitted treatments."""
+def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None):
+    """Keep previously admitted pairs, then fill open slots in score order."""
+    retained = retained or {}
     ranked = []
     for row in rounds:
         row["chosen"] = None
-        eligible = [o for o in row["options"] if qualifies(o)]
+        prior = retained.get(row["scene"])
+        eligible = [o for o in row["options"] if qualifies(o, minimum_score) and (
+            prior is None or (prior["seed"], prior["positive"], prior["explicit"])
+            == (row["seed"], o["positive"], o["explicit"])
+        )]
         if eligible:
             ranked.append((row, max(eligible, key=lambda o: o["boss"])))
 
     kept = {}
-    for row, option in sorted(ranked, key=lambda pair: pair[1]["boss"], reverse=True):
+    for row, option in sorted(ranked, key=lambda pair: (pair[0]["scene"] in retained, pair[1]["boss"]), reverse=True):
         name = row["scene"]
         if name in kept:
             continue
@@ -41,4 +47,29 @@ def select_teachers(rounds, scenes, limit=LIMIT):
             positive_image={k: option["image"][k] for k in ("path", "sha256")})
         if len(kept) == limit:
             break
+    if any(kept.get(name) != pair for name, pair in retained.items()):
+        raise ValueError("A previously admitted teacher differs from its saved decision")
+    return kept
+
+
+def adaptive_selection(state, prior_rounds, new_rows, scenes, kept, limit):
+    """Consume measured scene attempts and relax only a batch with zero new admissions."""
+    for row in new_rows:
+        row["chosen"] = None
+        prior_rounds.append(row)
+        if len(kept) == limit or all(o["reading_status"] == "unmeasured" for o in row["options"]):
+            continue
+        state["attempts"] += 1
+        updated = select_teachers([row], scenes, limit - len(kept),
+                                  minimum_score=state["minimum_score"] / 100) if row["scene"] not in kept else {}
+        state["admitted"] += len(updated)
+        kept.update(updated)
+        if state["attempts"] == state["batch_size"]:
+            if state["admitted"] == 0 and state["minimum_score"] > 0:
+                old = state["minimum_score"]
+                state["minimum_score"] = max(0, old - 5)
+                state["changes"].append(dict(after=len(prior_rounds), previous=old, current=state["minimum_score"]))
+                kept = select_teachers(prior_rounds, scenes, limit, minimum_score=state["minimum_score"] / 100,
+                                       retained=kept)
+            state.update(attempts=0, admitted=0)
     return kept
