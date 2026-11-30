@@ -120,7 +120,11 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         if attempt == 0 or (attempts is not None and not extension["batches"]):
             candidates = [s for s in scenes.values() if s["id"] not in result["kept"]]
         else:
-            candidates = next_scenes(root, spec, scenes, result["kept"], attempt, LIMIT, extension,
+            limit = LIMIT
+            if admission is not None:
+                remaining = admission["batch_size"] - admission["attempts"]
+                limit = min(limit, len(kept) + remaining)
+            candidates = next_scenes(root, spec, scenes, kept, attempt, limit, extension,
                                      provider, sampling(getattr(out, "runtime", None)))
             scenes.update((scene["id"], scene) for scene in candidates)
         rows = []
