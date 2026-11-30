@@ -2,7 +2,10 @@
 
 from lumen_studio.study import working_score as ws
 
-from .scene_library import CHARACTER_VERSION, LEGACY_WRITER_VERSION, PHRASE_VERSION, WARDROBE_VERSION, WRITER_VERSION, article
+from .scene_library import (
+    CHARACTER_VERSION, LEGACY_WRITER_VERSION, PHRASE_VERSION, SCENE_WRITER_VERSIONS,
+    WARDROBE_VERSION, WRITER_VERSION, article,
+)
 
 
 def wardrobe_questions(vibe):
@@ -65,9 +68,10 @@ def scene_questions(vibe):
 
 def build(vibe, *, version=WRITER_VERSION):
     builders = {WARDROBE_VERSION: wardrobe_questions, CHARACTER_VERSION: literal_questions,
-                PHRASE_VERSION: scene_questions, LEGACY_WRITER_VERSION: scene_questions, WRITER_VERSION: scene_questions}
+                PHRASE_VERSION: scene_questions, LEGACY_WRITER_VERSION: scene_questions,
+                **dict.fromkeys(SCENE_WRITER_VERSIONS, scene_questions)}
     effect, rubric, pair_state = builders[version](vibe)
-    if version == WRITER_VERSION:
+    if version in SCENE_WRITER_VERSIONS:
         effect["state"] = f'Rate the visible evidence of “{vibe}” in this single illustration.'
         pair = dict(state=f'Image 1 is the source. The intended change in image 2 is “{vibe}”.',
                     questions={"matched": {"type": "noul", "instructions":

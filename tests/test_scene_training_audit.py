@@ -163,9 +163,11 @@ def test_default_collection_replaces_exhausted_scenes_and_keeps_admitted_teacher
 
     authored = []
     def ask(writer, inputs, *, provider):
+        assert teacher_extension.NEUTRAL_GUIDANCE in writer["instructions"]
         assert {"held-out composition", "qualified plain", "exhausted plain"} <= set(inputs["previous_neutrals_to_avoid"])
         assert inputs["admitted_pair_examples"][0]["neutral"] == "qualified plain"
         (anchor,) = inputs["scenes"]
+        assert "portrait" in anchor["framing"]
         authored.append(anchor["id"])
         prefix = f"new {len(authored)}"
         return writer["model"], {"scenes": [

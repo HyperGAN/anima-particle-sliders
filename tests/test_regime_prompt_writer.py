@@ -79,6 +79,53 @@ def test_bad_rewrites_retry_and_never_fall_back_to_image_templates(writer, tmp_p
     assert len(calls) == 3 and not (tmp_path / "spec.json").exists()
 
 
+def test_character_framings_and_neutral_guidance_are_used_in_both_sampling_modes(writer):
+    from lumen_studio.model_profiles import TURBO, non_turbo
+    from lumen_studio.study.scene_questions import build
+
+    latest = writer.library.scene_grid("example role")
+    previous = writer.library.scene_grid("example role", version=writer.library.SCENE_WRITER_V2)
+    assert any("side-profile" in row["framing"] for row in latest["teaching"])
+    for group in writer.GROUPS:
+        assert all("portrait" in row["framing"] for row in latest[group])
+        assert [(row["id"], row["seed"]) for row in latest[group]] == [
+            (row["id"], row["seed"]) for row in previous[group]]
+    for profile in (TURBO, non_turbo()):
+        brief = writer.writer_target(profile)["instructions"]
+        assert writer.NEUTRAL_GUIDANCE in brief
+        assert "replace the ordinary outfit" in brief
+    assert build("example role") == build("example role", version=writer.library.SCENE_WRITER_V2)
+
+
+def test_v2_partial_writer_plan_resumes_with_its_original_grid(writer, tmp_path):
+    version = writer.library.SCENE_WRITER_V2
+    folder = tmp_path / "prompt-rewrites"
+    folder.mkdir()
+    vibe = "example role"
+    settings = {"model": "old writer", "instructions": "The user message has the anchors."}
+    (folder / "writer.json").write_text(json.dumps({"phrase": vibe, "phrase_version": version, "writer": settings}))
+    calls = []
+
+    def interrupt(settings, inputs):
+        calls.append(inputs["scenes"][0]["id"])
+        if len(calls) == 2:
+            raise RuntimeError("interrupted")
+        return completion(settings, inputs)
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        writer.load_spec(tmp_path, vibe, ask=interrupt)
+
+    first = calls[0]
+
+    def resume(settings, inputs):
+        assert inputs["scenes"][0]["id"] != first
+        return completion(settings, inputs)
+
+    saved = writer.load_spec(tmp_path, vibe, ask=resume)
+    assert saved["phrase_version"] == version and saved["teaching"][0]["framing"] == "wide establishing shot"
+    assert writer.load_spec(tmp_path, vibe, ask=lambda *_: pytest.fail("rewrote frozen prompts")) == saved
+
+
 @pytest.mark.parametrize("version", ["wardrobe-v0", "literal-v1", "literal-scene-v2"])
 def test_saved_template_runs_never_contact_writer(writer, tmp_path, version):
     old = writer.library.spec("old phrase", version=version)
