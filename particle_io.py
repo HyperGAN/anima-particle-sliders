@@ -8,10 +8,12 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 
 try:
+    from .lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
     from .lumen_studio.particles import Branch, ARCHITECTURE, FORMAT
     from .lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from .single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
 except ImportError:
+    from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
     from lumen_studio.particles import Branch, ARCHITECTURE, FORMAT
     from lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
@@ -48,7 +50,7 @@ class ParticleNetwork(nn.Module):
         self.requires_grad_(False).eval()
 
     @classmethod
-    def load(cls,path):
+    def load(cls,path, *, block_count=None):
         with safe_open(str(path),framework='pt',device='cpu') as f:
             metadata=json.loads(f.metadata()['anima'])
         try:
@@ -59,14 +61,18 @@ class ParticleNetwork(nn.Module):
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
         if (not merged and metadata['format'] not in (FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
                 or metadata['architecture']!=(SINGLE_ARCH if single else ARCHITECTURE)):
-            raise ValueError('Expected a native Anima Turbo particle adapter')
-        if metadata['model_identity']['model']!='circlestone-labs/Anima:turbo-v1.1':
-            raise ValueError('This adapter is not for Anima Turbo v1.1')
-        names=metadata['targets']
-        expected=[f'transformer_blocks.{i}.{a}.{p}' for i in range(28)
-                  for a in ('attn1','attn2') for p in ('to_q','to_k','to_v','to_out.0')]
-        if names!=expected:
-            raise ValueError('Expected all 224 Anima attention projections in native order')
+            raise ValueError('Expected a native Anima particle adapter')
+        model = metadata['model_identity']['model']
+        names = metadata['targets']
+        if model not in (TURBO_MODEL, REGULAR_MODEL):
+            raise ValueError('Unrecognized Anima adapter base')
+        depth = 28 if model == TURBO_MODEL else len(names) // 8
+        if not depth or (block_count is not None and block_count != depth):
+            raise ValueError("Loaded Anima block count differs from the adapter")
+        expected = [f'transformer_blocks.{i}.{a}.{p}' for i in range(depth)
+                    for a in ('attn1', 'attn2') for p in ('to_q', 'to_k', 'to_v', 'to_out.0')]
+        if names != expected:
+            raise ValueError('Expected every Anima attention projection in native order')
         state=load_file(str(path))
         if any(not torch.isfinite(v).all() for v in state.values()):
             raise ValueError('Non-finite particle checkpoint')

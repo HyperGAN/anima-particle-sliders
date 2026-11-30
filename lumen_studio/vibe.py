@@ -50,15 +50,17 @@ class AnimaVibe:
         self.model_dir, self.workflows = Path(model_dir).resolve(), workflows
         self.device, self.resolution, self.runtime = device, resolution, runtime
         from .provenance import model_identity
+        from .model_profiles import model_profile, sampling
+        profile = sampling(runtime) if runtime is not None else model_profile(self.model_dir)
         model = runtime.identity if runtime is not None else model_identity(self.model_dir)
         self.identity = dict(product='anima-particle-sliders', model=model,
-            workflows=workflows.identity, resolution=resolution, steps=10, cfg=1,
+            workflows=workflows.identity, resolution=resolution, steps=profile.steps, cfg=profile.cfg,
             source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 
     def get_runtime(self):
         if self.runtime is None:
-            from .backends.anima import TurboRuntime
-            self.runtime = TurboRuntime(self.model_dir, device=self.device, verify=True)
+            from .model_profiles import load_runtime
+            self.runtime = load_runtime(self.model_dir, device=self.device, verify=True)
         return self.runtime
 
     def propose(self, *args, **kwargs):
@@ -72,7 +74,7 @@ class AnimaVibe:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / 'image.png'
         with runtime.mixer.scales({}):
-            runtime.render(prompt, seed, width=self.resolution, height=self.resolution, steps=10).save(path)
+            runtime.render(prompt, seed, width=self.resolution, height=self.resolution, steps=self.identity["steps"]).save(path)
         return dict(path=str(path), prompt=prompt, seed=seed, request_id=request_id)
 
     def close(self):
@@ -279,7 +281,7 @@ def prepare_snapshot(runtime, manifest, directory, *, model, resolution):
     index.json with a new elapsed time and change the file hash that releases pin.
     ``runtime`` is called only when model work remains.
     """
-    from .cache import prepare_targets
+    from .native_targets import prepare_targets
     return finished_targets(directory, manifest, model, resolution) or prepare_targets(
         runtime(), manifest, manifest['variation'], directory, resolution=resolution)
 
@@ -303,8 +305,8 @@ def prepare_main(argv=None):
     loaded = []
 
     def runtime():
-        from .backends.anima import TurboRuntime
-        loaded.append(TurboRuntime(args.model_dir, device=args.device, verify=True))
+        from .model_profiles import load_runtime
+        loaded.append(load_runtime(args.model_dir, device=args.device, verify=True))
         return loaded[0]
 
     try:

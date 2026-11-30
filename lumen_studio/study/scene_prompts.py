@@ -150,7 +150,14 @@ def generate_batch(writer, inputs, ask, *, used=()):
         time.sleep(2 ** attempt)
 
 
-def load_spec(root, vibe, *, ask=request_batch, provider=None):
+def writer_target(profile):
+    if profile is None or profile.mode == "turbo":
+        return dict(target=TARGET, instructions=BRIEF)
+    name = "Anima (non-Turbo)"
+    return dict(target=name, instructions=BRIEF.replace(TARGET, name).replace("10 steps, CFG 1", profile.label))
+
+
+def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None):
     if provider is not None:
         from functools import partial
         ask = partial(request_batch, provider=provider)
@@ -194,13 +201,13 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None):
             writer = plan["writer"]
             if (plan.get("phrase_version") != library.WRITER_VERSION or
                     (provider is not None and any(writer.get(k) != v for k, v in provider.writer.items()))):
-                writer = dict(writer, instructions=BRIEF)
+                writer = dict(writer, **writer_target(sampling_profile))
                 if provider is not None:
                     writer.update(provider.writer)
                 atomic_json(plan_path, dict(phrase=vibe, phrase_version=library.WRITER_VERSION, writer=writer))
         else:
             writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
-                          target=TARGET, instructions=BRIEF)
+                          **writer_target(sampling_profile))
             if provider is not None:
                 writer.update(provider.writer)
             atomic_json(plan_path, dict(phrase=vibe, phrase_version=library.WRITER_VERSION, writer=writer))
@@ -275,10 +282,10 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS):
     grid["panels_sha256"] = panel_digest(grid)
 
 
-def current_spec(root, vibe, provider=None):
+def current_spec(root, vibe, provider=None, *, sampling_profile=None):
     """Keep older teaching images usable while giving them independent evaluation panels."""
     from functools import partial
-    saved = load_spec(root, vibe, provider=provider)
+    saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile)
     if saved.get("phrase_version") == library.WRITER_VERSION:
         return saved
     path = root / "scene-panels-v2.json"
@@ -290,7 +297,7 @@ def current_spec(root, vibe, provider=None):
     grid = library.scene_grid(vibe)
     grid["teaching"] = saved["teaching"]
     writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
-                  target=TARGET, instructions=BRIEF)
+                  **writer_target(sampling_profile))
     if provider is not None:
         writer.update(provider.writer)
     author_scenes(grid, root, writer, partial(request_batch, provider=provider), groups=GROUPS[1:])

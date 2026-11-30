@@ -4,9 +4,9 @@ import threading
 import weakref
 import torch
 try:
-    from .particle_io import ParticleNetwork, comfy_name
+    from .particle_io import REGULAR_MODEL, ParticleNetwork, comfy_name
 except ImportError:
-    from particle_io import ParticleNetwork, comfy_name
+    from particle_io import REGULAR_MODEL, ParticleNetwork, comfy_name
 
 _LOCKS=weakref.WeakKeyDictionary()
 _LOCK_GUARD=threading.Lock()
@@ -18,7 +18,8 @@ def model_lock(model):
 
 
 class ParticleWrapper:
-    def __init__(self,transformer,network,strength,previous=None):
+    def __init__(self,transformer,network,strength,previous=None, *, conditional_only=False):
+        self.conditional_only = conditional_only
         self.transformer=transformer
         self.network=network
         self.strength=strength
@@ -44,6 +45,16 @@ class ParticleWrapper:
             return model_function(arguments['input'],arguments['timestep'],**arguments['c'])
         if self.strength==0:
             return call()
+        mask = None
+        if self.conditional_only:
+            groups = arguments["cond_or_uncond"]
+            batch = arguments["input"].shape[0]
+            if not groups or batch % len(groups) or any(g not in (0, 1) for g in groups):
+                raise ValueError("Invalid ComfyUI guidance batch")
+            if all(groups):
+                return call()
+            if any(groups):
+                mask = torch.tensor(groups, device=arguments["input"].device).eq(0).repeat_interleave(batch // len(groups))
         with model_lock(self.transformer):
             self.network.to(device=arguments['input'].device,dtype=torch.float32)
             handles=[]
@@ -51,6 +62,8 @@ class ParticleWrapper:
                 for module,branch in zip(self.modules,self.network.branches):
                     def hook(module,args,output,branch=branch):
                         delta=branch(args[0],self.network.particles)*self.strength
+                        if mask is not None:
+                            delta = delta * mask.reshape(len(mask), *([1] * (delta.ndim - 1)))
                         return output+delta.to(output.dtype)
                     handles.append(module.register_forward_hook(hook))
                 return call()
@@ -79,11 +92,12 @@ class AnimaParticleSlider:
             return (clone,)
         transformer=clone.model.diffusion_model
         if transformer.__class__.__name__!='Anima':
-            raise ValueError('Use the Anima Turbo v1.1 diffusion model')
+            raise ValueError('Use the Anima diffusion model used for training')
         path=folder_paths.get_full_path_or_raise('loras',adapter_name)
-        network,_=ParticleNetwork.load(path)
+        network,metadata=ParticleNetwork.load(path, block_count=len(transformer.blocks))
         previous=clone.model_options.get('model_function_wrapper')
-        clone.set_model_unet_function_wrapper(ParticleWrapper(transformer,network,strength,previous))
+        clone.set_model_unet_function_wrapper(ParticleWrapper(transformer,network,strength,previous,
+            conditional_only=metadata["model_identity"]["model"] == REGULAR_MODEL))
         return (clone,)
 
 NODE_CLASS_MAPPINGS={'NTCAnimaParticleSlider':AnimaParticleSlider}

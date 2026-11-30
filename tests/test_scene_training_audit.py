@@ -202,9 +202,13 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
               for group in ("search", "ranking", "confirmation", "watched")}
     scenes["teaching"] = [dict(base, treatments=[dict(positive="evening kitchen", explicit="glowing kitchen")])]
     spec = dict(vibe=phrase, **scenes)
-    runtime = SimpleNamespace(close=lambda: None)
+    model = dict(model="turbo fixture")
+    from lumen_studio.model_profiles import TURBO
+    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: TURBO)
+    monkeypatch.setattr("lumen_studio.provenance.model_identity", lambda _: model)
+    runtime = SimpleNamespace(close=lambda: None, identity=model)
     observed = []
-    monkeypatch.setattr(regime, "current_spec", lambda *a: spec)
+    monkeypatch.setattr(regime, "current_spec", lambda *a, **kw: spec)
     monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
     monkeypatch.setattr(regime, "LIMIT", 1)
     monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
@@ -277,7 +281,7 @@ def test_study_cli_authors_unlisted_phrase_and_honors_explicit_spec(monkeypatch,
     args = cli.arguments(["--vibe", phrase, "--model-dir", "model", "--out", str(tmp_path)])
     groups = {g: [dict(seed=i, neutral=g, treatments=[dict(positive="evening")])]
               for i, g in enumerate(("teaching", "search", "watched", "confirmation"))}
-    monkeypatch.setattr(scene_prompts, "current_spec", lambda root, vibe: groups)
+    monkeypatch.setattr(scene_prompts, "current_spec", lambda root, vibe, *, sampling_profile=None: groups)
     spec, name = cli.load_study_spec(args, tmp_path)
     assert name == phrase and spec["concepts"][name]["scene_phrase"]
     assert spec["validation"]["confirm"][0]["prompt"] == "confirmation"

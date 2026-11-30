@@ -12,6 +12,7 @@ from particle_sliders.alpha_tune_jev import _Image
 from particle_sliders.candidate_failure import FileRecord
 from particle_sliders.strength_schedule import interval_strengths
 
+from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
 from .objectives import (BOUND, DISTINCT_BOSS, MATCHED_GAIN, default_objective, measure_design,
                          measure_working, protocol_id)
@@ -33,7 +34,7 @@ class Unmeasured(RuntimeError):
 def sample_adapter(rt, variation, gains, prompt, seed):
     emb = rt.encode(prompt)
     latent = rt.noise(seed, 512, 512)
-    scheduler = rt.scheduler(10)
+    scheduler = rt.scheduler(sampling(rt).steps)
     for timestep, strength in zip(scheduler.timesteps, gains, strict=True):
         with rt.mixer.scales({variation: strength}):
             velocity = rt.predict(latent, timestep, emb)
@@ -62,7 +63,7 @@ class Outputs:
             seed=seed,
             runtime=rt.identity,
             size=512,
-            sampler="Euler10-CFG1",
+            sampler=sampling(rt).label,
             raw=raw,
             variation=variation,
             gains=gains,
@@ -79,7 +80,7 @@ class Outputs:
             return actual
         if raw is None:
             with rt.mixer.scales({}):
-                img = rt.render(prompt, seed, width=512, height=512, steps=10)
+                img = rt.render(prompt, seed, width=512, height=512, steps=sampling(rt).steps)
         else:
             img = sample_adapter(rt, variation, gains, prompt, seed)
         tmp = dest / "image.pending.png"
@@ -168,7 +169,7 @@ class Outputs:
         return dict(output=asdict(record), judgment={"score": None}, integrity=self.integrity.check(record))
 
     def compare(self, cases, variation, raw, alpha, profile, *, owner=None, integrity_only=False):
-        sigmas = self.runtime.scheduler(10).sigmas.tolist()
+        sigmas = self.runtime.scheduler(sampling(self.runtime).steps).sigmas.tolist()
         gains = list(
             interval_strengths(
                 alpha, [b - a for a, b in zip(sigmas, sigmas[1:])], profile=profile

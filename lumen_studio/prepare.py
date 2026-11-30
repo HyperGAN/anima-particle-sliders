@@ -10,13 +10,7 @@ from .contracts import atomic_json, file_hash
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def convert(output):
-    from huggingface_hub import hf_hub_download, snapshot_download
-    lock = json.loads((ROOT / "configs/anima/model.lock.json").read_text())
-    output = Path(output).resolve()
-    if (output / "anima-lock.json").exists():
-        return output
-    converter = output.parent / "converter"
+def pinned_converters(converter, lock):
     converter.mkdir(parents=True, exist_ok=True)
     for name, expected in lock["converter"].items():
         path = converter / name
@@ -25,6 +19,18 @@ def convert(output):
             path.write_bytes(urllib.request.urlopen(url, timeout=60).read())
         if file_hash(path) != expected:
             raise ValueError(f"Converter checksum mismatch: {name}")
+
+
+def convert(output):
+    from huggingface_hub import hf_hub_download, snapshot_download
+    lock = json.loads((ROOT / "configs/anima/model.lock.json").read_text())
+    output = Path(output).resolve()
+    if (output / "anima-lock.json").exists():
+        if json.loads((output / "anima-lock.json").read_text())["model"] != lock["model"]:
+            raise ValueError("Choose a new model directory for Turbo")
+        return output
+    converter = output.parent / "converter"
+    pinned_converters(converter, lock)
     weights = {}
     for name, expected in lock["source_files"].items():
         path = hf_hub_download(lock["repo"], name, revision=lock["revision"])

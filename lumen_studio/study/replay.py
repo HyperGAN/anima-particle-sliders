@@ -10,7 +10,7 @@ import torch
 from particle_sliders.strength_schedule import interval_strengths
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import file_pin
-from ..backends.anima import TurboRuntime
+from ..model_profiles import load_runtime, sampling
 from .objectives import MATCHED_GAIN, selection_score
 from .outputs import read, sample_adapter
 
@@ -70,9 +70,9 @@ def main(argv=None):
         device,
     )
     torch.backends.cuda.matmul.allow_tf32 = False
-    rt = TurboRuntime(args.model_dir, device=args.device, verify=True)
+    rt = load_runtime(args.model_dir, device=args.device, verify=True)
     try:
-        sigmas = rt.scheduler(10).sigmas.tolist()
+        sigmas = rt.scheduler(sampling(rt).steps).sigmas.tolist()
         gains = list(
             interval_strengths(
                 setting["alpha"],

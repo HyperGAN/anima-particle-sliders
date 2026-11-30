@@ -9,6 +9,7 @@ from PIL import Image
 import torch
 
 from ..cache import TargetCache, save_tensor_file
+from ..model_profiles import sampling
 from ..contracts import atomic_json, digest, file_hash
 
 
@@ -72,7 +73,7 @@ def field_context(runtime, recipe, directory, row, shape):
 def target_field(runtime, record, neutral, positive, context):
     weight, embedding, reference = context
     cue = None
-    if weight is None or record["position"] >= 7:
+    if weight is None or record.get("step_index", record["position"]) * 10 >= 7 * sampling(runtime).steps:
         cue = runtime.predict(
             record["latent"].to(runtime.device), record["timestep"], embedding
         )
@@ -157,9 +158,10 @@ def teacher_records(runtime, neutral, positive, seed, *, resolution=512):
     """Both frozen teachers at every state of both native trajectories for one scene."""
     records, first = [], None
     initial = runtime.noise(seed, resolution, resolution)
+    profile = sampling(runtime)
     for trajectory in ("neutral", "positive"):
         latent = initial.clone()
-        scheduler = runtime.scheduler(10)
+        scheduler = runtime.scheduler(profile.steps)
         for index, timestep in enumerate(scheduler.timesteps):
             if trajectory == "positive" and index == 0:
                 vn, vp = first
@@ -178,6 +180,10 @@ def teacher_records(runtime, neutral, positive, seed, *, resolution=512):
                     positive=vp.cpu(),
                 )
             )
+            if profile.mode == "non-turbo":
+                # The stock critic encodes path progress as position / 9. Keep
+                # its input in [0, 1] while retaining every native step index.
+                records[-1].update(step_index=index, position=9 * index / (profile.steps - 1))
             latent = runtime.step(
                 scheduler, vn if trajectory == "neutral" else vp, timestep, latent
             )
@@ -280,7 +286,7 @@ def replace_boss_teachers(runtime, parent, destination, replacements):
                 ).cpu()
             if shard["row"] in changed:
                 # The neutral trajectory and its base velocity belong to the scene.
-                for new, old in zip(records[:10], data["records"][:10], strict=True):
+                for new, old in zip(records[:sampling(runtime).steps], data["records"][:sampling(runtime).steps], strict=True):
                     if not all(torch.equal(new[k], old[k]) for k in ("latent", "neutral")):
                         raise ValueError("Neutral trajectory was not reproduced")
                 data["records"] = records
@@ -431,8 +437,8 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
             split="train",
             variation=variation,
             resolution=512,
-            steps=10,
-            cfg=1,
+            steps=sampling(runtime).steps,
+            cfg=sampling(runtime).cfg,
             layout=layout,
             field_recipe=dict(method=SCENE_METHOD if whole_scene else "late-cues-v1", rows={}),
         )
@@ -551,7 +557,7 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
                 embedding=neutral.cpu(),
                 positive_embedding=positive.cpu(),
             )
-            shard = dict(path=f"{name}-{scene['seed']}.pt", count=20, row=name, seed=scene["seed"])
+            shard = dict(path=f"{name}-{scene['seed']}.pt", count=2 * sampling(runtime).steps, row=name, seed=scene["seed"])
             write(shard, data, teacher_records(runtime, neutral, positive, scene["seed"]))
         atomic_json(
             staged / "index.json",

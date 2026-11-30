@@ -1,6 +1,6 @@
 # ComfyUI: Anima particles and ordinary LoRAs
 
-Use **Anima Turbo v1.1** with its Qwen text encoder and VAE. These adapters are for the diffusion MODEL, not the text encoder.
+The published sliders use **Anima Turbo v1.1** with its Qwen text encoder and VAE. For a slider trained on a non-Turbo checkpoint, load that same checkpoint with all its transformer blocks. Use the sampler, step count, CFG and shift from its training profile and leave the negative prompt empty. These adapters are for the diffusion MODEL, not the text encoder.
 
 ## Native particle sliders
 
@@ -41,7 +41,7 @@ and start at strength 1.0. Their separate ordinary LoRAs are in
 
 Chain two particle nodes to mix Candlelit and Moonlit. The nodes use independent direct strengths. To match a Studio mix, normalize each slider to `energy × proportion / sum(proportions)` before entering its node strength.
 
-The custom node retains all particle tensors and maps all 224 native Q/K/V/output branches to ComfyUI's separate projections. It registers temporary hooks inside the clone's model-call wrapper and removes them in `finally`, including after failures. It does not modify the original model's persistent weights. Use the particle files with this node.
+The custom node maps the eight Q/K/V/output branches in each transformer block to ComfyUI’s separate projections. The published Turbo sliders have 224 branches. It registers temporary hooks inside the clone's model-call wrapper and removes them in `finally`, including after failures. It does not modify the original model's persistent weights. Use the particle files with this node.
 
 ## Distilled ordinary LoRAs
 

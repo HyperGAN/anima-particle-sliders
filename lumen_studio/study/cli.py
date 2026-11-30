@@ -33,6 +33,8 @@ def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vibe", required=True)
     parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument("--model-mode", choices=("turbo", "non-turbo"),
+                        help="check the mode of the prepared model directory")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
         "--spec",
@@ -84,6 +86,7 @@ def arguments(argv):
     args = parser.parse_args(argv)
     if args.boss_targets == Path("late-cues"):
         args.boss_targets = Path(__file__).resolve().parents[2] / "configs/anima/boss-teachers/late-cues.json"
+    args.reference_requested = args.require_reference_gain is True
     if args.require_reference_gain is None:
         args.require_reference_gain = args.vibe.casefold() in REFERENCES and not (args.prepare_only or args.select_only)
     if args.require_reference_gain and (args.vibe.casefold() not in REFERENCES or args.prepare_only or args.select_only):
@@ -103,14 +106,14 @@ def arguments(argv):
     return args
 
 
-def training_plan(args, root, concept, config):
+def training_plan(args, root, concept, config, *, mode="turbo"):
     bound = root / "training-config.json"
     saved = read(bound) if bound.exists() else None
     recipes = read(
         Path(__file__).resolve().parents[2] / "configs/anima/study-recipes.json"
     )
     measured = recipes["concepts"].get(concept)
-    if args.search_rates or (
+    if mode != "turbo" or args.search_rates or (
         measured and measured["applies_to_plan_sha256"] != digest(config)
     ):
         measured = None
@@ -307,7 +310,7 @@ def study_panels(spec, concept, root):
     return current, bool(extra)
 
 
-def load_study_spec(args, root):
+def load_study_spec(args, root, profile=None):
     spec = read(args.spec)
     names = {key.casefold(): key for key in spec["concepts"]}
     concept = args.vibe.strip()
@@ -318,7 +321,7 @@ def load_study_spec(args, root):
         raise ValueError("--vibe must name a concept in --spec")
     from .scene_prompts import current_spec
     from .scene_questions import build
-    scenes = current_spec(root / "phrase", concept)
+    scenes = current_spec(root / "phrase", concept, sampling_profile=profile)
     config = dict(effect=build(concept)["rubric"], neutral_ceiling=.35, scene_phrase=True,
                   teachers=[dict(neutral=s["neutral"], seed=s["seed"],
                                  treatments=[t["positive"] for t in s["treatments"]]) for s in scenes["teaching"]])
@@ -329,19 +332,27 @@ def load_study_spec(args, root):
 
 def run(args):
     import torch
-    from ..backends.anima import TurboRuntime
-    from ..cache import TargetCache, prepare_targets
+    from ..model_profiles import load_runtime, model_profile
+    from ..cache import TargetCache
+    from ..native_targets import prepare_targets
     from ..core_source import verify_core
     from ..vibe import validate_manifest
     from particle_sliders.candidate_failure import FileRecord
 
     root = args.out.resolve()
-    spec, concept = load_study_spec(args, root)
+    profile = model_profile(args.model_dir)
+    if args.model_mode and args.model_mode != profile.mode:
+        raise ValueError(f"Requested {args.model_mode} but the prepared model is {profile.mode}")
+    if profile.mode == "non-turbo" and args.require_reference_gain:
+        if args.reference_requested:
+            raise ValueError("Published reference gains require the original Turbo model")
+        args.require_reference_gain = False
+    spec, concept = load_study_spec(args, root, profile)
     config = spec["concepts"][concept]
     groups, always_check_rates = study_panels(spec, concept, root)
     if not 1 <= args.min_teachers <= len(config["teachers"]):
         raise ValueError("--min-teachers exceeds the scene pool")
-    plan = training_plan(args, root, concept, config)
+    plan = training_plan(args, root, concept, config, mode=profile.mode)
     rates, steps = plan["rates"], plan["budget"]
     device = torch.device(args.device)
     if device.type != "cuda":
@@ -352,7 +363,7 @@ def run(args):
         min(1.0, args.gpu_cap_gib * 2**30 / total), device
     )
     torch.backends.cuda.matmul.allow_tf32 = False
-    rt = TurboRuntime(
+    rt = load_runtime(
         args.model_dir, device=args.device, verify=True, checkpointing=True
     )
     try:
@@ -546,7 +557,7 @@ def run(args):
             )
             atomic_json(outcome, measured)
         reference = None
-        if concept.casefold() in REFERENCES:
+        if profile.mode == "turbo" and concept.casefold() in REFERENCES:
             reference = compare_reference(concept, measured["confirmation"], config["effect"],
                                           measure_reference=outputs.with_objective)
             if reference["decision"] == "exceeds_reference" and measured["strength"]["status"] != "pass":
@@ -609,7 +620,7 @@ def main(argv=None):
             score=selection_score(result["confirmation"]),
             outcome=str(root / "outcome.json"),
         )
-        if result.get("vibe", "").casefold() in REFERENCES:
+        if result.get("vibe", "").casefold() in REFERENCES and (root / "reference-comparison.json").is_file():
             summary["role"] = "study_candidate"
             reference_path = root / "reference-comparison.json"
             summary["reference_comparison"] = str(reference_path)

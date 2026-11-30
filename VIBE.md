@@ -317,6 +317,36 @@ anima-vibe-train --vibe 'Final Boss' --model-dir /models/anima-turbo-v11 \
   --out runs/boss --device cuda:0
 ```
 
+### Train on a non-Turbo model
+
+Prepare a separate model directory in the pinned native environment. Give
+`--checkpoint` a local Anima diffusion-model safetensors file with its text
+conditioner. Omit that flag to use the official Anima Base v1.0. Preparation
+reuses the pinned Qwen text encoder, tokenizers and VAE and detects the number
+of transformer blocks in a custom checkpoint.
+
+```sh
+python -m lumen_studio --root models/regular prepare-model --model-mode non-turbo \
+  --checkpoint /path/to/transformer.safetensors
+
+anima-vibe-train --model-mode non-turbo --model-dir models/regular/model \
+  --vibe 'Soft evening light' --out runs/evening-regular
+```
+
+| Model mode | Sampler | Schedule | Denoising steps | CFG | Flow shift |
+| --- | --- | --- | ---: | ---: | ---: |
+| `turbo` (default preparation) | Euler | FlowMatch | 10 | 1 | 3 |
+| `non-turbo` | DPM++ 2M | simple | 35 | 4.5 | 3 |
+
+For another checkpoint's recommended settings, pass `--sampling-steps`,
+`--cfg` and `--shift` to `prepare-model`. The training command's `--steps`
+sets the optimizer update budget. Training and replay read the sampling
+settings from the prepared model directory. At 35 denoising steps, each
+matched teacher seed contributes 70 frozen states across its two trajectories.
+Start a new run directory when changing the checkpoint or sampling settings.
+Use the same `--model-dir` with `anima-vibe-render` to replay a confirmed RAW.
+Non-Turbo confirmation measures the adapter against its own matched OFF images.
+
 At startup three pinned PNGs check the image judge on a coherent portrait, a
 broken drawing and a split frame. The script checks both images in each teacher
 pair. It tries another matched seed for rejected scenes, with eight attempts per

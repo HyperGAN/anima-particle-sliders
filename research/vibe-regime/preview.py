@@ -13,6 +13,7 @@ CODE = Path(__file__).resolve().parent
 sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
 from lumen_studio.contracts import atomic_json  # noqa: E402
+from lumen_studio.model_profiles import sampling  # noqa: E402
 from lumen_studio.particles import ParticleAdapter  # noqa: E402
 from lumen_studio.study.outputs import Outputs, read  # noqa: E402
 from lumen_studio.study.training import arm_path  # noqa: E402
@@ -40,7 +41,7 @@ try:
     rt.mixer.add("preview", adapter)
     try:
         rows = {str(alpha): {c: asdict(out.image(**case["request"], raw=raw["sha256"], variation="preview",
-                                                 gains=[alpha] * 10)) for c, case in cases.items()} for alpha in alphas}
+                                                 gains=[alpha] * sampling(rt).steps)) for c, case in cases.items()} for alpha in alphas}
     finally:
         rt.mixer.close()
     atomic_json(ROOT / "preview" / f"{step}.json", dict(step=step, off={c: v["off"] for c, v in cases.items()}, rows=rows))

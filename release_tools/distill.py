@@ -123,6 +123,8 @@ def collect(runtime, adapter, cache, *, training, tokens_per_case=32):
     captured = 0
     selected = ({("neutral", i) for i in (0, 2, 4, 6)} | {("positive", 9)} if training
                 else {("positive", 1), ("positive", 5), ("neutral", 8)})
+    steps = cache.index.get("identity", {}).get("steps", 10)
+    selected = {(side, round(index * (steps - 1) / 9)) for side, index in selected}
     try:
         for i, name in enumerate(adapter.names):
             def hook(module, args, output, i=i):
@@ -141,7 +143,7 @@ def collect(runtime, adapter, cache, *, training, tokens_per_case=32):
         for shard in cache.index["shards"]:
             for position in range(shard["count"]):
                 record = cache[offset + position]
-                if (record["trajectory"], record["position"]) not in selected:
+                if (record["trajectory"], record.get("step_index", record["position"])) not in selected:
                     continue
                 runtime.predict(record["latent"].to(runtime.device), record["timestep"], record["embedding"])
                 captured += 1

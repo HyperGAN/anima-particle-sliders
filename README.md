@@ -9,6 +9,7 @@ and ParticleGAN 0.12.0. New sessions use `ema_decay=None` and RAW
 training, evaluation, export and inference.
 
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
+- [Train on Anima Base or a custom non-Turbo checkpoint](VIBE.md#train-on-a-non-turbo-model).
 - [Common sessions and direct training](LIFECYCLE.md)
 - [Scoped initialization](docs/explicit-fresh-initialization.md)
 - [Optional HNDL backend](HNDL-CANDIDATE.md)
