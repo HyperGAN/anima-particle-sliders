@@ -6,8 +6,9 @@ import os
 
 from lumen_studio.contracts import atomic_json, digest
 from lumen_studio.study.outputs import read
+from lumen_studio.study.scene_library import CHARACTER_PROFILE_FRAMINGS
 from lumen_studio.study.scene_prompts import (
-    DEFAULT_MODEL, GROUPS, author_scenes, request_batch, writer_target,
+    DEFAULT_MODEL, GROUPS, NEUTRAL_GUIDANCE, author_scenes, request_batch, writer_target,
 )
 
 
@@ -25,7 +26,7 @@ def next_scenes(root, spec, scenes, kept, attempt, limit, extension, provider, p
     if extension["batches"] and extension["batches"][-1]["attempt"] == attempt:
         return extension["batches"][-1]["scenes"]
 
-    framings = tuple(dict.fromkeys(scene["framing"] for scene in spec["teaching"]))
+    framings = CHARACTER_PROFILE_FRAMINGS
     anchors = []
     for index in range(min(limit - len(kept), 12)):
         name = f"teaching-extra-{attempt + 1:06d}-{index + 1:02d}"
@@ -47,6 +48,8 @@ For a new matched scene, change one visual feature at a time and retain the rest
 word for word. Give each neutral scene a clear focal subject and specific framing. Introduce the
 requested effect on the same subject and in the same shot. Use the admitted pairs, when supplied,
 as examples of edit size and clarity. Invent distinct subjects and settings for the new pairs.""")
+    if NEUTRAL_GUIDANCE not in writer["instructions"]:
+        writer["instructions"] += "\n\n" + NEUTRAL_GUIDANCE
     exclusions = [*scenes.values(), *(scene for group in GROUPS[1:] for scene in spec.get(group, []))]
     grid = {group: spec.get(group, []) for group in GROUPS}
     grid.update(vibe=spec["vibe"], teaching=anchors)

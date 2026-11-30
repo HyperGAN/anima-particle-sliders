@@ -132,6 +132,7 @@ def train(
     schedule_horizon=None,
     always_check_rates=False,
     observation_steps=(),
+    preview=None,
     parent=None,
     seed=1,
     parent_full=None,
@@ -146,15 +147,15 @@ def train(
     with (arm / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-                      always_check_rates, observation_steps, parent, seed, parent_full)
+                      always_check_rates, observation_steps, preview, parent, seed, parent_full)
 
 
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-           always_check_rates, observation_steps, parent=None, seed=1, parent_full=None):
+           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
-    if (dest / "failure.json").exists():
+    if preview is None and (dest / "failure.json").exists():
         raise Catastrophe(str(dest / "failure.json"))
     previous = read(cursor) if cursor.exists() else None
     variation = cache.index["identity"]["variation"]
@@ -169,14 +170,24 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
 
     intent = dest / "pending-update.json"
     previous, recovered = recover_pending(dest, previous)
+    observations = dest / ("previews" if preview is not None else phase)
 
     def observe(step, raw, inference=None):
-        result_path = dest / phase / f"{step}.json"
+        result_path = observations / f"{step}.json"
         intermediate = step < end
         result = read(result_path) if result_path.exists() else None
         if result is not None:
             if result["raw"] != asdict(raw) or file_pin(raw.path) != raw:
                 raise ValueError("Saved observation differs from RAW")
+        if preview is not None:
+            if result is None:
+                result = dict(raw=asdict(raw), step=step, pairs=[])
+                try:
+                    result["pairs"] = preview(raw, variation, inference)
+                except (OSError, RuntimeError) as error:
+                    print(f"Checkpoint preview unavailable at update {step}: {type(error).__name__}", flush=True)
+                atomic_json(result_path, result)
+            return result
         if result is None or result.get("integrity_only") and not intermediate:
             cases = panels["rates" if phase == "screen" else "steps"]
             result = outputs.compare(
@@ -222,7 +233,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             )
         return result
 
-    last_result = dest / phase / f"{end}.json"
+    last_result = observations / f"{end}.json"
     if previous and previous["step"] >= end and last_result.exists():
         result = read(last_result)
         if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):

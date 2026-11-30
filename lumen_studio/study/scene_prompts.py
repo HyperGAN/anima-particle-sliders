@@ -14,15 +14,26 @@ from . import scene_library as library
 DEFAULT_MODEL = "google/gemini-flash-latest"
 TARGET = "Anima Turbo v1.1"
 BATCH_SIZE = 3
+NEUTRAL_GUIDANCE = """Use the requested idea as an exclusion when writing the neutral caption.
+Work out which visible details would make a viewer infer that idea. Omit its name, synonyms,
+signature clothing, props, pose, palette, lighting, setting and style when they would signal it.
+Describe only what is visible in the neutral image. Leave out even negated references to those cues.
+Favor a character profile of one ordinary adult in everyday clothing, doing an ordinary activity
+in simple surroundings and neutral lighting. Use a waist-up, three-quarter,
+side-profile, full-length or seated portrait. Keep the face and features that the edit will affect
+readable and unobstructed. Use an object, environment or group as the subject when the requested
+change depends on it. Read the neutral caption on its own and remove any hints of the target."""
+
 BRIEF = """You are the prompt writer for Anima Turbo v1.1, an illustration model running at 512x512,
 10 steps, CFG 1. Translate the user's visual idea into original, adventurous image prompts.
 Anima understands lowercase booru tags with spaces, descriptive natural language, or a mix.
 Use original subjects and designs, adult humans only, and no named artists or copyrighted characters.
-Choose subjects suited to the idea, including landscapes, interiors, objects, animals and groups.
 Choose the language that best conveys each image. Put the important visual evidence early.
 Give the idea a concrete physical or stylistic presence. Honor its scope, count, placement and
 exclusions. Depict the actual thing requested. A costume, print, logo or metaphor only makes
-sense when the user asks for one. Push the effect far enough to read at thumbnail size.
+sense when the user asks for one. Make the effect in each treatment clear at thumbnail size.
+
+""" + NEUTRAL_GUIDANCE + """
 
 The user message contains the idea and scene anchors as JSON data. For each anchor invent a
 neutral starting illustration with an identifiable subject, without the requested change.
@@ -31,6 +42,8 @@ Keep the same shot across each matched pair. Use the same words in the same orde
 camera, composition, subject identity and count, geometry, props and their positions, unless
 the requested idea changes one of those features. Copy those concrete anchors from the
 neutral prompt into each positive and explicit caption. Vary the requested effect itself.
+For a role, replace the ordinary outfit, props or action in the same caption. Depict one
+version of the same person in the same shot.
 For lighting edits keep the room, camera and objects fixed and replace the illumination.
 Choose varied locations and compositions across independent scenes. Vary the visual
 idea itself across candidates; mere synonyms make bad training data. Write every prompt in
@@ -205,7 +218,7 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                     base.update(neutral=row["neutral"], treatments=row["treatments"])
                 grid["prompt_writer"] = saved["prompt_writer"]
                 grid["teaching_sha256"] = digest(grid["teaching"])
-            elif version == library.WRITER_VERSION:
+            elif version in library.SCENE_WRITER_VERSIONS:
                 for group in ("teaching", "search", "ranking", "watched", "confirmation"):
                     for anchor, row in zip(grid[group], validate_rows({"scenes": saved[group]}, grid[group],
                                             teaching=group == "teaching"), strict=True):
@@ -217,29 +230,31 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                 raise ValueError("The saved teaching grid differs from the run specification")
             return saved
 
-        grid = library.spec(vibe, version=library.WRITER_VERSION)
         folder = root / "prompt-rewrites"
         plan_path = folder / "writer.json"
+        plan = None
+        version = library.WRITER_VERSION
         if plan_path.is_file():
             plan = json.loads(plan_path.read_bytes())
             if plan["phrase"] != vibe:
                 raise ValueError("Saved prompt rewrites belong to another phrase")
             writer = plan["writer"]
-            if (plan.get("phrase_version") != library.WRITER_VERSION or
-                    (provider is not None and any(writer.get(k) != v for k, v in provider.writer.items()))):
+            if plan.get("phrase_version") in library.SCENE_WRITER_VERSIONS:
+                version = plan["phrase_version"]
+            else:
                 writer = dict(writer, **writer_target(sampling_profile))
-                if provider is not None:
-                    writer.update(provider.writer)
-                atomic_json(plan_path, dict(phrase=vibe, phrase_version=library.WRITER_VERSION, writer=writer))
         else:
             writer = dict(provider="NanoGPT", model=os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL,
                           **writer_target(sampling_profile))
-            if provider is not None:
-                writer.update(provider.writer)
-            atomic_json(plan_path, dict(phrase=vibe, phrase_version=library.WRITER_VERSION, writer=writer))
+        if provider is not None:
+            writer = dict(writer, **provider.writer)
+        current_plan = dict(phrase=vibe, phrase_version=version, writer=writer)
+        if plan != current_plan:
+            atomic_json(plan_path, current_plan)
+        grid = library.spec(vibe, version=version)
         progress = folder / "progress.json"
         if not progress.is_file():
-            atomic_json(progress, dict(vibe=vibe, phrase_version=library.WRITER_VERSION,
+            atomic_json(progress, dict(vibe=vibe, phrase_version=version,
                                        teaching=[], prompt_writer=writer))
         author_scenes(grid, root, writer, ask)
         atomic_json(path, grid)
@@ -256,6 +271,7 @@ def panel_digest(grid):
 def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                   save_teaching_progress=True, request_context=None):
     folder = root / "prompt-rewrites"
+    version = grid.get("phrase_version", library.WRITER_VERSION)
     served = []
     def captions(row):
         yield row["neutral"]
@@ -279,7 +295,7 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
             if request_context:
                 inputs.update(request_context)
             def receipt_for(request):
-                identity = digest(dict(version=library.WRITER_VERSION, writer=settings, inputs=request))
+                identity = digest(dict(version=version, writer=settings, inputs=request))
                 return folder / (identity + ".json")
 
             # Already-authored batches keep their original content-addressed request keys.
@@ -304,7 +320,7 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                 used.update(" ".join(text.casefold().split()) for text in captions(written))
             served.append(batch["model"])
             if teaching and save_teaching_progress:
-                atomic_json(folder / "progress.json", dict(vibe=grid["vibe"], phrase_version=library.WRITER_VERSION,
+                atomic_json(folder / "progress.json", dict(vibe=grid["vibe"], phrase_version=version,
                             teaching=grid[split][:start + len(group)], prompt_writer=writer))
     grid["prompt_writer"] = dict(writer, served_models=list(dict.fromkeys(served)))
     grid["teaching_sha256"] = digest(grid["teaching"])
@@ -315,7 +331,7 @@ def current_spec(root, vibe, provider=None, *, sampling_profile=None):
     """Keep older teaching images usable while giving them independent evaluation panels."""
     from functools import partial
     saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile)
-    if saved.get("phrase_version") == library.WRITER_VERSION:
+    if saved.get("phrase_version") in library.SCENE_WRITER_VERSIONS:
         return saved
     path = root / "scene-panels-v2.json"
     if path.is_file():
@@ -339,11 +355,8 @@ def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
     writer = dict(spec.get("prompt_writer") or {}, instructions=(
         "Write one standalone illustration prompt for an OFF evaluation scene. Use the supplied "
         "shot framing but choose a different everyday subject, action and setting from the rejected "
-        "captions. Describe only what should be visible. Omit the requested vibe, its synonyms, "
-        "associated props, costumes and lighting, and any negative instructions naming those cues. "
-        "For a character role, show an ordinary adult with the relevant body area unobstructed. "
-        "Use clear anatomy and simple composition. Match response_schema exactly. The neutral field "
-        "must contain one plain string that can be used directly as an image prompt."
+        "captions. Match response_schema exactly. The neutral field must contain one plain string "
+        "that can be used directly as an image prompt.\n\n" + NEUTRAL_GUIDANCE
     ))
     writer.setdefault("model", os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL)
     if provider is not None:

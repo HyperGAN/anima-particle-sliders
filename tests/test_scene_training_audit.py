@@ -89,6 +89,52 @@ def test_collection_cap_shared_off_and_resume(regime, tmp_path, monkeypatch):
     assert result["kept"]["hall"]["seed"] == 1 + 104729 * 2
 
 
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_collection_screens_sixteen_starts_before_any_treatment(regime, tmp_path, interrupt):
+    spec = dict(vibe="fixture", teaching=[
+        dict(id=str(index), framing="wide", seed=index + 1, neutral=f"off-{index}",
+             treatments=[dict(positive=f"on-{index}-{variant}", explicit="cue") for variant in range(3)])
+        for index in range(18)
+    ])
+    events = []
+
+    def image(prompt, seed):
+        nonlocal interrupt
+        if prompt.startswith("on-"):
+            assert sum(event == "approved" for event in events) == 16
+            assert prompt.split("-")[1] not in ("0", "1")
+            if interrupt:
+                interrupt = False
+                raise OSError("render interrupted")
+        events.append(prompt)
+        path = tmp_path / prompt
+        path.write_text(prompt)
+        return file_pin(path)
+
+    def baseline(ref):
+        status = "ambiguous" if Path(ref["path"]).name in ("off-0", "off-1") else "pass"
+        if status == "pass":
+            events.append("approved")
+        return dict(effect=.1, broken=.02, structure=status)
+
+    def measure(off, on, before):
+        return dict(original=.1, boss=.9, quality=.9, matched=.9, case=.7,
+                    baseline_structure="pass", candidate_structure="pass")
+
+    with ThreadPoolExecutor(4) as pool:
+        out = SimpleNamespace(root=tmp_path, image=image)
+        reader = SimpleNamespace(single=baseline, measure=measure)
+        if interrupt:
+            with pytest.raises(OSError, match="render interrupted"):
+                regime.collect(out, spec, pool, reader)
+            assert len(read(tmp_path / "teacher-rounds.json")["starting_images"]) == 16
+        result = regime.collect(out, spec, pool, reader)
+    assert len(result["kept"]) == 16
+    assert sum(event.startswith("off-") for event in events) == 18
+    assert sum(event.startswith("on-") for event in events) == 48
+    assert sum(row["options"] == [] for row in result["record"]) == 2
+
+
 def test_default_collection_replaces_exhausted_scenes_and_keeps_admitted_teachers(regime, tmp_path, monkeypatch):
     import teacher_extension
 
@@ -117,9 +163,11 @@ def test_default_collection_replaces_exhausted_scenes_and_keeps_admitted_teacher
 
     authored = []
     def ask(writer, inputs, *, provider):
+        assert teacher_extension.NEUTRAL_GUIDANCE in writer["instructions"]
         assert {"held-out composition", "qualified plain", "exhausted plain"} <= set(inputs["previous_neutrals_to_avoid"])
         assert inputs["admitted_pair_examples"][0]["neutral"] == "qualified plain"
         (anchor,) = inputs["scenes"]
+        assert "portrait" in anchor["framing"]
         authored.append(anchor["id"])
         prefix = f"new {len(authored)}"
         return writer["model"], {"scenes": [
@@ -170,13 +218,17 @@ def test_empty_teacher_batch_relaxes_vibe_and_keeps_other_checks(regime):
 @pytest.mark.parametrize("peak", [.3, 3.4])
 def test_scene_search_brackets_real_peak_and_excludes_failed_strengths(regime, tmp_path, peak):
     def panel(pool, cases, alpha):
-        return dict(status="fail" if alpha >= 4 else "pass", score=1 if alpha >= 4 else 1 / (1 + abs(peak-alpha)))
+        score = 1 if alpha >= 4 else .8 / (1 + abs(peak-alpha))
+        row = dict(baseline_structure="pass", candidate_structure="fail" if alpha >= 4 else "pass",
+                   original=.1, boss=.1 + score)
+        return dict(status="fail", working=0, rows={case: row for case in cases})
     result = regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel), 448,
                            {"sha256": "weights"}, {"case": "OFF"})
     assert result["alpha"] == pytest.approx(peak, abs=1/32)
-    with pytest.raises(Unmeasured, match="No intact strength"):
-        regime.search(tmp_path, lambda *a: None, None, SimpleNamespace(panel=lambda *a: dict(status="pass", score=0.)),
-                      448, {"sha256": "different weights"}, {"case": "OFF"})
+    assert result["working"] == 0
+    missing = regime.search(tmp_path, lambda *a: None, None, SimpleNamespace(panel=lambda *a: dict(status="unmeasured")),
+                            448, {"sha256": "different weights"}, {"case": "OFF"})
+    assert missing["alpha"] is None and all(score is None for _, score in missing["trials"])
 
 
 def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path, monkeypatch):
@@ -218,7 +270,8 @@ def test_provider_normalizes_typed_scores_and_retries_transients(monkeypatch, tm
         assert working_score.DrawingReader(tmp_path, provider=provider).tile(b"x") is None
 
 
-def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path, monkeypatch):
+@pytest.mark.parametrize("preview_only", [False, True])
+def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path, monkeypatch, preview_only):
     rates = dict(g=.01, d=.02, particle=.03)
     arm = training.arm_path(tmp_path, rates)
     cache = SimpleNamespace(index=dict(identity={"variation": "scene"}, fingerprint="cache"))
@@ -245,9 +298,22 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
     def compare(cases, variation, raw, alpha, profile, *, owner, integrity_only):
         watched.append((Path(raw.path).name, integrity_only))
         return dict(raw=asdict(raw), mean_gain=.3, status="pass")
+    def preview(raw, variation, owner):
+        watched.append(Path(raw.path).name)
+        if Path(raw.path).name == "RAW3":
+            raise RuntimeError("sample render failed")
+        return []
     outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
-    result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4)
-    assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
+    if preview_only:
+        atomic_json(arm / "failure.json", {"step": 3})
+    result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4,
+                            preview=preview if preview_only else None)
+    if preview_only:
+        assert watched == ["RAW3", "RAW5", "RAW7"]
+        assert read(arm / "previews/3.json")["pairs"] == []
+        assert read(arm / "failure.json") == {"step": 3}
+    else:
+        assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
     assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
     assert read(arm / "updates/000003.json")["raw"] == asdict(owner.entry_RAW)
 
@@ -269,7 +335,8 @@ def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
     assert all(v is None for a, v in read(tmp_path / "strengths-reservation.json")["trials"] if a > 1)
 
 
-def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["fixed", "searched", "all_damaged"])
+def test_regime_exports_weights_independently_of_qualification(regime, tmp_path, monkeypatch, mode):
     """Exercise the live driver's training, search, verification and continuation boundaries."""
     from contextlib import contextmanager
     from PIL import Image
@@ -281,22 +348,25 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
     scenes["teaching"] = [dict(base, treatments=[dict(positive="evening kitchen", explicit="glowing kitchen")])]
     spec = dict(vibe=phrase, **scenes)
     model = dict(model="turbo fixture")
-    from lumen_studio.model_profiles import TURBO
-    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: TURBO)
+    from lumen_studio.model_profiles import non_turbo
+    profile = non_turbo()
+    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: profile)
     monkeypatch.setattr("lumen_studio.provenance.model_identity", lambda _: model)
-    runtime = SimpleNamespace(close=lambda: None, identity=model)
+    runtime = SimpleNamespace(close=lambda: None, identity=model, sampling=profile)
     observed = []
     monkeypatch.setattr(regime, "current_spec", lambda *a, **kw: spec)
     monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
     monkeypatch.setattr(regime, "LIMIT", 1)
     monkeypatch.setattr(regime.FrameIntegrity, "calibrate", lambda _: {"passed": True})
     def picture(self, prompt, seed, **kwargs):
+        if prompt == "watched" and kwargs.get("raw"):
+            assert kwargs["gains"] == [1.0] * profile.steps
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
-    monkeypatch.setattr(regime.WatchedOutputs, "image", picture)
+    monkeypatch.setattr(regime.Outputs, "image", picture)
     monkeypatch.setattr(regime.SceneReader, "single", lambda *a: dict(effect=.1, structure="pass", broken=0.))
-    failed = set()
+    failed = {"search"} if mode == "all_damaged" else set()
     def measure(self, off, on, baseline):
         group = Path(off["path"]).stem
         observed.append(group)
@@ -308,32 +378,46 @@ def test_verification_failure_keeps_previous_export(regime, tmp_path, monkeypatc
         return "scene targets"
     monkeypatch.setattr(regime, "add_boss_scenes", targets)
     def train(out, cache, panels, rates, updates, phase, **kw):
-        assert cache == "scene targets" and panels["steps"][0]["prompt"] == "watched"
+        assert cache == "scene targets" and not panels
         asked = regime.questions.build(phrase)["effect"]
         assert out.score_state == asked["state"] and out.rubric == asked["questions"]["effect"]
-        assert panels["steps"][0]["off"]["judgment"]["score"] == .1
         weights = tmp_path / f"raw{updates}.safetensors"
         weights.write_bytes(f"step {updates}".encode())
         raw = asdict(file_pin(weights))
+        (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
+        assert preview["case"] == "watched" and preview["seed"] == 17 and preview["strength"] == 1.0
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
-        return dict(raw=raw, status="pass")
+        return dict(raw=raw, pairs=[preview])
     monkeypatch.setattr(regime, "train", train)
     @contextmanager
     def load(rt, out, updates, raw):
         yield lambda cases, alpha: {k: asdict(out.image("on-" + k, c["seed"])) for k, c in cases.items()}
     monkeypatch.setattr(regime, "loaded", load)
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
+    monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "0" if mode == "fixed" else "1")
     regime.run(tmp_path, phrase)
     result = read(tmp_path / "result.json")
-    assert result["confirmation"]["status"] == "pass" and result["updates"] == 7
+    if mode == "fixed":
+        assert result["alpha"] == 1.0 and result["strength_mode"] == "fixed" and result["updates"] == 7
+        assert (tmp_path / "slider" / "samples.jpg").is_file()
+        assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
+        assert observed == ["kitchen"]
+        return
+    if mode == "all_damaged":
+        assert result["alpha"] == 1.0 and result["qualification"]["status"] == "failed"
+        assert result["damaged_strengths"] and set(result["damaged_strengths"]) == {alpha for alpha, _ in result["trials"]}
+        assert "confirmation" not in observed
+        assert (tmp_path / "slider" / "samples.jpg").is_file()
+        return
+    assert result["confirmation"]["status"] == "pass" and result["qualification"]["status"] == "passed" and result["updates"] == 7
     assert "kitchen" in observed and "confirmation" in observed
     failed.add("confirmation")
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "11")
-    with pytest.raises(Unmeasured, match="failed confirmation"):
-        regime.run(tmp_path, phrase)
-    assert read(tmp_path / "result.json") == result
-    assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(result["slider"])
+    regime.run(tmp_path, phrase)
+    failed_fit = read(tmp_path / "result.json")
+    assert failed_fit["qualification"]["status"] == "failed" and failed_fit["updates"] == 11
+    assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(failed_fit["slider"])
     assert read(tmp_path / "verification/11/confirmation.json")["status"] == "fail"
 
 
@@ -401,36 +485,27 @@ def test_migrated_scene_cache_is_visible_to_distillation_and_legacy_cache_is_ret
     assert read(archived / "index.json") == {"method": "legacy"}
 
 
-def test_search_pauses_and_recovers_legacy_incomplete_reservation(regime, tmp_path):
+def test_search_keeps_legacy_receipts_and_continues_past_missing_readings(regime, tmp_path):
     calls = []
-    status = "unmeasured"
     def panel(pool, cases, alpha):
         calls.append(alpha)
-        return dict(status=status if alpha == 1.25 else "pass", score=1 / (1 + abs(alpha - 1.25)))
+        if alpha == 1.25:
+            raise Unmeasured("probe did not finish")
+        row = dict(baseline_structure="pass", candidate_structure="pass",
+                   original=.1, boss=.1 + .8 / (1 + abs(alpha - 1.25)))
+        return dict(status="pass", working=1, rows={case: row for case in cases})
     def run():
         return regime.search(tmp_path, lambda cases, alpha: alpha, None, SimpleNamespace(panel=panel),
                              448, {"sha256": "raw"}, {"scene": "source"})
-    with pytest.raises(Unmeasured, match="1.25"):
-        run()
-    assert calls == [1., .75, 1.25]
+    first = run()
+    assert first["alpha"] is not None and dict(first["trials"])[1.25] is None
+    assert 2.0 in calls
     folder, = (tmp_path / "search").iterdir()
-    reservation = folder / "selection.json"
-    assert not reservation.exists()
-    # Reproduce a frozen old-format selection with a missing refusal receipt.
-    status = "fail"
-    run()
-    (folder / (float(1.25).hex() + ".json")).unlink()
+    legacy = folder / "selection.json"
+    atomic_json(legacy, {"selection": "historic"})
     calls.clear()
-    status = "unmeasured"
-    with pytest.raises(Unmeasured, match="1.25"):
-        run()
-    assert calls == [1.25] and not reservation.exists()
-    status = "pass"
-    calls.clear()
-    assert run()["alpha"] == 1.25
-    assert calls[0] == 1.25 and 1. not in calls
-    calls.clear()
-    assert run()["alpha"] == 1.25 and not calls
+    assert run() == first and not calls
+    assert read(legacy) == {"selection": "historic"}
 
 
 def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, monkeypatch):
@@ -452,9 +527,9 @@ def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, 
         for _ in range(3):
             with pytest.raises(Unmeasured):
                 regime.collect(out, spec, pool, reader, 1)
-            assert renders == [("before", 7), ("after", 7)]
+            assert renders == [("before", 7)]
             receipt = read(tmp_path / "teacher-rounds.json")
-            assert [r["attempt"] for r in receipt["record"]] == [0]
+            assert [r["attempt"] for r in receipt["unmeasured_starts"]] == [0]
         baseline.update(structure="pass", broken=.05, effect=.1)
         result = regime.collect(out, spec, pool, reader, 1)
     assert len(renders) == 2 and read(tmp_path / "teacher-rounds.json") == result
@@ -626,50 +701,11 @@ def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retr
         reader.baseline_cases([scene])
     cases = {"coast": dict(off=asdict(record), baseline=dict(effect=.1, broken=.03, structure="pass"))}
     with ThreadPoolExecutor(1) as pool:
-        assert reader.panel(pool, cases, {"coast": asdict(record)}, confirmation=True)["status"] == "fail"
+        assert reader.panel(pool, cases, {"coast": asdict(record)}, confirmation=True)["status"] == "unmeasured"
     integrity["checks"]["broken_structure"] = None
     assert reader.single(asdict(record))["structure"] == "unmeasured"
     with pytest.raises(RuntimeError, match="Unmeasured OFF"):
         reader.baseline_cases([scene])
-
-
-@pytest.mark.parametrize("paired, expected", [("pass", "pass"), ("fail", "fail"),
-                                             ("ambiguous", "fail"), ("unmeasured", "unmeasured")])
-def test_watched_ambiguity_needs_a_calibrated_independent_reading(regime, tmp_path, monkeypatch, paired, expected):
-    import copy
-    off, on = tmp_path / "off", tmp_path / "on"
-    off.write_bytes(b"source")
-    on.write_bytes(b"candidate")
-    reading = dict(status="unmeasured", checks={"broken_structure": .65})
-    row = dict(status="unmeasured", integrity_only=True, mean_gain=None, pairs=[dict(
-        case={"off": {"output": asdict(file_pin(off))}}, on={"output": asdict(file_pin(on)), "integrity": reading})])
-    monkeypatch.setattr(regime.Outputs, "compare", lambda *a, **k: copy.deepcopy(row))
-    out = object.__new__(regime.WatchedOutputs)
-    out.root = tmp_path
-    asked = []
-    def review(source, candidate):
-        asked.append((source.sha256, candidate.sha256))
-        return {"status": paired}
-    out.integrity = SimpleNamespace(calibrate_watched_pair=lambda: {"passed": False}, watched_pair=review)
-    with pytest.raises(Unmeasured, match="calibration"):
-        out.compare()
-    assert not asked
-    out.integrity.calibrate_watched_pair = lambda: {"passed": True}
-    if expected == "unmeasured":
-        with pytest.raises(Unmeasured):
-            out.compare()
-    else:
-        result = out.compare()
-        assert result["status"] == expected
-        evidence = result["pairs"][0]["on"]["integrity"]
-        assert evidence["single_status"] == "unmeasured" and evidence["paired_review"]["status"] == paired
-    assert asked == [(file_hash(off), file_hash(on))]
-    row["pairs"][0]["on"]["integrity"]["checks"]["broken_structure"] = None
-    with pytest.raises(Unmeasured):
-        out.compare()
-    assert len(asked) == 1
-    row["status"] = "fail"
-    assert out.compare()["status"] == "fail" and len(asked) == 1
 
 
 def test_watched_pair_calibration_requires_changed_intact_and_both_fault_fixtures(regime, tmp_path, monkeypatch):

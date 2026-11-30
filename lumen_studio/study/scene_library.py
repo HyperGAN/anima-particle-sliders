@@ -75,12 +75,20 @@ WARDROBE_VERSION = "wardrobe-v0"
 CHARACTER_VERSION = "literal-v1"
 PHRASE_VERSION = "literal-scene-v2"
 LEGACY_WRITER_VERSION = "anima-writer-v1"
-WRITER_VERSION = "anima-scene-writer-v2"
+SCENE_WRITER_V2 = "anima-scene-writer-v2"
+WRITER_VERSION = "anima-scene-writer-v3"
+SCENE_WRITER_VERSIONS = (SCENE_WRITER_V2, WRITER_VERSION)
+CHARACTER_PROFILE_FRAMINGS = (
+    "three-quarter waist-up portrait", "half-body portrait", "side-profile chest-up portrait",
+    "full-length portrait", "seated medium portrait",
+)
 
 
-def scene_grid(vibe):
-    framings = ("wide establishing shot", "medium shot", "close view", "overhead view", "ground-level view")
-    grid = dict(vibe=vibe, phrase_version=WRITER_VERSION)
+def scene_grid(vibe, *, version=WRITER_VERSION):
+    framings = CHARACTER_PROFILE_FRAMINGS
+    if version == SCENE_WRITER_V2:
+        framings = ("wide establishing shot", "medium shot", "close view", "overhead view", "ground-level view")
+    grid = dict(vibe=vibe, phrase_version=version)
     index = 0
     for group, count in (("teaching", TEACHING), ("watched", WATCHED), ("search", 4),
                          ("ranking", 8), ("confirmation", CONFIRMATION)):
@@ -136,8 +144,8 @@ def scenes(vibe=None, *, version=PHRASE_VERSION):
 
 def spec(vibe, *, version=PHRASE_VERSION):
     """Build the reference grid. The native trainer fills writer-version teaching rows from its receipts."""
-    if version == WRITER_VERSION:
-        return scene_grid(vibe)
+    if version in SCENE_WRITER_VERSIONS:
+        return scene_grid(vibe, version=version)
     rows = list(scenes() if version == LEGACY_WRITER_VERSION else scenes(vibe, version=version))
     assert len(rows) == TEACHING + CONFIRMATION + WATCHED and len({r["id"] for r in rows}) == len(rows)
     plain = lambda row: {k: v for k, v in row.items() if k != "treatments"}  # noqa: E731
