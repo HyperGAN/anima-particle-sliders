@@ -100,6 +100,19 @@ def scene_grid(vibe, *, version=WRITER_VERSION):
     return grid
 
 
+def character_panels(vibe):
+    """Evaluation panels for a character role taught on the wardrobe grid.
+
+    The teaching rows change one person's clothing in a fixed sentence. Measure the slider on
+    people it never saw, drawn the same way: four to pick the strength, then separate ranking
+    and confirmation groups.
+    """
+    grid = spec(vibe, version=WARDROBE_VERSION)
+    held_out = grid["confirmation"]
+    return dict(vibe=vibe, watched=grid["watched"], search=held_out[:4], ranking=held_out[4:8],
+                confirmation=held_out[8:])
+
+
 def legacy_treatments(vibe, version):
     if version == CHARACTER_VERSION:
         return [
