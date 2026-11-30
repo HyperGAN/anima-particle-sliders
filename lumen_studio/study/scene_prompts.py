@@ -136,9 +136,11 @@ def distinct_baselines(rows, used):
 
 
 def generate_batch(writer, inputs, ask, *, used=()):
+    request = inputs
     for attempt in range(3):
+        reply = None
         try:
-            model, reply = ask(writer, inputs)
+            model, reply = ask(writer, request)
             rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching")
             return dict(model=model, scenes=check_new_captions(distinct_baselines(rows, used), inputs["idea"], used))
         except HTTPError as error:
@@ -147,6 +149,18 @@ def generate_batch(writer, inputs, ask, *, used=()):
         except (OSError, ValueError) as error:
             if attempt == 2:
                 raise RuntimeError(f"Anima prompt writer could not complete the batch: {error}") from error
+            if isinstance(error, ValueError):
+                request = dict(inputs, validation_retry={
+                    "attempt": attempt + 2, "rejection": str(error),
+                    "instructions": "Write a fresh batch for the supplied IDs. Use new subjects, locations "
+                                    "and compositions. The previous neutrals are exclusion examples. "
+                                    "Return the requested JSON only.",
+                })
+                if isinstance(reply, dict) and isinstance(reply.get("scenes"), list):
+                    request["rejected_neutrals_to_avoid"] = [
+                        row["neutral"] for row in reply["scenes"]
+                        if isinstance(row, dict) and isinstance(row.get("neutral"), str)
+                    ]
         time.sleep(2 ** attempt)
 
 

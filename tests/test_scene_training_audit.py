@@ -275,6 +275,26 @@ def test_prompt_provider_recovers_custom_transport_and_fenced_response(monkeypat
     assert len(calls) == 2 and reply["scenes"][0]["id"] == "x"
 
 
+def test_prompt_writer_retries_a_repeated_baseline_with_feedback(monkeypatch):
+    from lumen_studio.study import scene_prompts as writer
+
+    inputs = dict(idea="mage", split="search", scenes=[dict(id="x")])
+    repeated = "An adult in a greenhouse"
+    fresh = "An empty tile workshop with an open side door"
+    monkeypatch.setattr(writer.time, "sleep", lambda _: None)
+
+    def ask(_, request):
+        if request is inputs:
+            return "fixture", dict(scenes=[dict(id="x", neutral=repeated)])
+        assert "repeated a baseline" in request["validation_retry"]["rejection"]
+        assert request["rejected_neutrals_to_avoid"] == [repeated]
+        return "fixture", dict(scenes=[dict(id="x", neutral=fresh)])
+
+    result = writer.generate_batch({}, inputs, ask, used={repeated.casefold()})
+    assert result["scenes"] == [dict(id="x", neutral=fresh)]
+    assert "validation_retry" not in inputs
+
+
 def test_study_cli_authors_unlisted_phrase_and_honors_explicit_spec(monkeypatch, tmp_path):
     from lumen_studio.study import cli, scene_prompts
     phrase = "soft evening light"
