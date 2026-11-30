@@ -32,7 +32,7 @@ from scene_score import SceneReader
 from slider_export import export_slider, expose_targets
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
-    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, select_teachers,
+    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, select_teachers, unmeasured_attempt,
 )
 
 VERSION = "matched-scene-v2"
@@ -52,26 +52,32 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     if prior and prior["vibe"] != spec["vibe"]:
         raise ValueError("Teacher rounds belong to a different phrase")
     rounds = prior.get("record", [])
+    starts = prior.get("starting_images", [])
+    awaiting = prior.get("unmeasured_starts", [])
     admission = prior.get("admission")
     if admission is not None and admission["batch_size"] != batch_size:
         raise ValueError("Teacher admission batch size changed across continuation")
     retained = prior.get("kept") if admission is not None else None
 
+    def starting_status(baseline):
+        if (baseline["structure"] == "unmeasured" or baseline["effect"] is None or baseline["broken"] is None):
+            return "unmeasured"
+        if baseline["structure"] != "pass" or baseline["effect"] > MAX_NEUTRAL_SCORE or baseline["broken"] > .5:
+            return "rejected"
+        return "accepted"
+
     def measure_rows(rows, *, retry=False):
         # Each neutral is read once, regardless of how many treatments share it.
-        baselines = {id(row): pool.submit(reader.single, row["neutral"]) for row in rows}
+        baselines = {id(row): pool.submit(reader.single, row["neutral"]) for row in rows if "baseline" not in row}
         jobs = []
         for row in rows:
-            baseline = baselines[id(row)].result()
+            baseline = row["baseline"] if "baseline" in row else baselines[id(row)].result()
             for option in row["options"]:
                 if retry and option.get("reading_status") != "unmeasured":
                     continue
-                if (baseline["structure"] != "pass" or baseline["effect"] is None
-                        or baseline["effect"] > MAX_NEUTRAL_SCORE or baseline["broken"] is None
-                        or baseline["broken"] > .5):
-                    unknown = (baseline["structure"] == "unmeasured" or baseline["effect"] is None
-                               or baseline["broken"] is None)
-                    option.update(reading_status="unmeasured" if unknown else "rejected",
+                status = starting_status(baseline)
+                if status != "accepted":
+                    option.update(reading_status=status,
                                   original=baseline["effect"], baseline_structure=baseline["structure"],
                                   off_broken=baseline["broken"], candidate_structure=None, quality=None,
                                   boss=None, matched=None, case=None)
@@ -87,7 +93,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         return select_teachers(rounds, scenes, limit=LIMIT, minimum_score=minimum_score, retained=retained)
 
     def receipt(kept):
-        result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept)
+        result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept,
+                      starting_images=starts, unmeasured_starts=awaiting)
         if admission is not None:
             result["admission"] = admission
         return result
@@ -99,56 +106,89 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     legacy = bool(prior) and prior.get("selection") != selection
     if legacy and prior.get("selection", {}).get("protocol") == VERSION:
         raise ValueError("The teaching specification changed under this run")
-    pending = [row for row in rounds if legacy or any(
-        o.get("reading_status") == "unmeasured" for o in row["options"])]
+    pending = [row for row in rounds if row["options"] and (legacy or any(
+        o.get("reading_status") == "unmeasured" for o in row["options"]))]
     if pending:
         measure_rows(pending, retry=not legacy)
     kept = selected()
     if attempts is None and admission is None:
         admission = dict(batch_size=batch_size, attempts=0, admitted=0, minimum_score=round(MIN_VIBE_SCORE * 100),
                          changes=[])
-    result = receipt(kept)
-    attempt = max((row.get("attempt", 0) for row in rounds), default=-1) + 1
+    attempt = max((row.get("attempt", 0) for row in (*rounds, *starts, *awaiting)), default=-1) + 1
     if pending:
-        atomic_json(progress, result)
+        atomic_json(progress, receipt(kept))
         # An unresolved image in an otherwise measured round can be a persistent ambiguity.
         # A completely unanswered last round is the outage that originally paused collection.
-        last_options = (o for row in rounds if row.get("attempt", 0) == attempt - 1 for o in row["options"])
-        if len(result["kept"]) < LIMIT and all(o["reading_status"] == "unmeasured" for o in last_options):
+        latest = [row for row in rounds if row.get("attempt", 0) == attempt - 1]
+        if len(kept) < LIMIT and latest and all(unmeasured_attempt(row) for row in latest):
             raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
-    while len(result["kept"]) < LIMIT and (attempts is None or attempt < attempts):
-        if attempt == 0 or (attempts is not None and not extension["batches"]):
-            candidates = [s for s in scenes.values() if s["id"] not in result["kept"]]
-        else:
-            limit = LIMIT
-            if admission is not None:
-                remaining = admission["batch_size"] - admission["attempts"]
-                limit = min(limit, len(kept) + remaining)
-            candidates = next_scenes(root, spec, scenes, kept, attempt, limit, extension,
-                                     provider, sampling(getattr(out, "runtime", None)))
-            scenes.update((scene["id"], scene) for scene in candidates)
-        rows = []
-        for scene in candidates:
-            seed = scene["seed"] + 104729 * attempt
-            neutral = asdict(out.image(scene["neutral"], seed))
-            options = [dict(t, image=asdict(out.image(t["positive"], seed))) for t in scene["treatments"]]
-            rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
-                             neutral=neutral, options=options))
-        measure_rows(rows)
+
+    def admit(rows):
+        nonlocal kept
         if admission is None:
             rounds.extend(rows)
             kept = selected()
         else:
             kept = adaptive_selection(admission, rounds, rows, scenes, kept, LIMIT)
-        result = receipt(kept)
-        atomic_json(progress, result)
-        if all(o["reading_status"] == "unmeasured" for row in rows for o in row["options"]):
-            raise Unmeasured("Teacher round was unmeasured; resume to retry the saved images")
+
+    def admit_starts(rows, readings):
+        nonlocal awaiting
+        for row, reading in zip(rows, readings, strict=True):
+            row["baseline"] = reading.result()
+            row["starting_status"] = starting_status(row["baseline"])
+        if all(unmeasured_attempt(row) for row in rows):
+            awaiting = rows
+            atomic_json(progress, receipt(kept))
+            raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
+        awaiting = []
+        starts.extend(row for row in rows if row["starting_status"] == "accepted")
+        admit([row for row in rows if row["starting_status"] != "accepted"])
+        atomic_json(progress, receipt(kept))
+
+    if awaiting and len(kept) < LIMIT:
+        admit_starts(awaiting, [pool.submit(reader.single, row["neutral"]) for row in awaiting])
+    while len(kept) < LIMIT:
+        needed = LIMIT - len(kept)
+        if len(starts) >= needed:
+            rows = starts[:needed]
+            for row in rows:
+                scene = scenes[row["scene"]]
+                row["options"] = [dict(t, image=asdict(out.image(t["positive"], row["seed"])))
+                                  for t in scene["treatments"]]
+            measure_rows(rows)
+            del starts[:needed]
+            admit(rows)
+            atomic_json(progress, receipt(kept))
+            if all(unmeasured_attempt(row) for row in rows):
+                raise Unmeasured("Teacher treatments were unmeasured; resume to retry the saved images")
+            print(f"Teacher round {attempt}: {len(kept)}/{LIMIT} scenes qualified", flush=True)
+            continue
+        if attempts is not None and attempt >= attempts:
+            break
+
+        staged = {row["scene"] for row in starts}
+        unavailable = set(kept) | staged
+        if attempts is None:
+            unavailable.update(row["scene"] for row in rounds)
+        gap = needed - len(starts)
+        candidates = [scene for scene in spec["teaching"] if scene["id"] not in unavailable][:gap]
+        if not candidates:
+            candidates = next_scenes(root, spec, scenes, kept, attempt, LIMIT - len(starts), extension,
+                                     provider, sampling(getattr(out, "runtime", None)))
+            scenes.update((scene["id"], scene) for scene in candidates)
+        rows, readings = [], []
+        for scene in candidates:
+            seed = scene["seed"] + 104729 * attempt
+            neutral = asdict(out.image(scene["neutral"], seed))
+            rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
+                             neutral=neutral, options=[]))
+            readings.append(pool.submit(reader.single, neutral))
+        admit_starts(rows, readings)
         attempt += 1
-        print(f"Teacher round {attempt}: {len(result['kept'])}/{LIMIT} scenes qualified", flush=True)
-    if len(result["kept"]) < LIMIT:
+    result = receipt(kept)
+    if len(kept) < LIMIT:
         atomic_json(progress, result)
-        raise RuntimeError(f"Only {len(result['kept'])}/{LIMIT} scenes qualified after {attempt} teacher rounds")
+        raise RuntimeError(f"Only {len(kept)}/{LIMIT} scenes qualified after {attempt} teacher rounds")
     atomic_json(path, result)
     return result
 

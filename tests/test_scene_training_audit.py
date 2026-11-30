@@ -89,6 +89,52 @@ def test_collection_cap_shared_off_and_resume(regime, tmp_path, monkeypatch):
     assert result["kept"]["hall"]["seed"] == 1 + 104729 * 2
 
 
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_collection_screens_sixteen_starts_before_any_treatment(regime, tmp_path, interrupt):
+    spec = dict(vibe="fixture", teaching=[
+        dict(id=str(index), framing="wide", seed=index + 1, neutral=f"off-{index}",
+             treatments=[dict(positive=f"on-{index}-{variant}", explicit="cue") for variant in range(3)])
+        for index in range(18)
+    ])
+    events = []
+
+    def image(prompt, seed):
+        nonlocal interrupt
+        if prompt.startswith("on-"):
+            assert sum(event == "approved" for event in events) == 16
+            assert prompt.split("-")[1] not in ("0", "1")
+            if interrupt:
+                interrupt = False
+                raise OSError("render interrupted")
+        events.append(prompt)
+        path = tmp_path / prompt
+        path.write_text(prompt)
+        return file_pin(path)
+
+    def baseline(ref):
+        status = "ambiguous" if Path(ref["path"]).name in ("off-0", "off-1") else "pass"
+        if status == "pass":
+            events.append("approved")
+        return dict(effect=.1, broken=.02, structure=status)
+
+    def measure(off, on, before):
+        return dict(original=.1, boss=.9, quality=.9, matched=.9, case=.7,
+                    baseline_structure="pass", candidate_structure="pass")
+
+    with ThreadPoolExecutor(4) as pool:
+        out = SimpleNamespace(root=tmp_path, image=image)
+        reader = SimpleNamespace(single=baseline, measure=measure)
+        if interrupt:
+            with pytest.raises(OSError, match="render interrupted"):
+                regime.collect(out, spec, pool, reader)
+            assert len(read(tmp_path / "teacher-rounds.json")["starting_images"]) == 16
+        result = regime.collect(out, spec, pool, reader)
+    assert len(result["kept"]) == 16
+    assert sum(event.startswith("off-") for event in events) == 18
+    assert sum(event.startswith("on-") for event in events) == 48
+    assert sum(row["options"] == [] for row in result["record"]) == 2
+
+
 def test_default_collection_replaces_exhausted_scenes_and_keeps_admitted_teachers(regime, tmp_path, monkeypatch):
     import teacher_extension
 
@@ -479,9 +525,9 @@ def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, 
         for _ in range(3):
             with pytest.raises(Unmeasured):
                 regime.collect(out, spec, pool, reader, 1)
-            assert renders == [("before", 7), ("after", 7)]
+            assert renders == [("before", 7)]
             receipt = read(tmp_path / "teacher-rounds.json")
-            assert [r["attempt"] for r in receipt["record"]] == [0]
+            assert [r["attempt"] for r in receipt["unmeasured_starts"]] == [0]
         baseline.update(structure="pass", broken=.05, effect=.1)
         result = regime.collect(out, spec, pool, reader, 1)
     assert len(renders) == 2 and read(tmp_path / "teacher-rounds.json") == result

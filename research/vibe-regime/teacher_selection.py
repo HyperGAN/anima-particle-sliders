@@ -52,12 +52,18 @@ def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE
     return kept
 
 
+def unmeasured_attempt(row):
+    return row.get("starting_status") == "unmeasured" or (
+        bool(row["options"]) and all(option["reading_status"] == "unmeasured" for option in row["options"])
+    )
+
+
 def adaptive_selection(state, prior_rounds, new_rows, scenes, kept, limit):
     """Consume measured scene attempts and relax only a batch with zero new admissions."""
     for row in new_rows:
         row["chosen"] = None
         prior_rounds.append(row)
-        if len(kept) == limit or all(o["reading_status"] == "unmeasured" for o in row["options"]):
+        if len(kept) == limit or unmeasured_attempt(row):
             continue
         state["attempts"] += 1
         updated = select_teachers([row], scenes, limit - len(kept),
