@@ -14,7 +14,12 @@ def main():
     parser = argparse.ArgumentParser(description="NTC Image Studio and paired particle training")
     parser.add_argument("--root", type=Path, default=Path("artifacts/anima"))
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("prepare-model")
+    prepare = sub.add_parser("prepare-model")
+    prepare.add_argument("--model-mode", choices=("turbo", "non-turbo"), default="turbo")
+    prepare.add_argument("--checkpoint", type=Path, help="local non-Turbo Anima diffusion-model safetensors")
+    prepare.add_argument("--sampling-steps", type=int)
+    prepare.add_argument("--cfg", type=float)
+    prepare.add_argument("--shift", type=float)
     sub.add_parser("compile")
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
@@ -45,7 +50,16 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     if args.command == "prepare-model":
         from .prepare import convert
-        print(convert(root / "model"))
+        if args.model_mode == "non-turbo":
+            from .model_profiles import non_turbo
+            from .prepare_regular import prepare_regular
+            settings = {k: v for k, v in dict(steps=args.sampling_steps, cfg=args.cfg, shift=args.shift).items()
+                        if v is not None}
+            print(prepare_regular(root / "model", args.checkpoint, non_turbo(**settings)))
+        else:
+            if any(v is not None for v in (args.checkpoint, args.sampling_steps, args.cfg, args.shift)):
+                parser.error("Custom checkpoints and sampling settings require --model-mode non-turbo")
+            print(convert(root / "model"))
     elif args.command == "compile":
         from .dataset import write_manifests
         write_manifests(root / "manifests")
@@ -78,9 +92,9 @@ def main():
     elif args.command == "cache":
         os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
         from . import execution  # The same deterministic policy as training and Studio.
-        from .cache import prepare_targets
+        from .native_targets import prepare_targets
         from .coordinator import GpuLease
-        from .backends.anima import TurboRuntime
+        from .model_profiles import load_runtime
         from .dataset import compile_manifest
         import subprocess
         key = subprocess.check_output(["nvidia-smi", "-i", args.gpu,
@@ -97,7 +111,7 @@ def main():
             if qualification.get("model_identity") != model_identity(root / "model"):
                 raise ValueError("Definition references use a different model runtime")
         with GpuLease(Path("/tmp"), key):
-            runtime = TurboRuntime(root / "model", "cuda:0")
+            runtime = load_runtime(root / "model", "cuda:0")
             try:
                 index = prepare_targets(runtime, manifest, args.variation,
                     root / "targets" / args.variation / args.split,

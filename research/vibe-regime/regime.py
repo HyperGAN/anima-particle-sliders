@@ -14,6 +14,7 @@ CODE = Path(__file__).resolve().parent
 sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
 from lumen_studio.contracts import atomic_json, digest, file_hash
+from lumen_studio.model_profiles import sampling
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.study.boss_targets import SCENE_LAYOUT, add_boss_scenes
 from lumen_studio.study.judge import StudyJudge, provider_identity
@@ -24,7 +25,7 @@ from lumen_studio.study.training import Catastrophe, arm_path, rate_candidates, 
 from lumen_studio.study.working_score import DrawingReader
 from lumen_studio.vibe_integrity import FrameIntegrity, complete_ambiguity
 
-from campaign import ROOT, open_runtime
+from campaign import MODEL, ROOT, open_runtime
 from prompt_writer import current_spec
 import questions
 from scene_score import SceneReader
@@ -134,7 +135,7 @@ def loaded(rt, out, step, raw):
 
     def render(cases, alpha):
         return {c: asdict(out.image(case["prompt"], case["seed"], raw=raw["sha256"], variation=key,
-                                    gains=[alpha] * 10)) for c, case in cases.items()}
+                                    gains=[alpha] * sampling(rt).steps)) for c, case in cases.items()}
 
     try:
         yield render
@@ -268,7 +269,19 @@ def run(root, vibe, provider=None):
     if provider_path.exists() and read(provider_path) != identity:
         raise ValueError("The decision provider changed under this run")
     atomic_json(provider_path, identity)
-    spec = current_spec(root, vibe, provider)
+    from lumen_studio.model_profiles import model_profile
+    from lumen_studio.provenance import model_identity
+    profile = model_profile(MODEL)
+    model = model_identity(MODEL)
+    model_receipt = root / "training-model.json"
+    if model_receipt.exists():
+        if read(model_receipt) != model:
+            raise ValueError("Training model or sampling profile changed under this run")
+    elif profile.mode != "turbo" and any((root / name).exists() for name in
+                                        ("spec.json", "prompt-rewrites", "teachers.json", "targets")):
+        raise ValueError("Choose a fresh run directory for the non-Turbo model")
+    atomic_json(model_receipt, model)
+    spec = current_spec(root, vibe, provider, sampling_profile=profile)
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:
@@ -276,6 +289,8 @@ def run(root, vibe, provider=None):
     atomic_json(question_path, asked)
     rt = open_runtime(checkpointing=True)
     try:
+        if rt.identity != model:
+            raise ValueError("Loaded runtime differs from the selected training model")
         effect = asked["effect"]
         out = WatchedOutputs(root, rt, vibe, effect["questions"]["effect"], objective=MATCHED_GAIN)
         out.score_state = effect["state"]
@@ -333,7 +348,7 @@ def run(root, vibe, provider=None):
                     if result["status"] != "pass":
                         raise Unmeasured(f"Slider failed {group}: {result['status']}, score {result['score']}")
             result = dict(vibe=vibe, version=VERSION, teachers=len(teachers["kept"]), updates=updates, step=updates,
-                          raw=raw, rates=rates, **found, **measured,
+                          raw=raw, rates=rates, **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}), **found, **measured,
                           samples=dict(sheet=str(root / "slider" / "samples.jpg"),
                                        off={c: v["off"] for c, v in shown.items()}, on=on))
             weights = export_slider(root, vibe, raw, alpha, updates, lambda path:

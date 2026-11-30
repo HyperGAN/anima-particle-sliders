@@ -10,6 +10,7 @@ from uuid import uuid4
 import torch
 from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
+from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
 from .boss_targets import SCENE_LAYOUT
 from .outputs import Unmeasured, read
@@ -524,13 +525,14 @@ def calibrate_constant(outputs, panels, variation, raw, *, screened=False, owner
             atomic_json(archived, read(receipt))
     measured = {}
     objective = getattr(outputs, "objective", MATCHED_GAIN)
+    steps = sampling(getattr(outputs, "runtime", None)).steps
 
     def evaluate(alpha):
         if alpha not in measured:
             row = outputs.compare(panels["steps"], variation, raw, alpha, "constant", owner=owner)
             if (row["raw"] != asdict(raw) or row["profile"] != "constant"
-                    or row["alpha"] != alpha or row["gains"] != [alpha] * 10):
-                raise ValueError("Alpha selection requires the pinned RAW and ten identical gains")
+                    or row["alpha"] != alpha or row["gains"] != [alpha] * steps):
+                raise ValueError("Alpha selection requires the pinned RAW and one identical gain per sampling step")
             if screened and row["status"] == "pass":
                 panel = outputs.compare(panels["rates"], variation, raw, alpha, "constant", owner=owner)
                 row = dict(row, selection_status=row["status"], rate_panel=panel, status=panel["status"])
@@ -566,6 +568,7 @@ def calibrate_constant(outputs, panels, variation, raw, *, screened=False, owner
 def validate_calibration(root, strength, cases, outputs):
     """Refuse a held-out render when its scalar was selected with another metric or RAW."""
     objective = outputs.objective
+    steps = sampling(getattr(outputs, "runtime", None)).steps
     proof = read(root / "strengths-reservation.json")
     policy = dict(objective=objective, protocol=bound_protocol(objective),
                   raw_sha256=strength["raw"]["sha256"], cases_sha256=digest(cases))
@@ -578,7 +581,7 @@ def validate_calibration(root, strength, cases, outputs):
     for trial in read(root / "strengths.json"):
         alpha = trial["alpha"]
         if (trial["raw"] != strength["raw"] or trial["profile"] != "constant"
-                or trial["gains"] != [alpha] * 10 or [p["case"] for p in trial["pairs"]] != cases):
+                or trial["gains"] != [alpha] * steps or [p["case"] for p in trial["pairs"]] != cases):
             raise ValueError("Scalar search contains different weights, intervals or cases")
         value = selection_score(trial, objective) if historical else calibration_score(trial, objective)
         if objective in BOUND and selection_score(outputs.with_objective(trial), objective) != selection_score(trial, objective):
@@ -587,7 +590,7 @@ def validate_calibration(root, strength, cases, outputs):
     if record != proof["trials"] or proof["alpha"] != strength["alpha"]:
         raise ValueError("Held-out selection differs from the scalar search reservation")
     verify_search(record, strength["alpha"])
-    if (strength["profile"] != "constant" or strength["gains"] != [strength["alpha"]] * 10
+    if (strength["profile"] != "constant" or strength["gains"] != [strength["alpha"]] * steps
             or dict(record)[strength["alpha"]] != selection_score(strength, objective)):
         raise ValueError("Reserved strength or objective differs from the winning search trial")
 

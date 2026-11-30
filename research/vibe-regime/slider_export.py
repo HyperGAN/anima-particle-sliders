@@ -10,6 +10,7 @@ import shutil
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from lumen_studio.model_profiles import SamplingProfile
 from lumen_studio.contracts import atomic_json, file_hash
 
 
@@ -74,7 +75,8 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
             if sidecar[pin] != raw["sha256"] or sidecar["completed_steps"] != updates:
                 raise ValueError(f"Exported {suffix} differs from the selected RAW or update")
         write_samples(staged / "samples.jpg")
-        atomic_json(staged / "use.json", dict(vibe=vibe, alpha=alpha, updates=updates, sampler="ten Euler steps, CFG 1",
+        sampler = SamplingProfile(**result["sampling"]).label if "sampling" in result else "ten Euler steps, CFG 1"
+        atomic_json(staged / "use.json", dict(vibe=vibe, alpha=alpha, updates=updates, sampler=sampler,
                                               strength="one constant alpha at every step", raw_sha256=raw["sha256"]))
         published = dict(result, slider=str(weights))
         atomic_json(staged / "result.json", published)

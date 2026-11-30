@@ -20,11 +20,11 @@ def open_runtime(**options):
     from importlib.metadata import version
 
     import torch
-    from lumen_studio.backends.anima import TurboRuntime
+    from lumen_studio.model_profiles import load_runtime
 
     assert version("particlegan") == POLICY["pg"]
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.cuda.set_per_process_memory_fraction(
         min(1.0, 19 * 2**30 / torch.cuda.get_device_properties(0).total_memory)
     )
-    return TurboRuntime(MODEL, device="cuda:0", verify=True, **options)
+    return load_runtime(MODEL, device="cuda:0", verify=True, **options)

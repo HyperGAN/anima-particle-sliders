@@ -20,7 +20,7 @@ def gallery(root, outcome, *, reference=None):
         f"The selected strength is {best['profile']} at α {best['alpha']:g}.",
         "",
         ("The [training selection](training-selection.json) pins the rates and RAW before calibration. "
-         "Each alpha below applies equally to all ten denoising steps." if scalar_run
+         "Each alpha below applies equally to all denoising steps." if scalar_run
          else "This archived run uses its recorded checkpoint and strength selection."),
         "",
     ]
@@ -37,7 +37,7 @@ def gallery(root, outcome, *, reference=None):
         for path in sorted(root.glob("rates/*/fit/[0-9]*.json")):
             arm = path.parent.parent
             row = read(path)
-            if row["profile"] != "constant" or row["alpha"] != 1 or row["gains"] != [1] * 10:
+            if row["profile"] != "constant" or row["alpha"] != 1 or row["gains"] != [1] * len(best["gains"]):
                 raise ValueError("Training comparison requires a shared constant alpha of one")
             rates = read(arm / "cursor.json")["rates"]
             check = arm / "fit-screen" / path.name

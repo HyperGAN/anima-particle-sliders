@@ -99,10 +99,13 @@ def model_identity(model_dir):
             return [portable(v) for v in value]
         return value
     lock["files"]["modular_model_index.json"] = digest(portable(index))
+    sources = ["runtime.py", "backends/anima.py", "contracts.py", "particles.py", "vendor/reference.py"]
+    if "sampling" in lock:
+        sources += ["backends/regular.py", "model_profiles.py"]
     return dict(model=lock["model"], sha256=digest(lock), identity_schema="portable-model-v1",
                 environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"),
                 runtime_sha256=digest({name: file_hash(runtime_source(name))
-                    for name in ("runtime.py", "backends/anima.py", "contracts.py", "particles.py", "vendor/reference.py")}))
+                    for name in sources}))
 
 
 def verify_environment():
