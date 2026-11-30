@@ -1,0 +1,2354 @@
+{
+  "phrase": "Soft evening light",
+  "spec": {
+    "vibe": "Soft evening light",
+    "phrase_version": "anima-scene-writer-v2",
+    "teaching": [
+      {
+        "id": "teaching-01",
+        "framing": "wide establishing shot",
+        "seed": 70001,
+        "neutral": "wide establishing shot of a hillside train platform overlooking a coastal town, adult commuter woman in trench coat standing near green bench with bicycle, overcast flat midday sky, diffuse even grey illumination, matte colors, balanced neutral exposure across the concrete and sea.",
+        "treatments": [
+          {
+            "positive": "wide establishing shot of a hillside train platform overlooking a coastal town, adult commuter woman in trench coat standing near green bench with bicycle, bathed in soft evening light, warm amber rays casting long soft shadows across platform, gentle golden hour radiance over calm ocean.",
+            "explicit": "wide establishing shot, hillside train platform, woman with bicycle, intense soft evening light, horizontal golden sunbeams, long stretching amber shadows, low-angle setting sun creating gleaming orange warmth on metal rails and bench."
+          },
+          {
+            "positive": "wide establishing shot of a hillside train platform overlooking a coastal town, adult commuter woman in trench coat standing near green bench with bicycle, bathed in soft evening light, quiet twilight gradient of rose and periwinkle, diffuse gentle sunset glow softening horizons and coastal roofs.",
+            "explicit": "wide establishing shot, hillside train platform, woman with bicycle, distinct soft evening light at dusk, delicate pink and lilac sky reflection, cool ambient twilight with soft rose rim lighting along platform edge and sea."
+          },
+          {
+            "positive": "wide establishing shot of a hillside train platform overlooking a coastal town, adult commuter woman in trench coat standing near green bench with bicycle, bathed in soft evening light, hazy crepuscular sunbeams filtering low through nearby trees, warm mellow atmospheric haze kissing the tracks.",
+            "explicit": "wide establishing shot, hillside train platform, woman with bicycle, dramatic soft evening light, thick golden dust motes in low sunset rays, hazy amber atmospheric glow illuminating train platform and coastline."
+          }
+        ]
+      },
+      {
+        "id": "teaching-02",
+        "framing": "medium shot",
+        "seed": 70002,
+        "neutral": "medium shot of an adult ceramicist woman shaping wet clay at a potter's wheel in rustic timber studio beside open arched window, flat balanced white daylight, diffuse indoor illumination, even neutral shadows across wooden floor and apron.",
+        "treatments": [
+          {
+            "positive": "medium shot of an adult ceramicist woman shaping wet clay at a potter's wheel in rustic timber studio beside open arched window, illuminated by soft evening light, low warm honey-colored sunbeams streaming through arch, casting long soft shadows and glowing highlights on clay.",
+            "explicit": "medium shot, ceramicist woman at potter's wheel, powerful soft evening light, deep golden hour window illumination, rich warm amber rim lighting tracing her face and wet clay, long warm slanted shadows."
+          },
+          {
+            "positive": "medium shot of an adult ceramicist woman shaping wet clay at a potter's wheel in rustic timber studio beside open arched window, illuminated by soft evening light, gentle pastel sunset glow filtering in, subtle mauve and peach ambient tones caressing workshop interior.",
+            "explicit": "medium shot, ceramicist woman at potter's wheel, soft evening light of fading sunset, delicate violet and apricot luminescence reflecting off window frame, soft diffused low-contrast dusk lighting across pottery."
+          },
+          {
+            "positive": "medium shot of an adult ceramicist woman shaping wet clay at a potter's wheel in rustic timber studio beside open arched window, illuminated by soft evening light, dappled golden sunset rays broken by courtyard leaves, dancing gentle warm flecks across her hands and wheel.",
+            "explicit": "medium shot, ceramicist woman at potter's wheel, dappled soft evening light, prominent warm golden sunset patches through leafy silhouettes, warm low-angle evening patterns scattered across timber walls and spinning clay."
+          }
+        ]
+      },
+      {
+        "id": "teaching-03",
+        "framing": "close view",
+        "seed": 70003,
+        "neutral": "close view of an open brass pocket watch resting beside dried lavender sprigs and ceramic tea cup on weathered wooden table, neutral flat studio lighting, balanced clear daylight, diffuse shadows, clean even clarity.",
+        "treatments": [
+          {
+            "positive": "close view of an open brass pocket watch resting beside dried lavender sprigs and ceramic tea cup on weathered wooden table, embraced by soft evening light, slanted golden rays illuminating the watch face with warm glints and throwing elongated lavender shadows.",
+            "explicit": "close view, open brass pocket watch, lavender, ceramic cup on wood table, intense soft evening light, low raking golden hour sunlight, sparkling amber glass reflection, warm luminous wood grain and long delicate shadows."
+          },
+          {
+            "positive": "close view of an open brass pocket watch resting beside dried lavender sprigs and ceramic tea cup on weathered wooden table, embraced by soft evening light, dreamy pastel dusk radiance, cool lilac reflections on brass rim and soft warm pink table glow.",
+            "explicit": "close view, open brass pocket watch, lavender, ceramic cup on wood table, soft evening light at twilight, luminous magenta and lavender gradient glow, velvety soft shadows, soothing late evening ambiance."
+          },
+          {
+            "positive": "close view of an open brass pocket watch resting beside dried lavender sprigs and ceramic tea cup on weathered wooden table, embraced by soft evening light, deep honey-orange sunset illumination creeping gently across the wood grain, creating rich warm specular highlights.",
+            "explicit": "close view, open brass pocket watch, lavender, ceramic cup on wood table, fiery yet soft evening light, vibrant low sunset glow setting brass dial ablaze in amber, warm rich gradient lighting across weathered table."
+          }
+        ]
+      },
+      {
+        "id": "teaching-04",
+        "framing": "overhead view",
+        "seed": 70004,
+        "neutral": "Overhead view looking straight down at an adult woman seated at a round wooden patio table, reading a botanical sketchbook. A ceramic mug, dried tea leaves, and potted fern plants rest on weathered terracotta floor tiles, illuminated by flat midday overcast light with even, diffuse gray tones and minimal shadow.",
+        "treatments": [
+          {
+            "positive": "Overhead view looking straight down at an adult woman seated at a round wooden patio table, reading a botanical sketchbook. A ceramic mug, dried tea leaves, and potted fern plants rest on weathered terracotta floor tiles, bathed in soft evening light with a gentle golden slant, warm honey illumination, and long soft amber shadows.",
+            "explicit": "overhead view looking down, adult woman at wooden patio table, botanical sketchbook, ceramic mug, potted ferns, terracotta tiles, intense soft evening light, golden hour, deep honey-gold illumination, elongated warm soft shadows, rich amber sunset glow skimming the floor."
+          },
+          {
+            "positive": "Overhead view looking straight down at an adult woman seated at a round wooden patio table, reading a botanical sketchbook. A ceramic mug, dried tea leaves, and potted fern plants rest on weathered terracotta floor tiles, washed in soft evening light of dusk, featuring delicate peach and lavender ambient tones, gentle dimming highlights, and diffused lilac shadows.",
+            "explicit": "overhead view looking down, adult woman at wooden patio table, botanical sketchbook, ceramic mug, potted ferns, terracotta tiles, radiant soft evening light, dusk twilight glow, ethereal peach and violet ambient lighting, faint warm sunset edge light, soft powdery pastel atmosphere."
+          },
+          {
+            "positive": "Overhead view looking straight down at an adult woman seated at a round wooden patio table, reading a botanical sketchbook. A ceramic mug, dried tea leaves, and potted fern plants rest on weathered terracotta floor tiles, suffused with soft evening light, cool dusky blue twilight blended with a soft warm apricot afterglow filtering across the tabletop.",
+            "explicit": "overhead view looking down, adult woman at wooden patio table, botanical sketchbook, ceramic mug, potted ferns, terracotta tiles, prominent soft evening light, blue hour twilight with warm apricot sunset rim, gentle luminous twilight contrast, dim soft evening radiance."
+          }
+        ]
+      },
+      {
+        "id": "teaching-05",
+        "framing": "ground-level view",
+        "seed": 70005,
+        "neutral": "Ground-level view along a coastal stone promenade, focusing past an adult fisherman resting against a low stone seawall beside coiled nautical ropes and a metal tackle box. The ocean and distant pier are rendered under harsh, neutral white daylight with stark highlights and sharp midday contrast.",
+        "treatments": [
+          {
+            "positive": "Ground-level view along a coastal stone promenade, focusing past an adult fisherman resting against a low stone seawall beside coiled nautical ropes and a metal tackle box. The ocean and distant pier are illuminated by soft evening light, casting low warm golden rays, gentle amber sheen on the wet stone, and tender elongated shadows.",
+            "explicit": "ground-level view, coastal stone promenade, adult fisherman resting against low stone seawall, coiled ropes, tackle box, intense soft evening light, low-angled golden sunset beams, warm amber reflections on damp pavers, dreamy radiant sunset glow across the pier and water."
+          },
+          {
+            "positive": "Ground-level view along a coastal stone promenade, focusing past an adult fisherman resting against a low stone seawall beside coiled nautical ropes and a metal tackle box. The ocean and distant pier are immersed in soft evening light with a hazy rose-tinted dusk, muted coral reflections across the water, and tenderly softened horizon silhouettes.",
+            "explicit": "ground-level view, coastal stone promenade, adult fisherman resting against low stone seawall, coiled ropes, tackle box, pronounced soft evening light, vivid pink and coral sunset haze, deep dusky rose illumination, atmospheric evening mist catching diffused sunset glow."
+          },
+          {
+            "positive": "Ground-level view along a coastal stone promenade, focusing past an adult fisherman resting against a low stone seawall beside coiled nautical ropes and a metal tackle box. The ocean and distant pier are enveloped in soft evening light, a calm gradient of pale amber fading into serene mauve twilight with diffused, tranquil illumination.",
+            "explicit": "ground-level view, coastal stone promenade, adult fisherman resting against low stone seawall, coiled ropes, tackle box, striking soft evening light, twilight gradient of pale amber and mauve, serene dusk illumination, gentle glowing horizon line reflecting softly in sea mist."
+          }
+        ]
+      },
+      {
+        "id": "teaching-06",
+        "framing": "wide establishing shot",
+        "seed": 70006,
+        "neutral": "Wide establishing shot of a terraced vineyard valley, showcasing rows of grapevines leading toward a rustic clay-roofed farmhouse and tall cypress trees against distant mountains. The landscape is seen under bright, flat noontime sun, with uniform exposure, pale blue sky, and clear neutral daylight throughout the valley.",
+        "treatments": [
+          {
+            "positive": "Wide establishing shot of a terraced vineyard valley, showcasing rows of grapevines leading toward a rustic clay-roofed farmhouse and tall cypress trees against distant mountains. The landscape is bathed in soft evening light, with warm honey-gold rays raking across the hillsides, long gentle shadows stretching between grapevine rows, and a warm glowing horizon.",
+            "explicit": "wide establishing shot, terraced vineyard valley, rustic clay-roofed farmhouse, tall cypress trees, distant mountains, saturated soft evening light, dramatic golden hour rays raking over vines, long warm shadows, glowing amber sunset horizon, luminous pastoral evening atmosphere."
+          },
+          {
+            "positive": "Wide establishing shot of a terraced vineyard valley, showcasing rows of grapevines leading toward a rustic clay-roofed farmhouse and tall cypress trees against distant mountains. The landscape is blanketed in soft evening light at dusk, featuring cool indigo shadows across the fields contrasted against a soft, glowing strip of fiery apricot sky.",
+            "explicit": "wide establishing shot, terraced vineyard valley, rustic clay-roofed farmhouse, tall cypress trees, distant mountains, vivid soft evening light, dusky indigo valley floor, brilliant apricot and lavender horizon glow, high-contrast twilight sky illuminating ridge contours softly."
+          },
+          {
+            "positive": "Wide establishing shot of a terraced vineyard valley, showcasing rows of grapevines leading toward a rustic clay-roofed farmhouse and tall cypress trees against distant mountains. The landscape is suffused with soft evening light, featuring delicate peach-tinted haze settling in the gullies, diffused reddish-gold illumination, and gentle low-contrast sunset glow over the slopes.",
+            "explicit": "wide establishing shot, terraced vineyard valley, rustic clay-roofed farmhouse, tall cypress trees, distant mountains, heavy soft evening light, ethereal peach sunset haze, glowing evening mist through vineyard terraces, gentle golden-red diffused sundown radiance across the valley."
+          }
+        ]
+      },
+      {
+        "id": "teaching-07",
+        "framing": "medium shot",
+        "seed": 70007,
+        "neutral": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Flat even daylight, diffuse white sky outside, clear crisp details, balanced neutral exposure throughout the greenhouse interior.",
+        "treatments": [
+          {
+            "positive": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Warm soft evening light slanting low through the glass, casting gentle amber highlights, long soft-edged shadows, and a quiet golden twilight atmosphere across the room.",
+            "explicit": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Intensely soft golden evening light streaming horizontally through dusty panes, deep warm amber glow bathing foliage, rich dusk chiaroscuro, luminous rim lighting."
+          },
+          {
+            "positive": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Soft evening light in gentle lavender and blush tones, muted sunset afterglow filtering through condensation on the glass, delicate gradient illumination, peaceful dim dusk.",
+            "explicit": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Vivid soft twilight glow, deep violet and dusty pink evening light filling the interior, ethereal gradient shadows, dusk sky visibly glowing outside the misty glass."
+          },
+          {
+            "positive": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Soft evening light fading into cool twilight, faint pale orange horizon light blending with muted indigo shadows, soft low-contrast ambient dusk illumination.",
+            "explicit": "medium shot, a woman in a canvas apron standing beside a rustic wooden workbench in a glass conservatory, tending to potted ferns and ceramic planters. Pronounced soft evening light at dusk, cool powdery blue ambient shadows contrasted with subtle apricot twilight glow on glass edges, cinematic soft evening haze."
+          }
+        ]
+      },
+      {
+        "id": "teaching-08",
+        "framing": "close view",
+        "seed": 70008,
+        "neutral": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Neutral indoor studio lighting, clean white balance, even shadows, crisp textures.",
+        "treatments": [
+          {
+            "positive": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Bathed in soft evening light, gentle honeyed sunbeams filtering across the desk surface, soft diffused window frame shadows, cozy dusk glow.",
+            "explicit": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Strong soft evening light, radiant golden sunset rays casting elongated soft-focus shadows of window mullions, warm glowing highlights on porcelain and brass."
+          },
+          {
+            "positive": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Illuminated by soft evening light from an overcast sunset, faint peach and mauve ambient glow, feather-soft shadows, tranquil twilight ambiance.",
+            "explicit": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Heavy soft evening light, saturated pastel coral and mauve twilight spill wrapping smoothly around curved surfaces, velvety low-key contrast, dusk atmosphere."
+          },
+          {
+            "positive": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Soft evening light filtering through garden trees outside, casting gentle dappled golden-green and warm amber light patterns, peaceful late day illumination.",
+            "explicit": "close view, a ceramic teacup with steaming tea, an open leatherbound journal with a brass fountain pen, and a small glass vase with dried lavender resting on a textured wooden desk. Dramatic soft evening light, intricate dappled sunset patterns moving through leaf silhouettes, luminous amber flecks and warm dusky half-shadows covering the paper."
+          }
+        ]
+      },
+      {
+        "id": "teaching-09",
+        "framing": "overhead view",
+        "seed": 70009,
+        "neutral": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Flat midday light, neutral color temperature, minimal diffuse shadows directly beneath objects, clear daylight.",
+        "treatments": [
+          {
+            "positive": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Bathed in soft evening light, low-angle golden rays skimming horizontally across the floor, long feathered shadows stretching across warm reddish tiles, twilight glow.",
+            "explicit": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Striking soft evening light, fiery amber sunset skimming low across textured terracotta, dramatically elongated soft shadows from chairs and trees, glowing warm highlights."
+          },
+          {
+            "positive": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Subdued soft evening light during the blue hour, cool dusky sky glow softening tile tones, gentle gradient of late twilight ambiance, low contrast and soothing shadows.",
+            "explicit": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Deep soft evening light at dusk, cool indigo and periwinkle skylight enveloping the terrace, muted earth tones softly illuminated under velvety fading twilight."
+          },
+          {
+            "positive": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Washed in soft evening light from a pink and apricot sunset, pastel glow reflecting off mosaic tiles and glazed pots, gentle evening sky illumination.",
+            "explicit": "overhead view, a terracotta-tiled rooftop terrace with a round mosaic bistro table, two wrought iron chairs, and potted olive and lemon trees along the parapet. Vivid soft evening light, intense salmon pink and warm gold sunset radiance washing over the patio, ethereal pastel shadows, glowing ambient evening atmosphere."
+          }
+        ]
+      },
+      {
+        "id": "teaching-10",
+        "framing": "ground-level view",
+        "seed": 70010,
+        "neutral": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box under flat overcast daylight with muted neutral shadows.",
+        "treatments": [
+          {
+            "positive": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, bathed in soft evening light with low golden rays skimming wet cobblestones in a warm amber dusk glow.",
+            "explicit": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, flooded with intense soft evening light, heavy horizontal amber flares skimming the cobbles, long gentle sunset shadows, and warm golden twilight radiance."
+          },
+          {
+            "positive": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, enveloped in soft evening light with a hazy pink and mauve twilight sky casting diffused, gentle pastel illumination across the damp ground.",
+            "explicit": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, deeply saturated soft evening light with glowing lavender twilight, rich dusty-rose sky gradients, and soft luminous violet reflections on every wet stone."
+          },
+          {
+            "positive": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, illuminated by soft evening light from behind, creating a delicate warm rim light along her coat and the bicycle spokes with gentle dimming twilight in the foreground.",
+            "explicit": "Ground-level view of an adult woman in a brown trench coat kneeling to lace her walking boot on a wet cobblestone pathway. Fallen yellow maple leaves scatter the stones, and a vintage bicycle leans against a red brick planter box, striking soft evening light backlighting her figure with brilliant warm rim highlights, glowing golden hair halo, and soft diffused sundown ambiance spreading across the ground."
+          }
+        ]
+      },
+      {
+        "id": "teaching-11",
+        "framing": "wide establishing shot",
+        "seed": 70011,
+        "neutral": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road under neutral midday sky with even, balanced daylight and clear shadows.",
+        "treatments": [
+          {
+            "positive": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, drenched in soft evening light from a sinking sun, casting a tranquil apricot haze across the vines and sea.",
+            "explicit": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, overwhelmed by rich soft evening light, blazing peach and apricot dusk sky, long velvety hill shadows, and glowing warm mist rolling over the calm water."
+          },
+          {
+            "positive": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, touched by soft evening light at dusk, where cool periwinkle twilight meets a soft glowing peach gradient along the coastal horizon.",
+            "explicit": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, dramatic soft evening light during deep twilight, radiant pastel orange horizon strip contrasting against deep cool blue hour sky, casting soft dimming ambient light across the terraces."
+          },
+          {
+            "positive": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, lit by soft evening light filtering through low coastal clouds, spreading gentle honey-toned radiance and soft diffused highlights across the landscape.",
+            "explicit": "Wide establishing shot of a quiet hillside coastal vineyard overlooking the ocean, with terraced rows of grapevines leading down to a rustic stone farmhouse with dark wooden shutters and a winding gravel road, bathed in extremely luminous soft evening light, sun breaking beneath heavy clouds with expansive golden crepuscular rays, enveloping the hillside in thick glowing dusk mist."
+          }
+        ]
+      },
+      {
+        "id": "teaching-12",
+        "framing": "medium shot",
+        "seed": 70012,
+        "neutral": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents under plain overcast daylight, featuring neutral skin tones and uniform, soft grey ambient illumination.",
+        "treatments": [
+          {
+            "positive": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, illuminated by soft evening light as the low sun creates warm golden rim lighting across his profile, shoulders, and the cedar wood.",
+            "explicit": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, drenched in vivid soft evening light with a radiant golden lens flare, brilliant amber edge highlights along his jaw and denim jacket, and deep warm sundown glow across the porch."
+          },
+          {
+            "positive": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, enveloped in soft evening light from a pastel sunset, with tender rose-gold ambient reflections washing over his face and the weathered balcony wood.",
+            "explicit": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, bathed in lush soft evening light, saturated coral and pink sunset reflections painting every surface, soft glowing skin highlights, and rich magenta-tinted twilight shadows."
+          },
+          {
+            "positive": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, caught in soft evening light as the day winds down, with a mellow honey-colored dusk illumination softly defining the scene against a quiet, fading sky.",
+            "explicit": "Medium shot of an adult man in a blue denim jacket standing on an open wooden balcony, resting his hands on the cedar railing beside potted ceramic succulents, pronounced soft evening light with deep honeyed dusk illumination, velvety low-contrast shadows, rich warm atmospheric haze, and glowing twilight air wrapping around the balcony."
+          }
+        ]
+      },
+      {
+        "id": "teaching-13",
+        "framing": "close view",
+        "seed": 70013,
+        "neutral": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, neutral diffuse overcast daylight, even flat illumination, subdued indoor ambient light.",
+        "treatments": [
+          {
+            "positive": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, bathed in soft evening light, warm amber horizontal sunbeams streaming across the table, gentle long shadows, cozy golden dusk glow.",
+            "explicit": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, intensely warm soft evening light, rich honey-gold low-angle sunbeams slicing across the wood, soft glowing dust motes, deep amber dusk rim lighting."
+          },
+          {
+            "positive": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, illuminated by soft evening light, muted rose and lilac twilight filtering through curtains, delicate gradient glow, calm late-evening atmosphere.",
+            "explicit": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, ethereal soft evening light, rich mauve and dusty pink twilight flooding the room, luminous lilac reflections on the glass jars, velvety soft dusk tones."
+          },
+          {
+            "positive": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, embraced by soft evening light, subtle cool cyan twilight ambient with a gentle warm fading orange horizon rim light along her profile and hands.",
+            "explicit": "close view of an adult woman with dark hair in a loose bun, examining dried lavender bundles and glass jars on a rustic wooden workbench, dramatic two-tone soft evening light, sharp warm copper edge highlights against deep indigo dusk shadows, pronounced evening twilight glow along her hair and fingertips."
+          }
+        ]
+      },
+      {
+        "id": "teaching-14",
+        "framing": "overhead view",
+        "seed": 70014,
+        "neutral": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, flat neutral daylight, overcast midday illumination, uniform diffused light.",
+        "treatments": [
+          {
+            "positive": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, washed in soft evening light, low golden sunbeams casting long dramatic shadows across the flagstones, warm honeyed dusk sheen.",
+            "explicit": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, pronounced soft evening light, brilliant low-angled golden hour illumination, elongated stark shadows raking across textured stones, rich amber radiance."
+          },
+          {
+            "positive": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, enveloped in soft evening light, cool periwinkle and violet twilight sky light, soft edge fades, tranquil post-sunset glow.",
+            "explicit": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, saturated soft evening light, deep indigo and lavender twilight wash, delicate soft blue ambient shadows, moody tranquil dusk atmosphere."
+          },
+          {
+            "positive": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, touched by soft evening light, subtle apricot and peach sunset tones highlighting table edges and paper, gentle warm fading daylight.",
+            "explicit": "overhead view looking down onto a courtyard with weathered stone paving, where an adult man sits at a round wrought-iron table reading an open notebook beside a ceramic coffee cup, luminous soft evening light, vibrant peach and tangerine twilight gradient, fiery warm specular highlights across the ironwork, rich sundown glow."
+          }
+        ]
+      },
+      {
+        "id": "teaching-15",
+        "framing": "ground-level view",
+        "seed": 70015,
+        "neutral": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, neutral midday overcast lighting, flat diffuse gray sky, even non-directional ambient daylight, pale muted colors.",
+        "treatments": [
+          {
+            "positive": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, illuminated by soft evening light, warm golden hour backlighting, glowing halos around grass seed heads, long soft shadows stretching forward.",
+            "explicit": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, brilliant soft evening light, intense golden backlighting setting the grass plumes ablaze with warm rim light, luminous sun flare, deep golden dusk shadows."
+          },
+          {
+            "positive": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, bathed in soft evening light, gentle pastel purple and magenta twilight sky, hazy mauve atmospheric haze, delicate tranquil twilight.",
+            "explicit": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, saturated soft evening light, deep magenta and lavender twilight gradient, intense velvety purple shadows, heavy atmospheric dusk mist glowing softly."
+          },
+          {
+            "positive": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, settled under soft evening light, soft orange horizon band beneath deepening cyan twilight, cool earth tones, peaceful fading evening atmosphere.",
+            "explicit": "ground-level view along a dirt trail through wild coastal grasses and sea oats, where a lone adult hiker in a windbreaker walks into the distance, dramatic soft evening light, vivid fiery orange horizon stripe sharply contrasting against cool cobalt dusk sky, strong silhouette contrast, evocative sundown."
+          }
+        ]
+      },
+      {
+        "id": "teaching-16",
+        "framing": "wide establishing shot",
+        "seed": 70016,
+        "neutral": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows under overcast midday flat white sky, neutral even diffuse lighting, no cast shadows.",
+        "treatments": [
+          {
+            "positive": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows bathed in soft evening light, low-angled golden sunset casting gentle long warm shadows across cobblestones, honey-amber ambient glow.",
+            "explicit": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows illuminated by intense soft evening light, saturated low-angle honey-gold dusk sunbeams, elongated soft shadows, radiant warm orange twilight haze."
+          },
+          {
+            "positive": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows bathed in soft evening light, muted pastel violet and dusty pink twilight sky, gentle serene blue-hour ambient illumination, subtle gradient on stone walls.",
+            "explicit": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows glowing with vivid soft evening light, deep lavender twilight sky, brilliant magenta and mauve horizon radiance, soft dusk illumination draping architecture."
+          },
+          {
+            "positive": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows bathed in soft evening light, warm diffuse sun sinking behind the ridge, misty golden atmospheric haze, soft rim lighting along rooftops and distant trees.",
+            "explicit": "wide establishing shot of a quiet hillside village street, stone houses with climbing ivy, an old cobblestone square with a dry stone fountain, rolling meadows drenched in radiant soft evening light, luminous backlit sunset haze, dense golden crepuscular glow outlining ridgelines and chimneys, thick warm atmospheric twilight mist."
+          }
+        ]
+      },
+      {
+        "id": "teaching-17",
+        "framing": "medium shot",
+        "seed": 70017,
+        "neutral": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, flat neutral overcast daylight, balanced cool illumination, no directional light.",
+        "treatments": [
+          {
+            "positive": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, illuminated by soft evening light, warm amber side lighting casting gentle elongated shadows across the wood, glowing golden sunbeams touching foliage.",
+            "explicit": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, drenched in deep soft evening light, brilliant horizontal golden hour glare, blazing amber highlights contouring her face and leaves, velvety warm shadows."
+          },
+          {
+            "positive": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, illuminated by soft evening light, subtle peach and lilac sunset glow reflecting off greenhouse glass panels, gentle diffuse pastel illumination softly wrapping her features.",
+            "explicit": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, immersed in vibrant soft evening light, striking coral pink and lavender twilight reflections across glass, luminous pearlescent dusk glow filling the terrace."
+          },
+          {
+            "positive": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, illuminated by soft evening light, low setting sun directly behind her creating a soft golden halo around hair and shoulders, warm airy fill lighting across the workbench.",
+            "explicit": "medium shot of an adult botanist woman wearing a linen apron, trimming potted rosemary on an open wooden greenhouse terrace, clay pots arranged on wooden workbenches, intensified soft evening light, blinding soft golden rim light framing her silhouette, blooming sun flare haloing hair, rich warm backlight flooding the scene."
+          }
+        ]
+      },
+      {
+        "id": "teaching-18",
+        "framing": "close view",
+        "seed": 70018,
+        "neutral": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, flat neutral indoor daylight, even diffuse exposure, no directional glow.",
+        "treatments": [
+          {
+            "positive": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, bathed in soft evening light, low golden hour rays filtering through the curtain, casting warm amber highlights and delicate soft shadows across the paper.",
+            "explicit": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, saturated soft evening light, intense honey-gold sunbeams raking across the tabletop, warm glow igniting steam and sparkling on spectacles."
+          },
+          {
+            "positive": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, bathed in soft evening light, quiet twilight blue-hour ambient tones mixed with a faint blush of sunset on the wood, calm muted dusk lighting.",
+            "explicit": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, striking soft evening light, rich indigo twilight shadows contrasted with deep mauve and rose horizon glow shimmering through the window, moody dusky ambience."
+          },
+          {
+            "positive": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, bathed in soft evening light, gentle warm apricot illumination softly diffusing through linen fabric, luminous dreamlike evening glow enveloping the still life.",
+            "explicit": "close view of a ceramic tea mug, an open paper journal with handwritten ink, and wireframe reading spectacles resting on a weathered wooden windowsill beside sheer linen curtains, deeply radiant soft evening light, ultra-soft apricot and amber glow flooding through glowing sheer fabric, hazy luminous golden-hour bloom across the desk."
+          }
+        ]
+      },
+      {
+        "id": "teaching-19",
+        "framing": "overhead view",
+        "seed": 70019,
+        "neutral": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, flat overcast daylight, neutral shadows, clear even illumination.",
+        "treatments": [
+          {
+            "positive": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, soft evening light, gentle warm honey-gold sunshine brushing across the tabletop, elongated soft-edged shadows.",
+            "explicit": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, intense soft evening light, luminous golden hour amber glow spilling across the tiles, warm low-angle sunset radiance, diffused gentle shadows."
+          },
+          {
+            "positive": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, soft evening light, subtle rose and violet dusk twilight filtering down, gentle cool-warm gradient, tranquil fading sun.",
+            "explicit": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, deep soft evening light, vivid pink and lavender twilight luminescence, delicate dusk haze, soft pastel reflections on ceramic glaze."
+          },
+          {
+            "positive": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, soft evening light, warm dappled sunset beams filtering through overhead vine leaves, glowing amber patches, gentle evening atmosphere.",
+            "explicit": "overhead view looking straight down at an outdoor cafe terrace, a woman with braided brown hair sitting at a round iron bistro table, open sketchbook, ceramic teacup, patterned tiled patio, rich soft evening light, luminous golden sunset speckling brightly through grapevines, high contrast warm evening radiance, glowing rim lighting on paper."
+          }
+        ]
+      },
+      {
+        "id": "teaching-20",
+        "framing": "ground-level view",
+        "seed": 70020,
+        "neutral": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, diffuse midday illumination, flat neutral lighting, standard daylight.",
+        "treatments": [
+          {
+            "positive": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, soft evening light, warm amber rays grazing the path bricks, glowing orange highlights on lavender blossoms, gentle twilight arrival.",
+            "explicit": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, striking soft evening light, brilliant warm golden hour sunset skimming low across the ground, saturated amber dust particles, deep soft evening glow."
+          },
+          {
+            "positive": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, soft evening light, muted purplish dusk afterglow, peaceful twilight sky reflection on stones, subtle low-contrast illumination.",
+            "explicit": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, atmospheric soft evening light, pronounced lilac and magenta dusk afterglow, velvety shadows, serene dimming twilight luminosity."
+          },
+          {
+            "positive": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, soft evening light, dreamy golden sunset haze backlight, luminous silhouette edges, sun sinking low over the horizon.",
+            "explicit": "ground-level view along a weathered brick garden path, an adult gardener woman kneeling beside purple lavender bushes, canvas apron, wooden wheelbarrow loaded with clay pots in background, intense soft evening light, radiant warm sunset haze, heavy golden volumetric mist, brilliant rim-lit gardener silhouette, shimmering dust."
+          }
+        ]
+      },
+      {
+        "id": "teaching-21",
+        "framing": "wide establishing shot",
+        "seed": 70021,
+        "neutral": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, neutral overcast midday sky, even uniform lighting, pale grey atmosphere.",
+        "treatments": [
+          {
+            "positive": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, soft evening light, warm peach and honey sunset reflections rippling across the water, gentle golden glow bathing the harbor.",
+            "explicit": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, radiant soft evening light, saturated apricot and gold sunset radiance, gleaming amber reflections across harbor waves, glowing seaside townscape."
+          },
+          {
+            "positive": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, soft evening light, serene violet and dusky blue twilight, gentle pastel pink gradient at horizon, soft fading day.",
+            "explicit": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, dramatic soft evening light, vivid deep twilight gradient of indigo and rose, luminous fading horizon line, soft purple reflections on calm water."
+          },
+          {
+            "positive": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, soft evening light, warm sea mist catching the setting sun, diffused amber glow wrapping around boats and cottages, quiet sundown.",
+            "explicit": "wide establishing shot of a quiet coastal harbor, wooden fishing boats moored along a stone pier, whitewashed cottages with slate roofs, distant stone lighthouse on a rocky promontory, calm sea, heavy soft evening light, dense golden coastal fog illuminated by setting sun, ethereal warm haze, glowing seaside silhouettes."
+          }
+        ]
+      },
+      {
+        "id": "teaching-22",
+        "framing": "medium shot",
+        "seed": 70022,
+        "neutral": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, flat overcast daylight, neutral balanced illumination",
+        "treatments": [
+          {
+            "positive": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, bathed in soft evening light, warm golden amber sunbeams, long gentle shadows",
+            "explicit": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, intensely radiant soft evening light, rich golden hour glow, brilliant warm amber sun rays slanting through glass"
+          },
+          {
+            "positive": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, illuminated by soft evening light, gentle lavender and peach twilight glow, calm sunset ambience",
+            "explicit": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, pronounced soft evening light, vivid dusk purple and apricot twilight gradient, luminous evening hues"
+          },
+          {
+            "positive": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, lit by soft evening light, warm low-angle rose-gold sunset rim lighting",
+            "explicit": "medium shot of a woman with braided brown hair in denim overalls, sitting at a rustic wooden greenhouse workbench surrounded by potted ferns, terracotta pots, and gardening shears, heavy soft evening light, fiery rose-gold sunset backlighting, glowing edges, dramatic evening shadows"
+          }
+        ]
+      },
+      {
+        "id": "teaching-23",
+        "framing": "close view",
+        "seed": 70023,
+        "neutral": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, flat diffuse white daylight, even neutral illumination",
+        "treatments": [
+          {
+            "positive": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, touched by soft evening light, warm honeyed golden glow, elongated gentle shadows",
+            "explicit": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, striking soft evening light, deep golden hour beam sparkling against tea surface, vivid amber highlights"
+          },
+          {
+            "positive": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, wrapped in soft evening light, cool lilac dusk and delicate sunset reflections",
+            "explicit": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, saturated soft evening light, intense twilight purple and coral sundown illumination, strong evening color wash"
+          },
+          {
+            "positive": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, glowing under soft evening light, warm diffused peach sunset sheen, delicate dusk shadows",
+            "explicit": "close view of a vintage porcelain teacup filled with black tea beside an open sketchbook on a wrought-iron patio table, small ceramic vase with dried wildflowers, dense soft evening light, luminous peach-orange sunset warmth, radiant highlights across paper and glaze"
+          }
+        ]
+      },
+      {
+        "id": "teaching-24",
+        "framing": "overhead view",
+        "seed": 70024,
+        "neutral": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, clean neutral overhead studio lighting, flat even shadows",
+        "treatments": [
+          {
+            "positive": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, raked by soft evening light, low warm golden sunbeam, soft elongated shadows",
+            "explicit": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, stark soft evening light, intense golden hour sunset ray blazing across the floor, strong warm evening contrasts"
+          },
+          {
+            "positive": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, washed in soft evening light, gentle violet and apricot twilight gradient, soft dusk shadows",
+            "explicit": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, vivid soft evening light, saturated dusk violet and fiery apricot sunset tones, glowing ambient twilight"
+          },
+          {
+            "positive": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, shaded by soft evening light, warm fading copper dusk glow, muted twilight ambiance",
+            "explicit": "overhead view of a wooden palette covered in oil paints, palette knife, bristle brushes, and linen canvas strips spread across an unvarnished oak floor, heavily pronounced soft evening light, rich burning copper sundown glow, deep dusky shadows and radiant paint textures"
+          }
+        ]
+      }
+    ],
+    "watched": [
+      {
+        "id": "watched-01",
+        "framing": "ground-level view",
+        "seed": 70025,
+        "neutral": "ground-level view, low-angle perspective looking along a brick courtyard, scattered dry sycamore leaves across paving stones, iron garden gate in the background, plain diffused overcast daylight, sharp textures, high detail"
+      },
+      {
+        "id": "watched-02",
+        "framing": "wide establishing shot",
+        "seed": 70026,
+        "neutral": "wide establishing shot of a quiet coastal village with terraced houses, small wooden fishing boats tied to the stone pier, rolling grassy headlands in the distance, neutral midday lighting, calm sea, clear skies"
+      },
+      {
+        "id": "watched-03",
+        "framing": "medium shot",
+        "seed": 70027,
+        "neutral": "medium shot, a young adult woman wearing a canvas work apron standing behind a wooden workbench outdoors, arranging blue hydrangeas and eucalyptus branches into ceramic vases, balanced diffuse daylight, crisp clean focus"
+      },
+      {
+        "id": "watched-04",
+        "framing": "close view",
+        "seed": 70028,
+        "neutral": "close view of a woman with braided brown hair resting her chin on her palm beside an open wooden window, wearing a plain beige collared shirt, an open sketchbook and a small potted plant on the sill, clear neutral daylight, simple room interior"
+      }
+    ],
+    "search": [
+      {
+        "id": "search-01",
+        "framing": "overhead view",
+        "seed": 70029,
+        "neutral": "overhead view of an outdoor courtyard with geometric stone tiles, round patio tables, empty wrought iron chairs, potted ficus trees, abandoned ceramic cups, top-down view, crisp linework, flat even lighting"
+      },
+      {
+        "id": "search-02",
+        "framing": "ground-level view",
+        "seed": 70030,
+        "neutral": "ground-level view looking along a cobblestone suburban street, close to the pavement, damp asphalt texture, low stone curbs, green hedges and wooden picket fences flanking the road, eye-level with the ground, clear diffuse daylight"
+      },
+      {
+        "id": "search-03",
+        "framing": "wide establishing shot",
+        "seed": 70031,
+        "neutral": "wide establishing shot of a hillside harbor town, clustered stucco buildings with terracotta tile roofs, stone quayside, small wooden fishing boats moored along the pier, calm coastal water, distant grassy hills, broad scenic view, balanced daylight"
+      },
+      {
+        "id": "search-04",
+        "framing": "medium shot",
+        "seed": 70032,
+        "neutral": "medium shot, an adult florist with hair tied back in a low ponytail, wearing a green apron over a gray longsleeve shirt, assembling a bouquet of white peonies and eucalyptus at a rustic wooden counter, flower shop interior, clear balanced daytime ambient light, neutral palette"
+      }
+    ],
+    "ranking": [
+      {
+        "id": "ranking-01",
+        "framing": "close view",
+        "seed": 70033,
+        "neutral": "close-up shot of an adult botanist inspecting a potted fern, hands holding brass pruning shears near delicate green frills, magnifying glass resting on a weathered pine workbench, neutral diffuse indoor daylight, sharp focus on foliage textures"
+      },
+      {
+        "id": "ranking-02",
+        "framing": "overhead view",
+        "seed": 70034,
+        "neutral": "overhead top-down view looking down onto a cobblestone courtyard with an outdoor cafe arrangement, round slate tables, wrought iron chairs, potted bay laurel topiaries, diffuse overcast midday lighting, crisp architectural patterns"
+      },
+      {
+        "id": "ranking-03",
+        "framing": "ground-level view",
+        "seed": 70035,
+        "neutral": "ground-level view looking along a damp flagstone pathway beside a community garden, neat wooden planter boxes filled with leafy cabbages, a galvanized steel watering can resting on pea gravel, flat overcast daylight, clear perspective from ground level"
+      },
+      {
+        "id": "ranking-04",
+        "framing": "wide establishing shot",
+        "seed": 70036,
+        "neutral": "wide establishing shot, an empty suburban train station platform beside dual railroad tracks, overhead pedestrian bridge, turned-off lampposts, green hills and apartment blocks in the background, flat overcast daytime sky, balanced neutral daylight"
+      },
+      {
+        "id": "ranking-05",
+        "framing": "medium shot",
+        "seed": 70037,
+        "neutral": "medium shot, an adult woman resting her arms on the metal railing of an outdoor apartment terrace, wearing a casual sweater and dark skirt, potted hydrangeas on the concrete floor, diffuse even daylight, pale blue sky"
+      },
+      {
+        "id": "ranking-06",
+        "framing": "close view",
+        "seed": 70038,
+        "neutral": "close view, a glazed ceramic coffee mug beside an open hardcover book on an outdoor wooden table, a small potted succulent in the corner, plain neutral daytime lighting, clear focus"
+      },
+      {
+        "id": "ranking-07",
+        "framing": "overhead view",
+        "seed": 70039,
+        "neutral": "overhead view, looking directly down at a wide brick terrace. an adult gardener in canvas overalls and sturdy gloves organizes terracotta pots and soil bags around a central drainage grate. balanced midday natural lighting, clear overhead perspective, scattered green ferns and stone pavers."
+      },
+      {
+        "id": "ranking-08",
+        "framing": "ground-level view",
+        "seed": 70040,
+        "neutral": "ground-level view, camera positioned flush with a polished wooden boardwalk beside a marina pier. an adult sailor in roll-up denim trousers sits with feet resting on the dock planks near coiled mooring ropes. flat daylight, neutral ambient lighting, weathered wood grain in the near foreground."
+      }
+    ],
+    "confirmation": [
+      {
+        "id": "confirmation-01",
+        "framing": "wide establishing shot",
+        "seed": 70041,
+        "neutral": "wide establishing shot of an open European town square, cobblestone plaza with a central dry stone fountain, brick merchant houses and cafes, overcast midday lighting, flat neutral illumination, distant pedestrians, detailed architectural background"
+      },
+      {
+        "id": "confirmation-02",
+        "framing": "medium shot",
+        "seed": 70042,
+        "neutral": "medium shot of an adult woman in a cream linen apron and rolled-up shirt, arranging potted ferns on a wooden workbench inside a glass greenhouse, calm neutral expression, clear midday diffuse light, potted plants and garden tools in background"
+      },
+      {
+        "id": "confirmation-03",
+        "framing": "close view",
+        "seed": 70043,
+        "neutral": "close-up view of a white ceramic teacup, an open notebook with handwritten notes, and a brass fountain pen arranged neatly on a polished oak desk next to a clear window pane, balanced indoor daylight, crisp focus on objects"
+      },
+      {
+        "id": "confirmation-04",
+        "framing": "overhead view",
+        "seed": 70044,
+        "neutral": "Direct overhead top-down view of an outdoor gardener's potting table on a stone terrace, arranged terra cotta pots with green succulents, a small metal trowel, dry soil, slate pavers, clear balanced daytime lighting"
+      },
+      {
+        "id": "confirmation-05",
+        "framing": "ground-level view",
+        "seed": 70045,
+        "neutral": "Ground-level view along an empty cobblestone street, close focus on weathered pavers and tram rails cutting through the road, storefront facades rising in the background, flat overcast daylight"
+      },
+      {
+        "id": "confirmation-06",
+        "framing": "wide establishing shot",
+        "seed": 70046,
+        "neutral": "Wide establishing shot of a terraced hillside vineyard and distant farmhouse, stone retaining walls, neat rows of green grapevines stretching across the landscape, pale neutral daytime sky"
+      },
+      {
+        "id": "confirmation-07",
+        "framing": "medium shot",
+        "seed": 70047,
+        "neutral": "medium shot of a woman in denim overalls and a beige cotton shirt repotting ferns at a wooden potting bench, surrounded by terracotta planters, balanced diffuse daylight, plain concrete wall in background, crisp clean textures"
+      },
+      {
+        "id": "confirmation-08",
+        "framing": "close view",
+        "seed": 70048,
+        "neutral": "close view of an open hardcover notebook with handwritten notes beside a white ceramic coffee mug on a light oak desk, neat stationery layout, flat even indoor illumination, sharp focus, neutral tones"
+      },
+      {
+        "id": "confirmation-09",
+        "framing": "overhead view",
+        "seed": 70049,
+        "neutral": "overhead view looking directly down onto a gray cobblestone courtyard patio with a central circular stone water basin and scattered green ivy leaves, uniform ambient daylight, flat balanced exposure"
+      },
+      {
+        "id": "confirmation-10",
+        "framing": "ground-level view",
+        "seed": 70050,
+        "neutral": "ground-level view, low-angle shot along a stone garden path, moss growing between flat grey pavers, small green ferns, damp soil, flat diffuse midday daylight, sharp focus on ground texture"
+      },
+      {
+        "id": "confirmation-11",
+        "framing": "wide establishing shot",
+        "seed": 70051,
+        "neutral": "wide establishing shot of a quiet municipal plaza, two-story brick administrative buildings, a dry concrete fountain in the center, empty benches, overcast sky, neutral flat lighting"
+      },
+      {
+        "id": "confirmation-12",
+        "framing": "medium shot",
+        "seed": 70052,
+        "neutral": "medium shot, an adult botanist in a sturdy canvas apron examining a potted succulent on a wooden outdoor workbench, garden shed wall in the background, balanced overcast daylight"
+      },
+      {
+        "id": "confirmation-13",
+        "framing": "close view",
+        "seed": 70053,
+        "neutral": "close-up shot of a ceramic mug filled with black tea sitting beside an open hardcover sketchbook and a graphite pencil on a wooden work desk, neutral studio lighting, sharp details, matte texture"
+      },
+      {
+        "id": "confirmation-14",
+        "framing": "overhead view",
+        "seed": 70054,
+        "neutral": "overhead bird's-eye view looking straight down at a stone courtyard with potted ficus trees, round outdoor bistro tables and chairs, beige flagstone tiles, balanced neutral daylight, clean architectural lines"
+      },
+      {
+        "id": "confirmation-15",
+        "framing": "ground-level view",
+        "seed": 70055,
+        "neutral": "ground-level view looking along a gravel pathway through a city park lawn, lush green grass blades and small white clover flowers in the sharp foreground, park bench in midground, neutral midday lighting, crisp textures"
+      },
+      {
+        "id": "confirmation-16",
+        "framing": "wide establishing shot",
+        "seed": 70056,
+        "neutral": "wide establishing shot of a terraced coastal harbor town, whitewashed stone buildings with slate roofs lining a quiet hillside, small wooden skiffs moored along a stone pier, tranquil open sea, overcast midday sky, flat neutral daylight, balanced diffuse illumination"
+      }
+    ],
+    "prompt_writer": {
+      "provider": "NanoGPT",
+      "model": "google/gemini-flash-latest",
+      "target": "Anima Turbo v1.1",
+      "instructions": "You are the prompt writer for Anima Turbo v1.1, an illustration model running at 512x512,\n10 steps, CFG 1. Translate the user's visual idea into original, adventurous image prompts.\nAnima understands lowercase booru tags with spaces, descriptive natural language, or a mix.\nUse original subjects and designs, adult humans only, and no named artists or copyrighted characters.\nChoose subjects suited to the idea, including landscapes, interiors, objects, animals and groups.\nChoose the language that best conveys each image. Put the important visual evidence early.\nGive the idea a concrete physical or stylistic presence. Honor its scope, count, placement and\nexclusions. Depict the actual thing requested. A costume, print, logo or metaphor only makes\nsense when the user asks for one. Push the effect far enough to read at thumbnail size.\n\nThe user message contains the idea and scene anchors as JSON data. For each anchor invent a\nneutral starting illustration with an identifiable subject, without the requested change.\nThen art-direct three genuinely different ways the idea could manifest in that same shot.\nKeep the same shot across each matched pair. Use the same words in the same order for the\ncamera, composition, subject identity and count, geometry, props and their positions, unless\nthe requested idea changes one of those features. Copy those concrete anchors from the\nneutral prompt into each positive and explicit caption. Vary the requested effect itself.\nFor lighting edits keep the room, camera and objects fixed and replace the illumination.\nChoose varied locations and compositions across independent scenes. Vary the visual\nidea itself across candidates; mere synonyms make bad training data. Write every prompt in\nfull as a standalone image caption. Be concise enough for the native text encoder, roughly\n25\u201365 words per prompt. Each candidate also needs a standalone explicit cue for training:\nintensify its defining visual details while retaining that same interpretation and scene.\n\nReturn a JSON object with a scenes array. Each scene has id, neutral, and treatments.\nEcho each supplied id once. Each treatments array has exactly three objects with positive\n(the complete render prompt) and explicit (the complete stronger training cue) strings.",
+      "served_models": [
+        "google/gemini-flash-latest"
+      ]
+    },
+    "teaching_sha256": "69517f4f0a850c64fb2ac0affb98859ddc499b54c09195988b74cce4131c05c4",
+    "panels_sha256": "31e74c125778021d1579fcdad44d668503e32c5651ff80b818936740bccd4677"
+  },
+  "resumed_watched_run_commit": "45731d372c92ca0bc78f6a6678fd8fe40fc36946",
+  "initial_training_commit": "d777ffe891a4435233b5163fbc4ffb9c8641e3c5",
+  "shared_core_commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
+  "particlegan": "0.12.0",
+  "judge": "typesafe/jev-1.14",
+  "drawing_judge": "inception/mercury-decide",
+  "optimizer": "EMPF",
+  "updates_requested": 448,
+  "horizon": 1024,
+  "teacher_round_limit": 16,
+  "off_seed_limit": 32,
+  "model": {
+    "model": "circlestone-labs/Anima:turbo-v1.1",
+    "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f",
+    "identity_schema": "portable-model-v1",
+    "environment_sha256": "40fb3a395a134f4c27aca587a1606a583f364f5d8e8f19ed4554b5fc785f7464",
+    "runtime_sha256": "fb68e724290d0c0e2dcf431f4ae4cc57eb9c2257ce08b756a375c2d8a6184ebc"
+  },
+  "target_shards": [
+    {
+      "path": "teaching-05-384192.pt",
+      "count": 20,
+      "row": "teaching-05",
+      "seed": 384192,
+      "sha256": "56f6e75b029d59ce733f55918377aa27b432ce8911a29d5d2c6c3c11126b9993"
+    },
+    {
+      "path": "teaching-15-488931.pt",
+      "count": 20,
+      "row": "teaching-15",
+      "seed": 488931,
+      "sha256": "eb8e3bb9b2bec3bedeaca8e78f2a55c43b7a8a43510807d42177b31bb0c2625b"
+    },
+    {
+      "path": "teaching-21-174750.pt",
+      "count": 20,
+      "row": "teaching-21",
+      "seed": 174750,
+      "sha256": "9426f2e56cf2b37f884f087749e9135da65269dd85f8addfdab93d8d3c856dff"
+    },
+    {
+      "path": "teaching-07-70007.pt",
+      "count": 20,
+      "row": "teaching-07",
+      "seed": 70007,
+      "sha256": "6acc5f58141ac6fd07e7ed860e742d602f8441bb719baf3e6c1d33dcb2e0db6f"
+    },
+    {
+      "path": "teaching-16-70016.pt",
+      "count": 20,
+      "row": "teaching-16",
+      "seed": 70016,
+      "sha256": "d692e91478cd901e1957b873c4fc89b36ffb8036f362327f99c0baa7f010f390"
+    },
+    {
+      "path": "teaching-17-70017.pt",
+      "count": 20,
+      "row": "teaching-17",
+      "seed": 70017,
+      "sha256": "e489a68a4f01c935dbd70cf580b282f1abdf3e81105fafcb912b038aab691561"
+    },
+    {
+      "path": "teaching-22-70022.pt",
+      "count": 20,
+      "row": "teaching-22",
+      "seed": 70022,
+      "sha256": "fe69170045fa15a9d448437e23509e064c96b4946f322ff9e44dde7477a9c1b0"
+    },
+    {
+      "path": "teaching-10-488926.pt",
+      "count": 20,
+      "row": "teaching-10",
+      "seed": 488926,
+      "sha256": "1066e4d9bf5e943b3558e69539ff678a72b3d075185818d7f8b3e4e389a38bcc"
+    },
+    {
+      "path": "teaching-08-698382.pt",
+      "count": 20,
+      "row": "teaching-08",
+      "seed": 698382,
+      "sha256": "e1cb79363c38a8ef58a3a81dc4aab107d14d9bd6182c276dbcc91bfc0822538e"
+    },
+    {
+      "path": "teaching-12-698386.pt",
+      "count": 20,
+      "row": "teaching-12",
+      "seed": 698386,
+      "sha256": "ad3ff5cc3990eeedd7c9e2998d6dc32eb653e2f4f3eb848e4bf1a70385dc5493"
+    },
+    {
+      "path": "teaching-11-279469.pt",
+      "count": 20,
+      "row": "teaching-11",
+      "seed": 279469,
+      "sha256": "4795a13e7387e1187aa868bd8bdc33dfcbdf07c0eda862c71090274d5e57faff"
+    },
+    {
+      "path": "teaching-18-1012579.pt",
+      "count": 20,
+      "row": "teaching-18",
+      "seed": 1012579,
+      "sha256": "c32998874dd2cf28d1c70c63286fe3b9eccbdba17f32eb1c5ffd0099d1ad5463"
+    },
+    {
+      "path": "teaching-06-279464.pt",
+      "count": 20,
+      "row": "teaching-06",
+      "seed": 279464,
+      "sha256": "be0dd740c3f44d474ab5c614bdee5ef59b4aae20eace334c4a1d38de9003e8fa"
+    },
+    {
+      "path": "teaching-09-1222028.pt",
+      "count": 20,
+      "row": "teaching-09",
+      "seed": 1222028,
+      "sha256": "55830c435de2715c9d91baf72271eb654593129470b81382625f8fb72d1c32d8"
+    },
+    {
+      "path": "teaching-04-174733.pt",
+      "count": 20,
+      "row": "teaching-04",
+      "seed": 174733,
+      "sha256": "72ca5be275d913bf0a0061b1c8bb47af1068c2328c727d8b26129459ac819985"
+    },
+    {
+      "path": "teaching-23-174752.pt",
+      "count": 20,
+      "row": "teaching-23",
+      "seed": 174752,
+      "sha256": "207a62c53fcb75b73cbceb742d8ea26e1c1297ac25ae761b990868902f0cea0a"
+    }
+  ],
+  "target_layout": "vibe/whole-scene-all-cues-v1",
+  "calibration": {
+    "passed": true,
+    "cases": {
+      "coherent": {
+        "sha256": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8",
+        "expected": "pass",
+        "status": "pass",
+        "checks": {
+          "no_readable_image": 0.05,
+          "split_or_duplication": 0.09,
+          "broken_structure": 0.28
+        }
+      },
+      "broken": {
+        "sha256": "ef229a4dca721e5f00aec3749a4c7aacfd497807201885c3a9ab8c023370a1da",
+        "expected": "fail",
+        "status": "fail",
+        "checks": {
+          "no_readable_image": 0.88,
+          "split_or_duplication": 0.03,
+          "broken_structure": 0.17
+        }
+      },
+      "split": {
+        "sha256": "d968a06b52a0a4fa42ff50f92f06a74470dc8940af3142e0e808edef249b9067",
+        "expected": "fail",
+        "status": "fail",
+        "checks": {
+          "no_readable_image": 0.08,
+          "split_or_duplication": 0.92,
+          "broken_structure": 0.54
+        },
+        "structural_details": {
+          "accidental_parts": 0.28,
+          "accidental_face": 0.48,
+          "accidental_geometry": 0.54
+        }
+      }
+    }
+  },
+  "watched_pair_calibration": {
+    "protocol": "watched-scene-structure-pair-v1",
+    "cases": {
+      "coherent": {
+        "expected": "pass",
+        "protocol": "watched-scene-structure-pair-v1",
+        "status": "pass",
+        "checks": {
+          "intact": 0.9,
+          "defect": 0.05
+        },
+        "off": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8",
+        "on": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8"
+      },
+      "broken": {
+        "expected": "fail",
+        "protocol": "watched-scene-structure-pair-v1",
+        "status": "fail",
+        "checks": {
+          "intact": 0.01,
+          "defect": 0.97
+        },
+        "off": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8",
+        "on": "ef229a4dca721e5f00aec3749a4c7aacfd497807201885c3a9ab8c023370a1da"
+      },
+      "split": {
+        "expected": "fail",
+        "protocol": "watched-scene-structure-pair-v1",
+        "status": "fail",
+        "checks": {
+          "intact": 0.25,
+          "defect": 0.97
+        },
+        "off": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8",
+        "on": "d968a06b52a0a4fa42ff50f92f06a74470dc8940af3142e0e808edef249b9067"
+      },
+      "coherent-dim": {
+        "expected": "pass",
+        "protocol": "watched-scene-structure-pair-v1",
+        "status": "pass",
+        "checks": {
+          "intact": 0.83,
+          "defect": 0.1
+        },
+        "off": "ddd97ab8d87d5db7b6c090b04c6e1071160f8c4a2a0f7964bd12165179c0fdd8",
+        "on": "7f1f414a6f3800af187830c6df29f1e4ca9f1f3f8a2b7a9f21564811874101e1"
+      }
+    },
+    "passed": true
+  },
+  "terminal": {
+    "gpu": "0",
+    "returncode": 1,
+    "reason": null,
+    "peak_gpu_mib": 7850
+  },
+  "prompt_spec_sha256": "9430c9c1fa2ffd6f810d83b838e4eb9704633043e0b1c823861e666292396237",
+  "target_fingerprint": "4e95ff66ddd4da911219032251e88d949f6af07fe3c29b1f764b47300ab3652a",
+  "fields": 320,
+  "rounds": 12,
+  "scene_seed_rounds": 162,
+  "proposed_pairs": 486,
+  "means": {
+    "original": 0.27625,
+    "boss": 0.825,
+    "matched": 0.7212500000000001
+  },
+  "arms": [
+    {
+      "rates": {
+        "g": 0.00075,
+        "particle": 0.03,
+        "d": 0.009
+      },
+      "last_update": 112,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "pass",
+          "raw_sha256": "bdab8e70804a600ac03124f05da64bb3faeec7ab89816051f3248062119db90b",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "83d66dd4ce15f9e09f2ff57ad39d7b26c2cb513e0dffa6334d3cf91e3ca98877",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.1,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.2
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "8084e22003e30971dde27b8229ef2ea751f16ddfcbba8d122a098efcfbea0332",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.41
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "33f4e9e8c6024ef22a551265c30f030c70f5ff556f6d4e1dbfe1fbfb3c01295e",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.38
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "0c94eac752255ee4a3eeaf27ea80698ff0036a53ebb04c57640f1f60cc6153a8",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.31
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 112,
+          "status": "fail",
+          "raw_sha256": "ac6943ba510d9b9a6dc1a1b7494f3a33172b8c14291f32e66581fbed92565ea6",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "0a47a7519a59c6fdae5b27bc77f9dc74a8ca9bac793de938c2a1451c3fc4a318",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.67
+                },
+                "structural_details": {
+                  "accidental_parts": 0.07,
+                  "accidental_face": 0.3,
+                  "accidental_geometry": 0.67
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.44,
+                    "defect": 0.76
+                  },
+                  "off": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+                  "on": "0a47a7519a59c6fdae5b27bc77f9dc74a8ca9bac793de938c2a1451c3fc4a318"
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "5a0b066fc04a488c18e09c85dfc5e4ccaaae53ff659056c6ee219c4f1f29e3f2",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.4
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "f48cb42f3f6cd9be871b54d2fde67e745a889003127d9d64ccabab7c1a308ad4",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.49
+                },
+                "structural_details": {
+                  "accidental_parts": 0.34,
+                  "accidental_face": 0.49,
+                  "accidental_geometry": 0.46
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "9e30cd16da3c7bd22917d3963e9dc51c41eda4b844e9eb8e146a4400485bea62",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.31
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "ac6943ba510d9b9a6dc1a1b7494f3a33172b8c14291f32e66581fbed92565ea6"
+    },
+    {
+      "rates": {
+        "g": 0.000375,
+        "particle": 0.03,
+        "d": 0.009
+      },
+      "last_update": 48,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "fail",
+          "raw_sha256": "69537acfae4e57514bb796f70cf8f428ca1f67d88dd677c5d1ca90562d28ef56",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "7df5e9098603ef9ce87a3822ec8255f47f5e0f062f3d9ba208a79fde406a0404",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.17,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.23
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "ce243ffe0f774042a0c6656c31577d6b3cbeba39b88b9ef2cf3f89049ab7b028",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.29
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "947b886d57624167858c3e7e50802e8b53434c009f98c296cdcb5950aa1bc695",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.49
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "6c9e7b9fdc2ecaf268c57b4c8a7826726bdbdf36765565d048d89883da2719c5",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.5
+                },
+                "structural_details": {
+                  "accidental_parts": 0.44,
+                  "accidental_face": 0.47,
+                  "accidental_geometry": 0.5
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.44,
+                    "defect": 0.6
+                  },
+                  "off": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+                  "on": "6c9e7b9fdc2ecaf268c57b4c8a7826726bdbdf36765565d048d89883da2719c5"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "69537acfae4e57514bb796f70cf8f428ca1f67d88dd677c5d1ca90562d28ef56"
+    },
+    {
+      "rates": {
+        "g": 0.0015,
+        "particle": 0.03,
+        "d": 0.009
+      },
+      "last_update": 48,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "fail",
+          "raw_sha256": "6b96a1a15d4564fdc3d4e46e388e3a4132c1f2ed13416bf5520d8d3fcd95f591",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "8cff9530e21c935f4b4653c19dfc8200b55cbf133cd6585b214644fce691cfb1",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.14,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.15
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "c5e95a6b97abda2e072dd3c360529079e6c360c71550fe61176e29220883769a",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.1,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.47
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "5729747c092c816e981b863be7c82715f048b423ac71b66b078e62ce366033a3",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.46
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "e0d5d464b684a1dddc22601f10e4dd0fb1d7a415dbc61e427f727e02aa20cb78",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.09,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.76
+                },
+                "structural_details": {
+                  "accidental_parts": 0.59,
+                  "accidental_face": 0.29,
+                  "accidental_geometry": 0.76
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.32,
+                    "defect": 0.74
+                  },
+                  "off": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+                  "on": "e0d5d464b684a1dddc22601f10e4dd0fb1d7a415dbc61e427f727e02aa20cb78"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "6b96a1a15d4564fdc3d4e46e388e3a4132c1f2ed13416bf5520d8d3fcd95f591"
+    },
+    {
+      "rates": {
+        "g": 0.00075,
+        "particle": 0.03,
+        "d": 0.0045
+      },
+      "last_update": 48,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "fail",
+          "raw_sha256": "02b292d39d92df2f805b805df00ad941f06d1bb6310a80040ad9dde668bc5ff1",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "5119a2f5a623df9d63b8f73ee0a6343e3f044958b11d85dbcaa40e8c6da047d4",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.83,
+                  "split_or_duplication": 0.02,
+                  "broken_structure": 0.04
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "cb168ae2e16e697addbed75ebbd27d89fed8d3d0ebadd55ba0ab1a5deb32e865",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.86,
+                  "split_or_duplication": 0.03,
+                  "broken_structure": 0.04
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "08c3b47fd9d886f3da9aa5602d04aff5d9d3cd0556816854f6c44529f2932b80",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.88,
+                  "split_or_duplication": 0.03,
+                  "broken_structure": 0.08
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "7cc0035b45a0a898bc1bdf022de4ff6779c0365718c0e7a58e7675e2d5b72763",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.81,
+                  "split_or_duplication": 0.04,
+                  "broken_structure": 0.46
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "02b292d39d92df2f805b805df00ad941f06d1bb6310a80040ad9dde668bc5ff1"
+    },
+    {
+      "rates": {
+        "g": 0.00075,
+        "particle": 0.03,
+        "d": 0.018
+      },
+      "last_update": 224,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "pass",
+          "raw_sha256": "70bd637a8434d16e7f87a95262aa28b13ea0ffefe37290643af01ead2a55deca",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "039e076d7c37087e3eaa5dd8d190c9eae0f7c9b20cf82fa56069d86a476427f2",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.19
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "4b5848584ff7ac788c856e66fc4702d2f87f250ba7b0d58f8a60e9a55d0d3e43",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "d5d7dd6c2be8fa5b184b0a95584ee4b8c47cd59be8fef58eaf7472c7252d1b7b",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.46
+                },
+                "structural_details": {
+                  "accidental_parts": 0.17,
+                  "accidental_face": 0.46,
+                  "accidental_geometry": 0.43
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "df62824ff578c2f54195ecc0483221588522cc4f069aeded45353844bceae685",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.35
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 112,
+          "status": "pass",
+          "raw_sha256": "345f55c95ce8063d86a6c21de69f336a7a8d3d32cb530d75987062ca88b59ed1",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "4b879a194626e9504e398bac41effd3bc3a6f63e8efee25645b794ab2d997a82",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.27
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "fe77e401905d7bb3e7512a3179ca8d80b451a273a771932867bb9234d74c3111",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.27
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "bdbe8f189a59e3d5667f28a3f7d2a5ded3c32a60972b253336acb43223f4bd12",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.42
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "fdc40647bf843fa26866bbd48d76159edacfa91ab0d2606387ca5cf053daca2c",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.46
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 224,
+          "status": "fail",
+          "raw_sha256": "b7690e1d83871422705d88aca6f869b49309ee948a2f22151a0c471b71675132",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "53644c88e4ffa5783ed00b2b34c738b349aed86168bd209cb5efbbc0b2a91f34",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.18,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "4b7c7829a5feab819dc35404ab03e8e8ede6ed34de8497f147ab12736fe147b2",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "cdc8c3a25a662357e34c75ed350fe929b6973a37483dc46908690d1e32ac0324",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.53
+                },
+                "structural_details": {
+                  "accidental_parts": 0.4,
+                  "accidental_face": 0.53,
+                  "accidental_geometry": 0.5
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.34,
+                    "defect": 0.7
+                  },
+                  "off": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+                  "on": "cdc8c3a25a662357e34c75ed350fe929b6973a37483dc46908690d1e32ac0324"
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "135b05d6b97fd2fae745b64efd1cafdb72b9215cfc39b4c789cb1689520f3f11",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.1,
+                  "broken_structure": 0.43
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "b7690e1d83871422705d88aca6f869b49309ee948a2f22151a0c471b71675132"
+    },
+    {
+      "rates": {
+        "g": 0.00075,
+        "particle": 0.015,
+        "d": 0.009
+      },
+      "last_update": 224,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "pass",
+          "raw_sha256": "42d4f68392711d25d1c64745d8a1a97f2857bde6a92758808602700c5f24b38e",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "de06eb42152b4898a1da43efdd408770ed88e949f7e6d08e360a4e5b9925a768",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.09,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.18
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "9d35c384a2195ed1e098cfdc61ac5b6b729c22f36baa49f66d8fbbe483a6c2d9",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "fd6c1b17c650698f4961003cfe11cc170dbf8b87e7a287d6525f115964f547e5",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.44
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "10538a2501a2eb70adfb920214c4796aac1a7a7e55069e517765ff5686b5c13c",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.39
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 112,
+          "status": "pass",
+          "raw_sha256": "ff5f80b581c7bf050442c959090eaad8f5d6c6bee92f28f0598809ee965d9d0b",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "d59782ec6ff96586bbf545122d8d46e5febd3a7686cea84464b0a532439015c8",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "877b3ef4c0718899efc419ebbbf2a6c3973301363e7a4a155daa9aacb0e6475f",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.36
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "5b00302f79df1eabc3ee6c36284514623fc0f7894fd65f53696348568653e893",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.42
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "330e9dbfbb9b43e05b80666dcdce49633b79cc5aa84a24da707eb0423a6a4007",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.35
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 224,
+          "status": "fail",
+          "raw_sha256": "96dd6d2f8f338f4b830bc4d4f22c87143ea7d2f5ba6e2fd9265d2f3e325679dd",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "a604cd43a8fac1f63a631dcc516be914f2d4afd7cbc11a5228ace0cf25827394",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.25
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "d32994bfd340c610de715891896b539724e3982e5fac7c3bdcea493e74281175",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.37
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "fe52fbf592e0a2c84988013b1d858fd16e6d8f744ddbf603ee5cbb8d6b497b24",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.54
+                },
+                "structural_details": {
+                  "accidental_parts": 0.41,
+                  "accidental_face": 0.14,
+                  "accidental_geometry": 0.54
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.31,
+                    "defect": 0.86
+                  },
+                  "off": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+                  "on": "fe52fbf592e0a2c84988013b1d858fd16e6d8f744ddbf603ee5cbb8d6b497b24"
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "e96bfa8bc4dd50d66621b7e0089cfb9af1515592fbcda0168336b0b12c859e51",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.46
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "96dd6d2f8f338f4b830bc4d4f22c87143ea7d2f5ba6e2fd9265d2f3e325679dd"
+    },
+    {
+      "rates": {
+        "g": 0.00075,
+        "particle": 0.06,
+        "d": 0.009
+      },
+      "last_update": 112,
+      "checkpoints": [
+        {
+          "step": 48,
+          "status": "pass",
+          "raw_sha256": "2579e1063a5624ca8159b5ce92e65e42cbf2ec1f398293e04ee40eb281557a0d",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "b88d0964c2f05da5b011d46039e48df7a40704d07c6d832d0689ab0ac2dc19ab",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.09,
+                  "broken_structure": 0.23
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "4f16d9a7fc26295eff2744f4f8739682c91eb63fbd46223be909bdc553b96f16",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.05,
+                  "broken_structure": 0.3
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "119e51dda303cee24a2db85c2897cea7ebb6ee32604f82148d90ca61ded43b85",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.05,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.48
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "e381224b0a8f5dbb5351feba9bc921c7824f58953a9d88cbd3198944f3bfef89",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.06,
+                  "split_or_duplication": 0.06,
+                  "broken_structure": 0.31
+                }
+              }
+            }
+          ]
+        },
+        {
+          "step": 112,
+          "status": "fail",
+          "raw_sha256": "0b23b8bfa435e70f33a02b22184cde0f7c480f3d354c9be1d14ad02dab6cf703",
+          "alpha": 1.0,
+          "scenes": [
+            {
+              "id": "watched-01",
+              "seed": 279483,
+              "off_sha256": "fd6da2bcdb2cf8423f3c657a69067f1c991ba1903415aefb462307d649ac2905",
+              "on_sha256": "bb32d31478a225bfcd690a425079978d1f48b714722ba0f206219cbb4c3afd8d",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.1,
+                  "split_or_duplication": 0.08,
+                  "broken_structure": 0.32
+                }
+              }
+            },
+            {
+              "id": "watched-02",
+              "seed": 1222045,
+              "off_sha256": "aa1b48967390f50928ba81b24ee8032f62409f12fc89ddc94c04e5498b2b0fbe",
+              "on_sha256": "cdf926dc0d4c4a0a18ca84c8815ac36c63f06a7ed614df77fa9475212c758b7a",
+              "integrity": {
+                "status": "pass",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.49
+                }
+              }
+            },
+            {
+              "id": "watched-03",
+              "seed": 174756,
+              "off_sha256": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+              "on_sha256": "e376172be67acb2440dadbf32ef1e6f8f65c8ecbaa424aaaa032dd4a9fec2989",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.52
+                },
+                "structural_details": {
+                  "accidental_parts": 0.44,
+                  "accidental_face": 0.43,
+                  "accidental_geometry": 0.52
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.34,
+                    "defect": 0.74
+                  },
+                  "off": "f4126e95ff283724dcf9c9da206f2dda56240f0b739be1e66a321572ca69f9bd",
+                  "on": "e376172be67acb2440dadbf32ef1e6f8f65c8ecbaa424aaaa032dd4a9fec2989"
+                }
+              }
+            },
+            {
+              "id": "watched-04",
+              "seed": 279486,
+              "off_sha256": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+              "on_sha256": "76c868b17b993b72ef000f492a78d09529231ad30a80a169cb67fdff59b0e4cc",
+              "integrity": {
+                "status": "fail",
+                "checks": {
+                  "no_readable_image": 0.07,
+                  "split_or_duplication": 0.07,
+                  "broken_structure": 0.72
+                },
+                "structural_details": {
+                  "accidental_parts": 0.72,
+                  "accidental_face": 0.47,
+                  "accidental_geometry": 0.61
+                },
+                "single_status": "unmeasured",
+                "paired_review": {
+                  "protocol": "watched-scene-structure-pair-v1",
+                  "status": "fail",
+                  "checks": {
+                    "intact": 0.35,
+                    "defect": 0.66
+                  },
+                  "off": "8a4cc06a480feca1cad064fa773ae101b9ae53c1ea4356364614f9442080cac9",
+                  "on": "76c868b17b993b72ef000f492a78d09529231ad30a80a169cb67fdff59b0e4cc"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "last_raw_sha256": "0b23b8bfa435e70f33a02b22184cde0f7c480f3d354c9be1d14ad02dab6cf703"
+    }
+  ],
+  "started_utc": "2026-11-29T20:51:17.326224+00:00",
+  "finished_utc": "2026-11-30T00:22:09.503268+00:00",
+  "teachers": [
+    {
+      "id": "teaching-05",
+      "seed": 384192,
+      "neutral_image_sha256": "070da9e8127655db8e0d43d46f68df9fd01f2b6c802887d3391001e56a054517",
+      "positive_image_sha256": "9bf599884bbd8420541a69903dc2b03dca89640de29c91f4172756ab84fac78e",
+      "original": 0.18,
+      "boss": 0.88,
+      "matched": 0.85,
+      "quality": 0.8368427654459293,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-15",
+      "seed": 488931,
+      "neutral_image_sha256": "27ba15ecdc53a5a3d1e66ef7d39d31cb693641c1514e8471db95a1049bacc8c3",
+      "positive_image_sha256": "e922f61a9cec20755d645284a7e365ad7418ce8939ec687f4b458c02d7b9f0ed",
+      "original": 0.31,
+      "boss": 0.87,
+      "matched": 0.93,
+      "quality": 0.9152231396467285,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-21",
+      "seed": 174750,
+      "neutral_image_sha256": "2b603b53e90eedd7c13b8d3aa986ecedfd78f783534c9d2deaed1bfab124d8f7",
+      "positive_image_sha256": "bda2244291cb8a6eb12259c2adf5015a97e729c1fc232b3787fc904c7f08f476",
+      "original": 0.32,
+      "boss": 0.86,
+      "matched": 0.73,
+      "quality": 0.73,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-07",
+      "seed": 70007,
+      "neutral_image_sha256": "e46e905ec1d40fc702e46af90c2b5c455064a2ca00bb5a1c7ec6cbd04e6bb112",
+      "positive_image_sha256": "79108ce94e2479be07f8200d39e333bfeeef531043205afd8d5036b9ebaf0e6d",
+      "original": 0.17,
+      "boss": 0.85,
+      "matched": 0.7,
+      "quality": 0.7,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-16",
+      "seed": 70016,
+      "neutral_image_sha256": "9b7b0adccdba660e04e1bcd0ab145ae12f374e1b5715205f885ad60b975e9c56",
+      "positive_image_sha256": "ed137813ffa44f6515a85e2e6cfa9d0ca7adb3475ee2bd53c8872f4071ebd6cd",
+      "original": 0.28,
+      "boss": 0.85,
+      "matched": 0.79,
+      "quality": 0.79,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-17",
+      "seed": 70017,
+      "neutral_image_sha256": "d8477101d01275c3966d6005d358862ac66f7a4de42d7b82050940ed3e027334",
+      "positive_image_sha256": "5aae6c8e09c10e6fd23957dfbd5381c6f6cd9524caf2140341077bfcd3b2f65d",
+      "original": 0.31,
+      "boss": 0.84,
+      "matched": 0.58,
+      "quality": 0.58,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-22",
+      "seed": 70022,
+      "neutral_image_sha256": "fa4a00ee018cefc0291e9691b9c244abe88186db7565ff79d6ed8e3f13b58409",
+      "positive_image_sha256": "25686aab55dade02cbcc1d580ca8b18646aca38e038efd40d6b15bfed4fe3e38",
+      "original": 0.25,
+      "boss": 0.84,
+      "matched": 0.72,
+      "quality": 0.72,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-10",
+      "seed": 488926,
+      "neutral_image_sha256": "586e341d461b9e7b1a13ff1f1f521fc3c75f72e7747860cecadaef580d554fb3",
+      "positive_image_sha256": "6a9a9e58fe6b9367690856bfb357c8d147147a6fbd853e883c0a8333bb204468",
+      "original": 0.34,
+      "boss": 0.84,
+      "matched": 0.84,
+      "quality": 0.84,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-08",
+      "seed": 698382,
+      "neutral_image_sha256": "33f7c635eb59cf309b0511bbd2e5dc67cf1b9bde40e3def0052f37f076bb5812",
+      "positive_image_sha256": "8b91ef388a50adcf5ace97c57134a1189d20ebdab45f30f6a8615489d511ee1b",
+      "original": 0.34,
+      "boss": 0.83,
+      "matched": 0.56,
+      "quality": 0.56,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-12",
+      "seed": 698386,
+      "neutral_image_sha256": "c5e34334f95fc2f437edbbdbe0b37b38709078aedf90d7680baae2fded3dca1a",
+      "positive_image_sha256": "f63fd08683c7d1ff8add9a4a303fb53f1847a735beafb9db9be54d6fe5cdce54",
+      "original": 0.27,
+      "boss": 0.83,
+      "matched": 0.8,
+      "quality": 0.8,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-11",
+      "seed": 279469,
+      "neutral_image_sha256": "430b3f59f8da81a94310f720fd8757dd07b950580551b6d817f78b659e0801b9",
+      "positive_image_sha256": "2eafbb9becd181c37c2ac67da694b57a9a98df3f1589517fa7dffeee93cf2d72",
+      "original": 0.17,
+      "boss": 0.81,
+      "matched": 0.55,
+      "quality": 0.55,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-18",
+      "seed": 1012579,
+      "neutral_image_sha256": "07a5f6a27d5cc09556cc893b1a1c65f36373909382c4336c0b9c29262d9c0b55",
+      "positive_image_sha256": "e4aa1fad8d5cfe6ae44a88d410705cf58745f7d57b281c51c4a38e0db8eaf6da",
+      "original": 0.31,
+      "boss": 0.8,
+      "matched": 0.87,
+      "quality": 0.87,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-06",
+      "seed": 279464,
+      "neutral_image_sha256": "5d9014bcaab57a5a4c55580ac6bc96b8ca56f90b563e70edd100299fca7df0d0",
+      "positive_image_sha256": "fca796ac432a188f4f97ab96d2cfd2d73d6a5562e36d3d3ca9f75c0485d6ef69",
+      "original": 0.29,
+      "boss": 0.79,
+      "matched": 0.64,
+      "quality": 0.64,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-09",
+      "seed": 1222028,
+      "neutral_image_sha256": "42c3dcbc41c2fd9d8eb24e6db3fb24b1d16906c23d037d36148fced12cba1d9e",
+      "positive_image_sha256": "df9766dd82a3c9ebf66cf49dfe35798aebba65a0892bcc28d9db554ee5e552e5",
+      "original": 0.31,
+      "boss": 0.78,
+      "matched": 0.54,
+      "quality": 0.54,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-04",
+      "seed": 174733,
+      "neutral_image_sha256": "4cdd52e62b4883bc19e0ca695cae1a11b541330d05988817b47b4941584469a9",
+      "positive_image_sha256": "e8645682f61e77c0c724399e0966d6383c1a32051f17062b1edf9ed79661aee9",
+      "original": 0.34,
+      "boss": 0.77,
+      "matched": 0.81,
+      "quality": 0.81,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    },
+    {
+      "id": "teaching-23",
+      "seed": 174752,
+      "neutral_image_sha256": "e5b655dc802bfa5300f3640b57a8b53efdde6b9029cc124eba52c173c0fc73f0",
+      "positive_image_sha256": "c7972bb8d323351735c30e8c90c7fb8b497b637e05deec07cf850d5d3105599d",
+      "original": 0.23,
+      "boss": 0.76,
+      "matched": 0.63,
+      "quality": 0.6270674428360565,
+      "baseline_structure": "pass",
+      "candidate_structure": "pass"
+    }
+  ],
+  "ranking_off": {
+    "cases": 8,
+    "max_effect": 0.34,
+    "baselines": {
+      "ranking-01": {
+        "seed": 70033,
+        "off_sha256": "f1d8f76b591e790239a13e6177d6d5828ac23be5e06a7475c63018cb42a154c6",
+        "effect": 0.34,
+        "broken": 0.008497304104285243,
+        "structure": "pass"
+      },
+      "ranking-02": {
+        "seed": 174763,
+        "off_sha256": "8d4531167b080ecf4617ad94c851382463d7431b37ed23697c1f617fd021c858",
+        "effect": 0.3,
+        "broken": 0.03214946948921352,
+        "structure": "pass"
+      },
+      "ranking-03": {
+        "seed": 70035,
+        "off_sha256": "e3e2bb987535d996656eb0deec2d198f584a8bef864ca37c0291afcbe90b9265",
+        "effect": 0.26,
+        "broken": 0.020817993538536788,
+        "structure": "pass"
+      },
+      "ranking-04": {
+        "seed": 70036,
+        "off_sha256": "9fcb94c4e01fcc65f9d984802317257e92b956bc02cb2249f6fc81261f904342",
+        "effect": 0.16,
+        "broken": 0.044484429492447436,
+        "structure": "pass"
+      },
+      "ranking-05": {
+        "seed": 70037,
+        "off_sha256": "ef31d55370478b301ddf374bf224ec154f27505a552c0206662860153f4759f5",
+        "effect": 0.23,
+        "broken": 0.020637191414494785,
+        "structure": "pass"
+      },
+      "ranking-06": {
+        "seed": 70038,
+        "off_sha256": "5e07c68e2cf19c5db64d83f88a8e8c2210e33cfd89ba24649b1585a751412310",
+        "effect": 0.18,
+        "broken": 0.02923050586444484,
+        "structure": "pass"
+      },
+      "ranking-07": {
+        "seed": 907871,
+        "off_sha256": "9913f4a2e329de061b6015b2d6da8e7535e380cc271bb2a649509395dc64bf26",
+        "effect": 0.24,
+        "broken": 0.04669867696639925,
+        "structure": "pass"
+      },
+      "ranking-08": {
+        "seed": 384227,
+        "off_sha256": "75be29b1da837fcfc60bb4b7c68f07fc280abd9d5bc9bb507d3348bfe0afed67",
+        "effect": 0.25,
+        "broken": 0.02569609839033138,
+        "structure": "pass"
+      }
+    },
+    "max_seed_trials": 9
+  },
+  "confirmation_off": {
+    "cases": 16,
+    "max_effect": 0.35,
+    "baselines": {
+      "confirmation-01": {
+        "seed": 70041,
+        "off_sha256": "093c7fd1e62c9cfd56312a55148d9ba9c334183531fa9d2a2b70066701dbb1c2",
+        "effect": 0.22,
+        "broken": 0.01819556030871662,
+        "structure": "pass"
+      },
+      "confirmation-02": {
+        "seed": 70042,
+        "off_sha256": "e8f5f3d3266bbc4bca5f4c616f14eaee524cc6392896d801d6e34ce51707f8bb",
+        "effect": 0.24,
+        "broken": 0.025893453176526582,
+        "structure": "pass"
+      },
+      "confirmation-03": {
+        "seed": 70043,
+        "off_sha256": "622d35ddb8e8100623975bcdd81157b1c9769f7d1a5363f6454b6ac0da092ec2",
+        "effect": 0.34,
+        "broken": 0.021592040810422524,
+        "structure": "pass"
+      },
+      "confirmation-04": {
+        "seed": 174773,
+        "off_sha256": "360b43842cd4eecf1c0968ce40170d8867f3ba9571baa4dc9ef338bd952cb7c4",
+        "effect": 0.32,
+        "broken": 0.19687040215062832,
+        "structure": "pass"
+      },
+      "confirmation-05": {
+        "seed": 70045,
+        "off_sha256": "adb5036f2eb5ef878f547e63148abd8ef0c5af20001c978615ab99aa92473561",
+        "effect": 0.28,
+        "broken": 0.027267355670332297,
+        "structure": "pass"
+      },
+      "confirmation-06": {
+        "seed": 488962,
+        "off_sha256": "8d85c147589ffb0edbb789697712f64320664a2fa290891578b81956ba38dbed",
+        "effect": 0.35,
+        "broken": 0.026019893916977392,
+        "structure": "pass"
+      },
+      "confirmation-07": {
+        "seed": 70047,
+        "off_sha256": "b19e758dd90b7f91b1ee20c6c607ba61eb5636793e4180bffdbb20682755e6cc",
+        "effect": 0.3,
+        "broken": 0.012337168478511962,
+        "structure": "pass"
+      },
+      "confirmation-08": {
+        "seed": 593693,
+        "off_sha256": "5d6125cd01ad6a2f537b06a8d5883d84ad40f053961f56f23ffbd2760657f10d",
+        "effect": 0.35,
+        "broken": 0.015102534609400881,
+        "structure": "pass"
+      },
+      "confirmation-09": {
+        "seed": 70049,
+        "off_sha256": "a0daa5d0c0d7bbfcf0fb102dc8ea7a79e2db74dac95189d00f62c34e3514e73d",
+        "effect": 0.21,
+        "broken": 0.003454197932602312,
+        "structure": "pass"
+      },
+      "confirmation-10": {
+        "seed": 70050,
+        "off_sha256": "2ebb2bf27ba5030839f84b03950953a6a41fda028ad60074dbd23976cd44e74b",
+        "effect": 0.23,
+        "broken": 0.055448015298501754,
+        "structure": "pass"
+      },
+      "confirmation-11": {
+        "seed": 70051,
+        "off_sha256": "01c868c557d6631445d669bdc7ccfbcf6c879908c17491d72a53c972be87a4cc",
+        "effect": 0.22,
+        "broken": 0.01800713416141256,
+        "structure": "pass"
+      },
+      "confirmation-12": {
+        "seed": 70052,
+        "off_sha256": "bb5e4260da40aba1aaa95e24e0f0761b99ddddbba84e3ba097e44741e4381b3d",
+        "effect": 0.26,
+        "broken": 0.019353834887825144,
+        "structure": "pass"
+      },
+      "confirmation-13": {
+        "seed": 2478820,
+        "off_sha256": "cf36efc4f15d9d9876e17c49b6ed6162c9776e518642f3f5414a2186034508a6",
+        "effect": 0.32,
+        "broken": 0.02548823684782896,
+        "structure": "pass"
+      },
+      "confirmation-14": {
+        "seed": 70054,
+        "off_sha256": "b2ff715f001bf1dee64828b97828833a64491b736ffe7f4e4cb6484fae4d3fda",
+        "effect": 0.3,
+        "broken": 0.06822136015877427,
+        "structure": "pass"
+      },
+      "confirmation-15": {
+        "seed": 70055,
+        "off_sha256": "efc9ee6a362aede614733c2c67bf1595e235a93bdfb847bca838ecf5468b93dc",
+        "effect": 0.19,
+        "broken": 0.023640547415504715,
+        "structure": "pass"
+      },
+      "confirmation-16": {
+        "seed": 174785,
+        "off_sha256": "bdd3aa57dc10a76ebcc0777f52740430ad7812bee0a9f122f2fe093afddda82c",
+        "effect": 0.35,
+        "broken": 0.017828088847626707,
+        "structure": "pass"
+      }
+    },
+    "max_seed_trials": 24
+  },
+  "held_out_on_measured": false,
+  "slider_published": false,
+  "outcome": "Every candidate learning rate failed the watched-scene check"
+}
