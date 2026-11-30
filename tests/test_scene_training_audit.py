@@ -565,6 +565,48 @@ def test_baseline_seed_cap_can_extend_the_same_off_only_sequence(regime, tmp_pat
     assert rendered == seeds[:4] + seeds[:5] and selected["coast"]["seed"] == seeds[4]
 
 
+def test_rejected_off_prompt_is_replaced_and_the_rewrite_is_reused(regime, tmp_path, monkeypatch):
+    from lumen_studio.study import scene_prompts
+
+    scene = dict(id="search-01", seed=44, neutral="lanterns above a stone altar", framing="wide")
+    spec = dict(vibe="magic", search=[scene])
+    neutral = "ordinary bicycles parked outside a grocery store in daylight"
+    requests = []
+
+    def ask(writer, request, *, provider):
+        requests.append(request)
+        return writer["model"], {"scenes": [{"id": scene["id"], "neutral": neutral}]}
+
+    rendered = []
+
+    def image(prompt, seed):
+        rendered.append((prompt, seed))
+        path = tmp_path / ("replacement" if prompt == neutral else "original")
+        path.write_text(prompt)
+        return file_pin(path)
+
+    monkeypatch.setattr(scene_prompts, "request_batch", ask)
+    monkeypatch.setenv("ANIMA_REGIME_BASELINE_SEEDS", "2")
+    monkeypatch.setenv("ANIMA_REGIME_BASELINE_REWRITES", "1")
+    reader = regime.SceneReader(SimpleNamespace(image=image), {}, rewrite_off=lambda s, rejected:
+                                scene_prompts.rewrite_baseline(tmp_path, spec, s, rejected))
+    reader.single = lambda off: dict(effect=.1 if Path(off["path"]).name == "replacement" else .6,
+                                     broken=.05, structure="pass")
+    first = reader.baseline_cases([scene])
+    assert reader.baseline_cases([scene]) == first
+    assert first[scene["id"]]["prompt"] == neutral
+    assert rendered == [(scene["neutral"], 44), (scene["neutral"], 44 + 104729), (neutral, 44)] * 2
+    assert len(requests) == 1
+    assert requests[0]["rejected_off_captions"] == [scene["neutral"]]
+    assert requests[0]["scenes"] == [{"id": scene["id"], "framing": "wide"}]
+
+    reader.single = lambda _: dict(effect=None, broken=.05, structure="unmeasured")
+    rendered.clear()
+    with pytest.raises(RuntimeError, match="Unmeasured OFF baseline"):
+        reader.baseline_cases([scene])
+    assert rendered == [(scene["neutral"], 44)] and len(requests) == 1
+
+
 def test_completed_ambiguous_integrity_is_rejected_while_missing_reading_is_retryable(regime, tmp_path):
     from PIL import Image
     path = tmp_path / "neutral.png"
