@@ -287,8 +287,8 @@ def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
     assert all(v is None for a, v in read(tmp_path / "strengths-reservation.json")["trials"] if a > 1)
 
 
-@pytest.mark.parametrize("search_strength", [False, True])
-def test_regime_exports_fixed_strength_or_qualifies_on_request(regime, tmp_path, monkeypatch, search_strength):
+@pytest.mark.parametrize("mode", ["fixed", "searched", "all_damaged"])
+def test_regime_exports_weights_independently_of_qualification(regime, tmp_path, monkeypatch, mode):
     """Exercise the live driver's training, search, verification and continuation boundaries."""
     from contextlib import contextmanager
     from PIL import Image
@@ -318,7 +318,7 @@ def test_regime_exports_fixed_strength_or_qualifies_on_request(regime, tmp_path,
         return file_pin(path)
     monkeypatch.setattr(regime.Outputs, "image", picture)
     monkeypatch.setattr(regime.SceneReader, "single", lambda *a: dict(effect=.1, structure="pass", broken=0.))
-    failed = set()
+    failed = {"search"} if mode == "all_damaged" else set()
     def measure(self, off, on, baseline):
         group = Path(off["path"]).stem
         observed.append(group)
@@ -347,14 +347,20 @@ def test_regime_exports_fixed_strength_or_qualifies_on_request(regime, tmp_path,
         yield lambda cases, alpha: {k: asdict(out.image("on-" + k, c["seed"])) for k, c in cases.items()}
     monkeypatch.setattr(regime, "loaded", load)
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
-    monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "1" if search_strength else "0")
+    monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "0" if mode == "fixed" else "1")
     regime.run(tmp_path, phrase)
     result = read(tmp_path / "result.json")
-    if not search_strength:
+    if mode == "fixed":
         assert result["alpha"] == 1.0 and result["strength_mode"] == "fixed" and result["updates"] == 7
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
         assert observed == ["kitchen"]
+        return
+    if mode == "all_damaged":
+        assert result["alpha"] == 1.0 and result["qualification"]["status"] == "failed"
+        assert result["damaged_strengths"] and set(result["damaged_strengths"]) == {alpha for alpha, _ in result["trials"]}
+        assert "confirmation" not in observed
+        assert (tmp_path / "slider" / "samples.jpg").is_file()
         return
     assert result["confirmation"]["status"] == "pass" and result["qualification"]["status"] == "passed" and result["updates"] == 7
     assert "kitchen" in observed and "confirmation" in observed

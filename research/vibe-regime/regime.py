@@ -185,7 +185,7 @@ def search(root, render, pool, reader, step, raw, cases):
 
     def score(doc):
         rows = doc.get("rows", {})
-        if set(rows) != set(cases):
+        if not rows or set(rows) != set(cases):
             return None
         if any(row["candidate_structure"] != "pass" or row["baseline_structure"] != "pass"
                or row["original"] is None or row["boss"] is None for row in rows.values()):
@@ -465,7 +465,7 @@ def run(root, vibe, provider=None):
                         found = search(root, render, pool, reader, step, raw, search_cases)
                         ranked = (reader.panel(pool, ranking, render(ranking, found["alpha"]))
                                   if found["alpha"] is not None else dict(score=None, working=0, rows={}))
-                    atomic_json(root / "curve" / f"{step}.json", dict(step=step, raw=raw, **found,
+                    atomic_json(root / "curve" / f"{step}.json", dict(found, step=step, raw=raw,
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon)
