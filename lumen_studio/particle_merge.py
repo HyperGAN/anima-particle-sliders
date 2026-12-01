@@ -115,8 +115,21 @@ def expand_hidden(net, rank):
     return wide.requires_grad_(False)
 
 
+def apply_merge_alpha(packed, alpha):
+    """Scale the serialized projection factors at their actual storage precision."""
+    scaled = dict(packed)
+    if alpha != 1.0:
+        for name, value in packed.items():
+            if name.endswith(".up.weight"):
+                scaled[name] = (value.float() * alpha).half()
+                if not scaled[name].isfinite().all():
+                    raise OverflowError("Merge alpha exceeds the FP16 storage range")
+    return scaled
+
+
 def fit(runtime, strengths, prompt, seed, width, height, output, progress):
     from particle_slider_merging import Budget, attention_mass, fit_branch, retention, weighted_centers
+    from .merge_alpha import search_merge_alpha
     keys = list(strengths)
     adapters, scales = [], []
     for key in keys:
@@ -202,7 +215,33 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
             raise ValueError("Saved weights lost a source contribution on the fresh-seed check")
         scores.update(check_seed=test_seed, ensemble_retention=score[0], block_retention=score[1:],
                       validation_ensemble_retention=sweep[alpha])
-        # Only the header changes after validation. Publish the exact tested tensor bytes.
+        # Search takes place after freezing and loading the fitted adapter. Each trial
+        # plays the same quantized factors that its export would use at strength one.
+        mixer = runtime.mixer
+        key = "__merge_alpha"
+        while key in mixer.adapters:
+            key += "_"
+
+        def set_alpha(gain):
+            state = apply_merge_alpha(packed, gain)
+            with torch.no_grad():
+                for index, branch in enumerate(exported.branches):
+                    branch.up.weight.copy_(state[f"branches.{index}.up.weight"])
+            return {key: 1.0}
+
+        mixer.add(key, exported)
+        try:
+            calibration = search_merge_alpha(runtime, candidate, strengths, set_alpha, prompt, seed,
+                                             width, height, progress)
+        finally:
+            mixer.adapters.pop(key)
+            mixer.strengths.pop(key, None)
+        merge_alpha = calibration["applied_alpha"]
+        packed = apply_merge_alpha(packed, merge_alpha)
+        scores.update(retention_scope="before_merge_alpha", merge_alpha=merge_alpha,
+                      merge_alpha_search=calibration)
+        metadata["merge_alpha"] = merge_alpha
+        progress(237, "Saving the merge checkpoint")
         save_file(packed, str(candidate), metadata={"anima": canonical(metadata)})
         candidate.replace(output)
     return scores, teacher
