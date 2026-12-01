@@ -16,7 +16,7 @@ from parse_run import verified, read
 from retained import RetainedReaders
 
 
-def audit(campaign, subdir, entry, cases, panel):
+def audit(campaign, subdir, entry, cases, panel, extra_jev, extra_mercury):
     directory = campaign / subdir
     result = read(directory / "result.json")
     ranking = read(directory / "ranking" / (result["alpha"].hex() + ".json"))
@@ -47,10 +47,13 @@ def audit(campaign, subdir, entry, cases, panel):
     if not isclose(100*score, entry["score"], abs_tol=1e-10) or not isclose(score, result["score"], abs_tol=1e-12):
         raise ValueError("Recomputed score differs from leaderboard")
     stores = [directory/"judgments", campaign/"working-metric/judgments", campaign/"cohort-retest/judgments"]
+    stores.extend(extra_jev)
     stores += [q for folder in list(stores) for q in sorted(folder.glob("http-retry-*"))]
-    readers = RetainedReaders(stores, [campaign/"working-search/drawing-receipts"])
+    readers = RetainedReaders(stores, [campaign/"working-search/drawing-receipts", *extra_mercury])
     replay = measure_working(trials, readers, readers)
-    return dict(name=entry["name"], training_seed=raw_meta["options"]["seed"], updates=entry["updates"],
+    if replay["score"] is not None and not isclose(replay["score"], score, abs_tol=1e-12):
+        raise ValueError("Cached product score differs from archived score")
+    return dict(teacher_cache_sha256=raw_meta["cache_identity"]["index"]["fingerprint"], name=entry["name"], training_seed=raw_meta["options"]["seed"], updates=entry["updates"],
                 alpha=result["alpha"], raw_sha256=checksum, panel="historical development",
                 recomputed_score_100=100*score, per_case={k:v["case"] for k,v in ranking["rows"].items()},
                 structural_counts=dict(Counter(r["status"] for r in entry["structure"]["checks"].values())),
@@ -62,6 +65,8 @@ def audit(campaign, subdir, entry, cases, panel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign", type=Path)
+    parser.add_argument("--jev-cache", type=Path, action="append", default=[])
+    parser.add_argument("--mercury-cache", type=Path, action="append", default=[])
     args = parser.parse_args()
     published = read(PRODUCT/"docs/post-training/board-results.json")["entries"]
     board = {r["name"]:r for r in published}
@@ -70,7 +75,7 @@ def main():
     rows = []
     for key in ("late-cues","pg012-late-cues-control","parent-0","continued-12",published[0]["name"]):
         prefix = "working-search" if (args.campaign/"working-search"/key/"result.json").exists() else "board-search"
-        rows.append(audit(args.campaign, Path(prefix)/key, board[key], cases, panels["panels"]["ranking"]))
+        rows.append(audit(args.campaign, Path(prefix)/key, board[key], cases, panels["panels"]["ranking"], args.jev_cache, args.mercury_cache))
     print(json.dumps(rows, sort_keys=True))
 
 if __name__ == "__main__":
