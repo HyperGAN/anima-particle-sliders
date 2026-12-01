@@ -361,6 +361,14 @@ The up matrix maps rank 8 back to the projection output width and starts at zero
 
 An ordinary LoRA has a linear branch \\(BAx\\). The routed particle branch is nonlinear, so its full behavior cannot be merged into a fixed weight matrix. The [distilled LoRAs](DISTILLATION.md) are fitted approximations.
 
+Anima routed merges calibrate the saved adapter against the visible effects of
+the original rack on two matched seeds. With `NANOGPT_API_KEY` configured, the
+merge tests strengths from 0.25 to 2 with a bounded refinement around the leaders.
+The selected multiplier is folded into the checkpoint, so playback at strength
+1 uses the calibrated setting. The checkpoint records the trials and whether a
+usable alpha was measured. When the judge cannot qualify a result, the checkpoint
+keeps the fitted scale and records the search outcome.
+
 ### Paired frozen targets
 
 For each matched neutral/positive prompt pair and seed, generate both frozen trajectories from the same initial noise. At every one of the ten sampling positions on **both** paths, evaluate the neutral and positive frozen velocities at that same latent state. No spatial pooling is used.
