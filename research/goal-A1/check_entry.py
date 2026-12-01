@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -32,6 +33,35 @@ def check_manifest(path, current_model, config):
     }
 
 
+def inventory(roots, concepts, model):
+    # The studies live in named Anima campaign directories on each archive volume.
+    skip = {".git", "__pycache__", "site-packages", ".venv", "env", "venv", "node_modules",
+            "images", "samples", "model", "judgments", "drawing-receipts", "jev", "mercury"}
+    manifests = {}
+    for root in roots:
+        for campaign in sorted(root.glob("*anima*")):
+            for folder, directories, files in os.walk(campaign):
+                directories[:] = [d for d in directories if d not in skip]
+                if "manifest.json" not in files:
+                    continue
+                path = Path(folder) / "manifest.json"
+                record = read(path)
+                identity = record.get("collection_identity") if isinstance(record, dict) else None
+                if not isinstance(identity, dict) or identity.get("vibe") not in concepts:
+                    continue
+                recorded_model = identity.get("model")
+                if not isinstance(recorded_model, dict):
+                    continue
+                validate_manifest(record)
+                manifests.setdefault(record["sha256"], {
+                    "concept": identity["vibe"],
+                    "model": recorded_model,
+                    "matches_current_model": recorded_model == model,
+                    "path": str(path),
+                })
+    return manifests
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)
@@ -40,6 +70,7 @@ def main():
     parser.add_argument("--anime-validation", required=True, type=Path)
     parser.add_argument("--anime-manifest", required=True, type=Path)
     parser.add_argument("--jev-cache", type=Path, action="append", required=True)
+    parser.add_argument("--manifest-root", type=Path, action="append", default=[])
     args = parser.parse_args()
     verify_core()
     verify_environment()
@@ -80,7 +111,8 @@ def main():
                 "off": readings,
                 "coverage": cache.coverage(),
             }
-    print(json.dumps({"current_model": current_model, "concepts": result}, sort_keys=True))
+    print(json.dumps({"current_model": current_model, "concepts": result,
+                      "inventory": inventory(args.manifest_root, result, current_model)}, sort_keys=True))
 
 
 if __name__ == "__main__":
