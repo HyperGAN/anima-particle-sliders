@@ -1,11 +1,39 @@
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
 import torch
 
+from lumen_studio import provenance
 from lumen_studio.backends.anima import TurboRuntime
+from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL, load_runtime, non_turbo
 from lumen_studio.provenance import cache_runtime_compatibility
+
+
+@pytest.mark.parametrize("model", [TURBO_MODEL, REGULAR_MODEL])
+def test_environment_opt_out_still_checks_model_hashes(tmp_path, monkeypatch, model):
+    lock = tmp_path / "configs/anima/requirements.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("annotated-doc==0.0.5\n")
+    monkeypatch.setattr(provenance, "ROOT", tmp_path)
+    monkeypatch.setattr(provenance.importlib.metadata, "distribution",
+                        lambda name: SimpleNamespace(version="0.0.7"))
+    monkeypatch.setitem(sys.modules, "diffusers",
+                        SimpleNamespace(ModularPipeline=object, AnimaModularPipeline=object))
+    (tmp_path / "weights").write_bytes(b"different bytes")
+    model_lock = dict(model=model, files={"weights": "a" * 64})
+    if model == REGULAR_MODEL:
+        model_lock["sampling"] = vars(non_turbo())
+    (tmp_path / "anima-lock.json").write_text(json.dumps(model_lock))
+
+    monkeypatch.delenv("ANIMA_VERIFY_ENVIRONMENT", raising=False)
+    with pytest.raises(ValueError, match="Pinned environment mismatch: annotated-doc 0.0.7"):
+        load_runtime(tmp_path, device="cpu")
+
+    monkeypatch.setenv("ANIMA_VERIFY_ENVIRONMENT", "0")
+    with pytest.raises(ValueError, match="Model file hash mismatch: weights"):
+        load_runtime(tmp_path, device="cpu")
 
 
 @pytest.mark.parametrize("batch", [1, 2, 4])

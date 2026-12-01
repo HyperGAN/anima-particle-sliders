@@ -1,6 +1,7 @@
 """Immutable runtime identity includes weights, source, scheduler and environment."""
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 
 from .contracts import digest, file_hash
@@ -109,6 +110,10 @@ def model_identity(model_dir):
 
 
 def verify_environment():
+    """Check the pinned dependencies unless the calling worker opts out."""
+    if os.environ.get("ANIMA_VERIFY_ENVIRONMENT") == "0":
+        return
+
     from packaging.requirements import Requirement
     for line in (ROOT / "configs/anima/requirements.lock").read_text().splitlines():
         if not line or line.startswith("#"):
