@@ -8,11 +8,7 @@ from pathlib import Path
 import sys
 
 PRODUCT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PRODUCT))
-from lumen_studio.model_profiles import load_runtime
 from parse_run import verified
-from release_tools.final_boss_replay import replay
-from release_tools.scheduled_render import render_scheduled
 import torch
 
 
@@ -21,7 +17,13 @@ def main():
     parser.add_argument("model", type=Path)
     parser.add_argument("raw", type=Path)
     parser.add_argument("panels", type=Path)
+    parser.add_argument("--runtime-product", type=Path, default=PRODUCT,
+                        help="clean product checkout whose runtime the release manifest certifies")
     args = parser.parse_args()
+    sys.path.insert(0, str(args.runtime_product.resolve()))
+    from lumen_studio.backends.anima import TurboRuntime
+    from release_tools.final_boss_replay import replay
+    from release_tools.scheduled_render import render_scheduled
     config = json.loads((PRODUCT/"docs/final-boss-raw192/default.json").read_bytes())
     cases = json.loads(args.panels.read_bytes())["cases"]
     expected = {r["id"]: r for r in cases if r["id"] in ("ranger","smith")}
@@ -29,7 +31,7 @@ def main():
         raise ValueError("Missing replay case")
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.cuda.set_per_process_memory_fraction(min(1, 19 * 2**30 / torch.cuda.get_device_properties(0).total_memory))
-    runtime = load_runtime(args.model, device="cuda:0", verify=True)
+    runtime = TurboRuntime(args.model, device="cuda:0", verify=True)
     try:
         replay(runtime, args.raw, config["reference_case"], config)
         rows = []

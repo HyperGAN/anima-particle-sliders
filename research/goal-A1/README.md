@@ -13,7 +13,7 @@ From this checkout, use the pinned product environment and the host GPU lease fo
 
 ```sh
 python research/goal-A1/audit_board.py "$A1_CAMPAIGN"
-python research/goal-A1/verify_off.py "$A1_MODEL" "$A1_RAW" "$A1_CAMPAIGN/cohort-retest/panels.json"
+python research/goal-A1/verify_off.py "$A1_MODEL" "$A1_RAW" "$A1_CAMPAIGN/cohort-retest/panels.json" --runtime-product "$A1_CERTIFIED_CHECKOUT"
 python research/goal-A1/train_seeded.py --seed 1 --panel development \
   --vibe 'Final Boss' --model-dir "$A1_MODEL" --out "$A1_ARM" --device cuda:0 \
   --boss-targets late-cues --steps 192 --g-lr .00075 --d-lr .009 --particle-lr .03 \
