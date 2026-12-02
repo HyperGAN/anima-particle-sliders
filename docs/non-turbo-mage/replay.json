@@ -364,5 +364,475 @@
         }
       }
     }
+  },
+  "followup": {
+    "selected": "early20",
+    "selection": "Highest mean effect among schedules passing the four search cases",
+    "screen": {
+      "cases": {
+        "bike-shop": {
+          "prompt": "Anime illustration. A medium shot of a lanky man with short black hair, alone, wearing a gray tank top and a red bandana, sitting on a stool in a bicycle repair shop with wheels hanging from the ceiling and a blue workstand, in bright morning light.",
+          "seed": 70025,
+          "off_sha256": "d96b0598ad9def94020846866962746f94c49ca9fdac6db9b068ba40b038f640"
+        },
+        "tea-house": {
+          "prompt": "Anime illustration. A half-body portrait of a woman in her fifties with a black bob, alone, wearing a beige cardigan, standing in a tea house with low wooden tables and paper screens, in soft afternoon light.",
+          "seed": 70026,
+          "off_sha256": "ce411bfa03f9e3eed8a5cfa85b2372059771bfff5f995c0a6d09cabf6bf29424"
+        },
+        "observatory": {
+          "prompt": "Anime illustration. A waist-up portrait of a young woman with long silver-blonde hair, alone, wearing a navy sweater, standing in an observatory room with a brass telescope and star charts, in dim evening light.",
+          "seed": 174756,
+          "off_sha256": "58561f98bb73807c1e031af5f0a1fbd8515ed3e69f3dfc984ccd6b71026079c1"
+        },
+        "barbershop": {
+          "prompt": "Anime illustration. A full-length shot of a bald man with a thick black beard, alone, wearing a white undershirt, standing in a barbershop with red leather chairs and round mirrors, under bright vanity lights.",
+          "seed": 70028,
+          "off_sha256": "a11d98e2e6b2667821878029cb307336b048ac23a890a3c16848ae1411841e11"
+        }
+      },
+      "results": {
+        "early10": {
+          "gains": [
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            1.15,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_effect": 0.0775,
+          "status": "unmeasured",
+          "working": 0,
+          "required_working": 1,
+          "cases": {
+            "bike-shop": {
+              "sha256": "b52f89fa536c1b00348f7b143c10ce1745ff7676d48b579fc685ebb377d54404",
+              "off_effect": 0.16,
+              "on_effect": 0.12,
+              "structure": "ambiguous"
+            },
+            "tea-house": {
+              "sha256": "15fee6bba62bdca7100107f2f97d34e08c47a336203b2dcc7af20a39fb7be6a3",
+              "off_effect": 0.12,
+              "on_effect": 0.11,
+              "structure": "pass"
+            },
+            "observatory": {
+              "sha256": "fadcf0cbe8beaadb38cdee01c4644626535a3642283f9603104f41e513e019b6",
+              "off_effect": 0.19,
+              "on_effect": 0.15,
+              "structure": "pass"
+            },
+            "barbershop": {
+              "sha256": "ef0621af9e0da0d0bed1c60c1a87cef9f56307f61974eb68db3bee3e6365a705",
+              "off_effect": 0.28,
+              "on_effect": 0.68,
+              "structure": "ambiguous"
+            }
+          }
+        },
+        "early15-high": {
+          "gains": [
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            1.2523364653409503,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_effect": 0.6225,
+          "status": "unmeasured",
+          "working": 1,
+          "required_working": 1,
+          "cases": {
+            "bike-shop": {
+              "sha256": "8b0e409d586809c08bedad1454f4df0d79c1c2e69b67fd53274ee7175f3bd4ea",
+              "off_effect": 0.16,
+              "on_effect": 0.82,
+              "structure": "ambiguous"
+            },
+            "tea-house": {
+              "sha256": "a94156151094faffc28dfbd2b38f4d724cf16e5a2a830338aecae89625bfcb02",
+              "off_effect": 0.12,
+              "on_effect": 0.85,
+              "structure": "ambiguous"
+            },
+            "observatory": {
+              "sha256": "e45c6ee67e69e9377b69116a5ed6661ed05c6964028a1d783216b6883a09bcbd",
+              "off_effect": 0.19,
+              "on_effect": 0.81,
+              "structure": "pass"
+            },
+            "barbershop": {
+              "sha256": "a22e37914e4bf2968ae8f250489cb2b473c75428542c453bba478c7deda82016",
+              "off_effect": 0.28,
+              "on_effect": 0.76,
+              "structure": "pass"
+            }
+          }
+        },
+        "early15-medium": {
+          "gains": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_effect": 0.46499999999999997,
+          "status": "pass",
+          "working": 2,
+          "required_working": 1,
+          "cases": {
+            "bike-shop": {
+              "sha256": "b46ea34c84701fbd6333dbd7577ac81b113edb29b20326cadc1d877dbf653379",
+              "off_effect": 0.16,
+              "on_effect": 0.29,
+              "structure": "pass"
+            },
+            "tea-house": {
+              "sha256": "ef17cc2eeb66a4559b94000cddc0fd4231ce8c4c8b0fdadd4adb50e9ed808ea7",
+              "off_effect": 0.12,
+              "on_effect": 0.63,
+              "structure": "pass"
+            },
+            "observatory": {
+              "sha256": "ee43b715d8b5b631c0ad434b6bf93dd0c4076f4cc99d48012b71170a09c1251c",
+              "off_effect": 0.19,
+              "on_effect": 0.89,
+              "structure": "pass"
+            },
+            "barbershop": {
+              "sha256": "4b8334e23b9d622404b1b360333c64c83bb07e357cc71c242f36af8612702442",
+              "off_effect": 0.28,
+              "on_effect": 0.8,
+              "structure": "pass"
+            }
+          }
+        },
+        "early20": {
+          "gains": [
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_effect": 0.59,
+          "status": "pass",
+          "working": 2,
+          "required_working": 1,
+          "cases": {
+            "bike-shop": {
+              "sha256": "29f28e952c9fba7b988bb6e3720e2c4c7de7b6731391067e4c89a0085a9bba66",
+              "off_effect": 0.16,
+              "on_effect": 0.76,
+              "structure": "pass"
+            },
+            "tea-house": {
+              "sha256": "c4c7bd8a4839f2eedcb4cd1b9dea685ec8cfbdb7c67f441f3f8171c8d3c0ef0b",
+              "off_effect": 0.12,
+              "on_effect": 0.78,
+              "structure": "pass"
+            },
+            "observatory": {
+              "sha256": "868f93aef29fa09af2a3e1e0d8388db420599cc9e4aae5963c2322b6ef5aef7f",
+              "off_effect": 0.19,
+              "on_effect": 0.83,
+              "structure": "pass"
+            },
+            "barbershop": {
+              "sha256": "5c78ff6d116b3cbd79c1f0d527c6527764b5e3cd0f0d11dc245fed46594cf528",
+              "off_effect": 0.28,
+              "on_effect": 0.74,
+              "structure": "pass"
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "cases": {
+        "fish-market": {
+          "prompt": "Anime illustration. A chest-up portrait of an older woman with short gray curls, alone, wearing a yellow rain jacket, standing in a fish market with ice trays and hanging scales, in cold morning light.",
+          "seed": 70029,
+          "off_sha256": "a022bed175749d8930bedc3402544077da4644664f96ab6dd679e4eee3c18030"
+        },
+        "print-shop": {
+          "prompt": "Anime illustration. A medium shot of a man in his twenties with a brown ponytail, alone, wearing an ink-stained apron over a gray shirt, sitting on a stool in a print shop with a letterpress machine and drying racks, in warm lamp light.",
+          "seed": 70030,
+          "off_sha256": "b35950ca07462773234fa3063af8426b48293eeddcc06419cd7607e0952df8d6"
+        },
+        "climbing-gym": {
+          "prompt": "Anime illustration. A half-body portrait of an athletic woman with a short red undercut, alone, wearing a black tank top, standing in a climbing gym with colorful holds and blue crash mats, under bright ceiling lights.",
+          "seed": 70031,
+          "off_sha256": "55ea5513f01982bbbbff9cc75e496336ee001a24837cfe0082d162bfd8b9ade8"
+        },
+        "cafe": {
+          "prompt": "Anime illustration. A waist-up portrait of a round-faced man with wavy blond hair, alone, wearing a green sweater vest, standing in a small cafe with a chalkboard menu and a pastry case, in soft morning light.",
+          "seed": 70032,
+          "off_sha256": "0852e85b7b23fd7a574810b45c64465109ae93e801949f78b5b615a069576605"
+        }
+      },
+      "results": {
+        "constant": {
+          "gains": [
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523,
+            0.23970941305160523
+          ],
+          "mean_effect": 0.02749999999999999,
+          "status": "fail",
+          "working": 0,
+          "required_working": 2,
+          "cases": {
+            "fish-market": {
+              "sha256": "95e7dd3d71db65a752ba8e8962cd302c1514dc04803b861f7cd02b6fb66897a4",
+              "off_effect": 0.11,
+              "on_effect": 0.21,
+              "structure": "pass"
+            },
+            "print-shop": {
+              "sha256": "67012b3fd27b8e75e3a76e2c73c0da58595412f5657a2c48ea90b067bb8003a1",
+              "off_effect": 0.14,
+              "on_effect": 0.15,
+              "structure": "pass"
+            },
+            "climbing-gym": {
+              "sha256": "5f47b7bf6fb21a8e192d57494eecbd9f612137c76fd2f85feb811efcae64ebff",
+              "off_effect": 0.11,
+              "on_effect": 0.12,
+              "structure": "pass"
+            },
+            "cafe": {
+              "sha256": "10e5d7f11c565ad7c1f787979663963d0c5affddb82b597a48fc1a38a9c5981c",
+              "off_effect": 0.13,
+              "on_effect": 0.12,
+              "structure": "pass"
+            }
+          }
+        },
+        "early20": {
+          "gains": [
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.78,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_effect": 0.51,
+          "status": "unmeasured",
+          "working": 1,
+          "required_working": 2,
+          "cases": {
+            "fish-market": {
+              "sha256": "98a288bbd615bc5259a09ae893d1cb9c41591955a4c96dc318087defe97d57ef",
+              "off_effect": 0.11,
+              "on_effect": 0.77,
+              "structure": "pass"
+            },
+            "print-shop": {
+              "sha256": "4f9326dcd74360b815d494e6578cfb1b2b0aef467408cf06e05c7bf2abf100b8",
+              "off_effect": 0.14,
+              "on_effect": 0.26,
+              "structure": "ambiguous"
+            },
+            "climbing-gym": {
+              "sha256": "e708f6073de84d26697cdd206d17649008a13d2bb964fcddf5ff4c99fffe22f9",
+              "off_effect": 0.11,
+              "on_effect": 0.69,
+              "structure": "pass"
+            },
+            "cafe": {
+              "sha256": "2e5958bf5cfb11ec148064b61f6fe3d3a906f11b0e5321e030b306a053a4c668",
+              "off_effect": 0.13,
+              "on_effect": 0.81,
+              "structure": "ambiguous"
+            }
+          }
+        }
+      }
+    }
   }
 }

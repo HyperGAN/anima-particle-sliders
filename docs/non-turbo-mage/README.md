@@ -11,6 +11,10 @@ The confirmation threshold was four working cases. Three early-steered images pa
 
 ![Eight matched scenes. Each row shows OFF, constant strength, and early strength from left to right.](comparison.jpg)
 
+## Follow-up on separate scenes
+
+Two of four schedules passed the four search scenes. The stronger of those two applied 0.78 for the first 20 steps, giving a mean effect of +0.590. On four separate ranking scenes it reached +0.510 against +0.028 at equal-dose constant strength. The print-shop and café drawings had ambiguous structural readings. One case met the working threshold, two were required, and the schedule remains unqualified. The manifest includes the four search schedules and both ranking renders for each case.
+
 ## Reproduce the vineyard image
 
 Run from the Anima checkout with its pinned inference environment, the matching prepared non-Turbo model and the mage RAW at update 112. Set `MODEL` and `RAW` to their paths. For the standalone bundle set `REPLAY` to the extracted `replay.json` and `RAW` to the extracted `mage-raw112.safetensors`.
