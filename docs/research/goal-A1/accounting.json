@@ -1,0 +1,78 @@
+{
+  "units": {
+    "boss-off": {
+      "attempts": 4,
+      "ok": 4,
+      "provider_reported_nano_usd": 0,
+      "upper_nano_usd": 197568
+    }
+  },
+  "attempt_limit": 22000,
+  "usd_limit": 5,
+  "attempts": 4,
+  "pre_dispatch_reserve_nano_usd": 11010048,
+  "provider_reported_nano_usd": 0,
+  "upper_nano_usd": 197568,
+  "calls": [
+    {
+      "key": "07bd7bdd2a9f77a65aea6f85631ea621ce625221a221d8575ba1d833f8dc639f",
+      "unit": "boss-off",
+      "started": "2026-12-02T02:59:35.920545+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T02:59:37.730832+00:00"
+    },
+    {
+      "key": "e1c718d3e9d945a6121c85ec09c18076aa34d6a8f9413daa2ece2049c3c902eb",
+      "unit": "boss-off",
+      "started": "2026-12-02T02:59:37.733932+00:00",
+      "reserved": 11010048,
+      "liability": 49434,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1177,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T02:59:39.715290+00:00"
+    },
+    {
+      "key": "841f8946dcc0a614a8c0b3533ab5b16697ac676bbe4e8e2709dad366b76d6bed",
+      "unit": "boss-off",
+      "started": "2026-12-02T02:59:39.717271+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T02:59:41.451608+00:00"
+    },
+    {
+      "key": "4ac0454b62e838b4b72bb30b3385857c7463ce203971334231d09bd3ca20ef3b",
+      "unit": "boss-off",
+      "started": "2026-12-02T02:59:41.454532+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T02:59:43.108129+00:00"
+    }
+  ]
+}

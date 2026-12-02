@@ -1,0 +1,114 @@
+{
+  "at": "2026-12-02T03:00:07.181309+00:00",
+  "source": "https://api.nano-gpt.com/api/v1/decision-models",
+  "catalog_sha256": "f133048f8ed79b349081a7ab75b63bc981ad499602a5b34f55cdb28186d8fc2d",
+  "selected_model": {
+    "id": "typesafe/jev-1.14",
+    "object": "model",
+    "created": 1792022400,
+    "owned_by": "typesafe",
+    "name": "Jev 1.14",
+    "description": "TypeSafe's Jev 1.14 (jev-1.14.0) returns typed decisions for routing, classification, scoring, and yes/no judgments, with improved multilingual performance. Use /v1/decisions, TypeSafe SDK compatibility through /api/v1/systemone, or a questions response format through Chat Completions, Messages, or Responses. Accepts text, JSON and inline PNG or JPEG images in /v1/decisions state: up to 1,000 images, each 280 to 1568 pixels per side, in a request body of up to 4 MiB. A 280-pixel image counts as about 240 tokens and a 1568-pixel image about 6,300, within 262,144 tokens for image requests. Text stays within 64k tokens per request and 32k per question. Supports zero data retention. Box localization and extended context for text are not enabled.",
+    "context_length": 64000,
+    "max_output_tokens": null,
+    "architecture": {
+      "modality": "text+image->decisions",
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "decisions"
+      ]
+    },
+    "capabilities": {
+      "vision": true,
+      "video_input": false,
+      "audio_input": false,
+      "reasoning": false,
+      "tool_calling": false,
+      "parallel_tool_calls": false,
+      "structured_output": false,
+      "pdf_upload": false,
+      "batch_api": false
+    },
+    "supported_service_tiers": [],
+    "supported_batch_endpoints": [],
+    "decision_input": {
+      "available": true,
+      "image_input": true,
+      "image_input_status": "verified",
+      "audio_input": false,
+      "audio_input_status": "unsupported",
+      "video_input": false,
+      "video_input_status": "unsupported",
+      "native_state_parts": [
+        "image_url"
+      ],
+      "max_body_bytes": 4194304,
+      "max_text_body_bytes": 1048576,
+      "remote_audio": false,
+      "remote_video": false,
+      "state_formats": [
+        "string",
+        "object",
+        "array"
+      ],
+      "remote_images": false,
+      "image_limits": {
+        "maxImages": 1000,
+        "maxEncodedBytes": 3932160,
+        "maxDecodedBytes": 2949120,
+        "maxDimension": 1568,
+        "maxPixels": 2458624,
+        "maxTotalPixels": 102760448,
+        "maxPromptTokens": 262144,
+        "admissionTokensPerImage": 6320,
+        "minDimension": 280,
+        "formats": [
+          "png",
+          "jpeg"
+        ],
+        "admissionTile": {
+          "sizePixels": 28,
+          "tokensPerTile": 2,
+          "overheadTokens": 48
+        }
+      },
+      "context_limits": {
+        "per_request_context": 64000,
+        "per_question_context": 32000
+      },
+      "compatibility_content": "text_only"
+    },
+    "supported_endpoints": [
+      "/api/v1/systemone",
+      "/v1/decisions",
+      "/v1/chat/completions",
+      "/v1/messages",
+      "/v1/responses"
+    ],
+    "pricing": {
+      "prompt": 0.042,
+      "completion": 0,
+      "cacheReadInputPer1kTokens": 2.1e-05,
+      "currency": "USD",
+      "unit": "per_million_tokens"
+    },
+    "cost_estimate": 1.3e-05,
+    "icon_url": "/icons/TypeSafe.png",
+    "category": "Decisions",
+    "privacy": {
+      "zero_data_retention": "unknown",
+      "tee": "unknown",
+      "zdr_lanes_count": null,
+      "availability_verified": false,
+      "providers": []
+    },
+    "subscription": {
+      "included": true,
+      "inputTokenMultiplier": 1,
+      "note": "Included in subscription"
+    }
+  }
+}

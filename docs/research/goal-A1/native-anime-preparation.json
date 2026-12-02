@@ -1,0 +1,186 @@
+{
+  "archive": {
+    "model": {
+      "model": "circlestone-labs/Anima:turbo-v1.1",
+      "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f",
+      "identity_schema": "portable-model-v1",
+      "environment_sha256": "74c6c1ec0a5cf3e6f8ca33755efd21a2a7c6448270430cb2032aef11176e8a29",
+      "runtime_sha256": "79a45d5209f7b533fca589b1833f960a9f30c41b043e0709c86404f6f04bc917"
+    },
+    "manifest": "a69b0644b777fabe319c61cdeadf791ab5bb8c4b58115e040ba9aab16ed5cdb8",
+    "fingerprint": "3a8a06f616cd1ec93d2671b3758bd4e349e66978c1cfa50b11c12f69ff56f1b5"
+  },
+  "current": {
+    "model": {
+      "model": "circlestone-labs/Anima:turbo-v1.1",
+      "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f",
+      "identity_schema": "portable-model-v1",
+      "environment_sha256": "40fb3a395a134f4c27aca587a1606a583f364f5d8e8f19ed4554b5fc785f7464",
+      "runtime_sha256": "fb68e724290d0c0e2dcf431f4ae4cc57eb9c2257ce08b756a375c2d8a6184ebc"
+    },
+    "manifest": "b5e75992026f8f26c5cca0bfe98ac73a2a2cda12c0fd6560a235596a100ed738",
+    "fingerprint": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df"
+  },
+  "archive_teacher_count": 6,
+  "current_teacher_count": 6,
+  "panels": {
+    "rates": [
+      {
+        "seed": 553301,
+        "sha256": "161ff88831e29286ceae3a27ca84adefd352b79f56e3a562c342dcc7fa372150",
+        "same_archive_off": true
+      },
+      {
+        "seed": 553302,
+        "sha256": "761e34e6373db484b158387b4156d497b1d2429e8a00cb398b4820dbe496fd3b",
+        "same_archive_off": true
+      },
+      {
+        "seed": 553304,
+        "sha256": "4af7f930550e4ff09d44b8d9858efae44f1199ff298ef8b359fb63ba5d03e6db",
+        "same_archive_off": true
+      },
+      {
+        "seed": 553306,
+        "sha256": "672058235ab4663d4aaafaa183bc10b3739dbef9b6927406d05ca47003337bc5",
+        "same_archive_off": true
+      }
+    ],
+    "steps": [
+      {
+        "seed": 552241,
+        "sha256": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+        "same_archive_off": true
+      },
+      {
+        "seed": 552242,
+        "sha256": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+        "same_archive_off": true
+      },
+      {
+        "seed": 552243,
+        "sha256": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+        "same_archive_off": true
+      },
+      {
+        "seed": 553308,
+        "sha256": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+        "same_archive_off": true
+      }
+    ],
+    "confirm": [
+      {
+        "seed": 992371,
+        "sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+        "same_archive_off": true
+      },
+      {
+        "seed": 992402,
+        "sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+        "same_archive_off": true
+      },
+      {
+        "seed": 992433,
+        "sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+        "same_archive_off": true
+      },
+      {
+        "seed": 992464,
+        "sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+        "same_archive_off": true
+      }
+    ]
+  },
+  "shards": [
+    {
+      "row": "vibe-6a1ec41f9cd9ee860cf8a6fa4418d3a1146bb73df8cd471476f202027359e210",
+      "seed": 190725,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "8f5e0b7e0b900a9a5eca33ba0aab92273d4394be4f3433875ea57bf32d3aa687",
+      "current_shard": "a2bc3ec26f201f76555d12278a554091986f7af0063a5a47f4ed8d9567cb5953",
+      "current_teacher": {
+        "neutral": "ab93fc9b60fe6ea3310a5d1131c92f22cea7e26dc337570313aa4edb81d443a0",
+        "positive": "ac75cf9a001565829b7c82deaff47111a115782c9d3c4cf8aa95727850b272a8"
+      },
+      "same_teacher_images": true
+    },
+    {
+      "row": "vibe-1a56253acb41449f8cd16c521a012c7e86199ac0162eaddff6ea6dff476f8758",
+      "seed": 294980,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "2a20e3f89c95f4e322917b73ea96ead89e1900065a693c1fc7c09024f4a76f76",
+      "current_shard": "90eaaf694ec808084bc408eea9851c149a53f59cefe1afbbae5d86cef8ced750",
+      "current_teacher": {
+        "neutral": "99b791758fd4366e260ebedca9c14828e3b180b59473add0b84772e8a1fb988b",
+        "positive": "9d4138a94a37509017d2f97bddad211d0bdde4034a8c0c8b319e7eea3b772c09"
+      },
+      "same_teacher_images": true
+    },
+    {
+      "row": "vibe-052b70288d395fe7bd187e3d6637c92754e7d1746dd4958fd86d6c5f9e46f85b",
+      "seed": 399946,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "97e536faf60520d49ae293a7cb9886ed787aa98c3e88e14d49925959f40c22f0",
+      "current_shard": "b364e5516c4ce38c3b71e82d46b7c1c3d00a7b0e4a7e07e0a5aad4a9dd5d9657",
+      "current_teacher": {
+        "neutral": "810fc17bef6aba67a6455d7832a79b4064cd2d045d892517bf8e75a4c3a5fdaa",
+        "positive": "3af3d44f207891639b98f9b0d9e3a1ddb726463a3aa9838fc676280e879ddbab"
+      },
+      "same_teacher_images": true
+    },
+    {
+      "row": "vibe-5300dd9e2cc88b87c98d4b40a1f78c8751deca73aec6f02f719611b3313c2589",
+      "seed": 400341,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "db6ef651486426d2f7a79b779c3d64f5fb667045f34b4790b7db7a7d524230c1",
+      "current_shard": "befd20dad836b84d1ecbaefda61385420bf22cfd42d374e446fb49a58fc8cebc",
+      "current_teacher": {
+        "neutral": "ec2d5e53eb874d18a2eb5dda884cda04d5a51fae4cf113316e1c582b6aceffbc",
+        "positive": "d7e650a8daf3229cc878a439bfb5b0af05e66af4f45ae449a1d42e92bc77ae9e"
+      },
+      "same_teacher_images": true
+    },
+    {
+      "row": "vibe-6243450b3f03fd3346c9cfa64302c3f6db9c457943dd86fc98a8d7d6b7cdca5d",
+      "seed": 714212,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "df74fb7f3976a804c30156b0866f028c68c6e782ec61ca325c174ccec96b509a",
+      "current_shard": "e326c077723036cd0d4b50b1a666fe317e340ec263052cf94698693a1b7f2cc8",
+      "current_teacher": {
+        "neutral": "131f12f2dbe3342f98e68d83092b0e26a8a81516e328f42b48bc9f5db0110486",
+        "positive": "c284775fa3ccc364a439cd88094c7ff01c1a65209dd7e3b1e1c3659d09121639"
+      },
+      "same_teacher_images": true
+    },
+    {
+      "row": "vibe-41cd41d3f72b6e12f30d0a8415d7073b2f2678eb39076b48ac906949042f5883",
+      "seed": 818704,
+      "archive_records": 20,
+      "current_records": 20,
+      "identical_records": 20,
+      "identical_embeddings": true,
+      "archive_shard": "0a9b33b0df8e7b6bb8a590bbac1cbd1870ff88ec84119c35d3b478b530c67252",
+      "current_shard": "d9982f9774591862f1f4f5424e54ea78ada5db1449fa4e10366ff6332f432143",
+      "current_teacher": {
+        "neutral": "649a4deeb33126eaf5089cfd7ef96f5d59dcccca981d89ad6c9bd22c86680ef8",
+        "positive": "0610f93c888e0accf387d621b72732414a0d20ee081b54eca5a4ca9964463c01"
+      },
+      "same_teacher_images": true
+    }
+  ]
+}

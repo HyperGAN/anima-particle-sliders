@@ -1,0 +1,69 @@
+{
+  "arm": "Final Boss archived OFF development admission",
+  "raw": null,
+  "before": {
+    "jev": {
+      "hits": 24,
+      "missing": [
+        "07bd7bdd2a9f77a65aea6f85631ea621ce625221a221d8575ba1d833f8dc639f",
+        "4ac0454b62e838b4b72bb30b3385857c7463ce203971334231d09bd3ca20ef3b",
+        "841f8946dcc0a614a8c0b3533ab5b16697ac676bbe4e8e2709dad366b76d6bed",
+        "e1c718d3e9d945a6121c85ec09c18076aa34d6a8f9413daa2ece2049c3c902eb"
+      ],
+      "requests": 28
+    },
+    "mercury": {
+      "hits": 0,
+      "missing": [],
+      "requests": 0
+    }
+  },
+  "after": {
+    "jev": {
+      "hits": 28,
+      "missing": [],
+      "requests": 28
+    },
+    "mercury": {
+      "hits": 0,
+      "missing": [],
+      "requests": 0
+    }
+  },
+  "off_cases": 12,
+  "coherent_effect_readings": 12,
+  "resolved": [
+    {
+      "case": "stationer",
+      "render_seed": 552244,
+      "off_sha256": "0a2a34a6625af9d82efe4060fd7349b66151ba76d370dbd2c5c9ab40fb818339",
+      "request_sha256": "07bd7bdd2a9f77a65aea6f85631ea621ce625221a221d8575ba1d833f8dc639f",
+      "effect": 0.04666666666666667
+    },
+    {
+      "case": "botanist",
+      "render_seed": 553303,
+      "off_sha256": "21af6f3fbc2798373e25ef77b57d3aa11de44ef6536fbfa7cd41298ebbe4d606",
+      "request_sha256": "e1c718d3e9d945a6121c85ec09c18076aa34d6a8f9413daa2ece2049c3c902eb",
+      "effect": 0.006666666666666667
+    },
+    {
+      "case": "guide",
+      "render_seed": 553305,
+      "off_sha256": "6f327441093d64b0ae0403b98dc7e68443f0b43b65e0b6fe1a95c7825a8b61aa",
+      "request_sha256": "841f8946dcc0a614a8c0b3533ab5b16697ac676bbe4e8e2709dad366b76d6bed",
+      "effect": 0.013333333333333334
+    },
+    {
+      "case": "seamstress",
+      "render_seed": 553307,
+      "off_sha256": "4a53b469861b66c0e414f89dd0774224b71d13d630d789f89bba80799bb55eac",
+      "request_sha256": "4ac0454b62e838b4b72bb30b3385857c7463ce203971334231d09bd3ca20ef3b",
+      "effect": 0.01
+    }
+  ],
+  "source_entry_receipt": "ca077bc7db67cc40323a3b7f5fcf315d2c141e9e:docs/research/receipts/A1/entry-preflight.json",
+  "scoring_product": "3d5d49de532ba3138b9979d9f0f50a701d9ec244",
+  "supplementary_product": "4f9af5ec3459f61da5e3ae68041b6b5d7e990c73",
+  "notes": "Historical development OFF measurements, independent of a trained adapter."
+}
