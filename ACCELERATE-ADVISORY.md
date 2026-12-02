@@ -27,6 +27,8 @@ for1.15.0. An isolated1.14.0 diagnostic reproduced relative and absolute
 out-of-directory loads using only self-created tiny safetensors in one temporary
 directory. No system file, user data or FIFO was opened by that diagnostic.
 
+On 2026-12-01 the OSV record still specified 1.14.0 as the last affected version with no fixed release. The official Accelerate 1.16.0 wheel (SHA256 `180885b6d7b05a19dc2dd6f722c5ce930f615e81e9e5f79d3ca910ddb9e6859e`) still builds checkpoint paths directly from index values. Keep the checkpoint-loader restriction in place.
+
 ## Repository reachability
 
 The base/HNDL candidate has no Accelerate dependency; the optional `native` extra
