@@ -1,0 +1,352 @@
+{
+  "training_seed": 1,
+  "training_config": {
+    "data": "b5e75992026f8f26c5cca0bfe98ac73a2a2cda12c0fd6560a235596a100ed738",
+    "validation_sha256": "2779ea53e7d0681ad1ea16b5817a43e631ff7daa090c63a140c9067f08f52d80",
+    "rates": {
+      "g": 0.000375,
+      "d": 0.018,
+      "particle": 0.03
+    },
+    "horizon": 256,
+    "search": false,
+    "max_updates": 192
+  },
+  "quarter_checks": [
+    {
+      "step": 48,
+      "raw_sha256": "612a10cae11cdabf840a38e0f0ebd5199593fd2b4984fd0476e0748c56f55770",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "ce093f8bea43e750bd19d18c0666682cc29a12fec54543b0b3b6acf0bbb6bda7",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "0db0b00d8776d855cced0fb613f157223821a6fd753be038379ca8fd676437b8",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "624b1ff2d236a922563ba592d7e580e3dfe4ecf9d3b99e2e0effee5c99e0b5ef",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "9a6e5c9ead538752132206d5572fc40453376b1053e43081e6a2bec17437e8e2",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 96,
+      "raw_sha256": "a62c4ab97899a9b4c473a021c39da19a92f1552464b32f0ca93e934b2944e725",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "255e90cfacae86eea874f03fc337f04dd9bb83d6cb7cb0bd972db98c670410f6",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "1a6392cebf533e06c94aa75cfc53c9dd1b0c1eb9d6cca6a249cfbf74164211ee",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "4c27ca26b31d564d2181ececd86adbe3be6d16a90b70a005c6e147292c6f1760",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "3331e43dd87dc84edd0b9fbc0e90f32ec71604b0e68ca3ad371ad8dfccfdb429",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 144,
+      "raw_sha256": "b5d28d503064ea0bb08fc2371d661d5cef070822154a75256477492cd372afd6",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "efbc60b14c9de903ed624c845aa65f5eca1ce05f3c88a8f8a547f4d97453f797",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "d75050b4ce174573fa7d1a602532cf96f6d2b2eba2da51f21bfa9ef30b882c9e",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "c12aa71c7dba4db5e7a348f14a8026c4977a3f676d1443a1066181567d5bcb3b",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "7882411dd6f2fba364188409c5f4dc9b7619d3977282303f88e9ed41e26663ac",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 192,
+      "raw_sha256": "966b77b0c10954de915da6cbbabafa63d78aea955dbd404af70a14f2978716a4",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": 0.14666666666666664,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "fde36bc7fe5527b67d9be2d2894ad8c078e364e9e93acf8660692c9318c89e30",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "0d7c5c39d004fb8850d7edfc4bb79379c419f4ad197ca28938f187ea78ed6b3b",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "230dc448cb3cf9533f456088998da3ff6c92a8c26882fe1153932946ec3f9065",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "755d1dad40f54e12bff38a0af4430c03b792b7c286378a7344e8dedf878ea01a",
+          "integrity": "pass"
+        }
+      ]
+    }
+  ],
+  "native_status": "retain_reference",
+  "failure_reason": null,
+  "runs": [
+    {
+      "unit": "anime-s1-fit",
+      "gpu": 1,
+      "exit_code": 3,
+      "guard_stop": null,
+      "started_at": "2026-12-02T03:44:42.025247+00:00",
+      "wall_seconds": 1988.0236189020798,
+      "wait_seconds": 422.9057731362991,
+      "peak_owned_gpu_mib": 7850,
+      "peak_rss_bytes": 3297538048,
+      "log_sha256": "0c23bebf46baef32ad3666546eeb70f59bfc809db896adf3dbbc185708a0666d"
+    }
+  ],
+  "actual_updates": 192,
+  "alpha_search": [
+    {
+      "alpha": 1.0,
+      "profile": "constant",
+      "mean_gain": 0.14666666666666664,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.75,
+      "profile": "constant",
+      "mean_gain": 0.1091666666666666,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.25,
+      "profile": "constant",
+      "mean_gain": 0.14416666666666658,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.875,
+      "profile": "constant",
+      "mean_gain": 0.13833333333333328,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.125,
+      "profile": "constant",
+      "mean_gain": 0.16916666666666666,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.9375,
+      "profile": "constant",
+      "mean_gain": 0.14916666666666661,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.3125,
+      "profile": "constant",
+      "mean_gain": 0.11666666666666661,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.03125,
+      "profile": "constant",
+      "mean_gain": 0.14916666666666661,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.21875,
+      "profile": "constant",
+      "mean_gain": 0.16249999999999992,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.5,
+      "profile": "constant",
+      "mean_gain": 0.054999999999999966,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.5,
+      "profile": "constant",
+      "mean_gain": 0.1441666666666666,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.0,
+      "profile": "constant",
+      "mean_gain": 0.12749999999999995,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.078125,
+      "profile": "constant",
+      "mean_gain": 0.12999999999999998,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.171875,
+      "profile": "constant",
+      "mean_gain": 0.15666666666666665,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.1015625,
+      "profile": "constant",
+      "mean_gain": 0.14749999999999994,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.1484375,
+      "profile": "constant",
+      "mean_gain": 0.14749999999999994,
+      "status": "pass"
+    }
+  ],
+  "reference_comparison": {
+    "raw_sha256": "020cf43bf7f888edab85e09c2f1f3b88bec73869dafa3af0da697bfa58378e09",
+    "role": "study_candidate",
+    "status": "matched",
+    "decision": "retain_reference",
+    "reference_mean_gain": 0.20499999999999996,
+    "trial_mean_gain": 0.16166666666666663,
+    "difference": -0.043333333333333335
+  },
+  "confirmation": {
+    "core_commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
+    "particlegan": "0.12.0",
+    "teacher_cache_sha256": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+    "raw_sha256": "966b77b0c10954de915da6cbbabafa63d78aea955dbd404af70a14f2978716a4",
+    "alpha": 1.125,
+    "gains": [
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125,
+      1.125
+    ],
+    "steps": 192,
+    "score": {
+      "name": "matched_intended_effect",
+      "per_seed": [
+        0.16166666666666663
+      ],
+      "off": [
+        0.7466666666666667,
+        0.48333333333333334,
+        0.6233333333333334,
+        0.5033333333333333
+      ],
+      "on": [
+        0.6933333333333334,
+        0.71,
+        0.7566666666666667,
+        0.8433333333333333
+      ]
+    },
+    "metrics": {
+      "cases": [
+        {
+          "prompt": "Anime illustration. Waist-up eye-level portrait of one 58-year-old man with mature facial features with short black curls, wearing a brown cardigan, standing naturally facing the viewer. Background: covered town square with orange awnings, terracotta pavement and a blue souvenir sign. Lighting: cool early evening light with street lanterns. Show the surroundings clearly. All depicted people are adults.",
+          "seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "on_sha256": "b17105cd65f166b3fffa9dc63575e9aa3f6723db717803dbc5a564bdc9b28736",
+          "integrity": "pass",
+          "off": 0.7466666666666667,
+          "on": 0.6933333333333334
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with auburn braids and freckles, standing naturally facing the viewer. Background: botanical museum atrium with two ceramic planters and a blue mosaic. Lighting: soft overcast daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "on_sha256": "b5e1b269cdd5cdea0080f8002b04acc9d10045ed30b4dd7cc3ca93c4438d43ba",
+          "integrity": "pass",
+          "off": 0.48333333333333334,
+          "on": 0.71
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with dark brown curls and dark skin, standing naturally facing the viewer. Background: sandstone trail shelter with a wooden map board and distant dunes. Lighting: bright late-afternoon daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "on_sha256": "a953c552c258bbcaab06fce98fa355040c888c87f8d185eb2551de2dbb2ec878",
+          "integrity": "pass",
+          "off": 0.6233333333333334,
+          "on": 0.7566666666666667
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with close-cropped blond hair, standing naturally facing the viewer. Background: tailor studio with fabric bolts, a pine desk, and a high window. Lighting: soft diffuse daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "on_sha256": "8531a6c4942f4cee6cf0131c69952b088a16bf561588029047da7de6e8e7be15",
+          "integrity": "pass",
+          "off": 0.5033333333333333,
+          "on": 0.8433333333333333
+        }
+      ],
+      "integrity": "pass"
+    }
+  }
+}

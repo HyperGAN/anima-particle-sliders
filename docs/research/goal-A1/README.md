@@ -13,6 +13,22 @@ The four Jev responses cover the stationer, botanist, guide and seamstress. Acro
 
 The anime run regenerated the inputs under product commit `9f0e1879d6645ca1afdbb56704a156ffa4939dca`, core commit `f9418834c71c65f85ccddfd9ba501d3741882cbb` and ParticleGAN 0.12.0. The runtime identity and cache fingerprint changed. The comparison reads both sets of shard and image files, verifies their hashes, and compares their contents. [Preparation evidence](native-anime-preparation.json) · [Comparison code](../../../research/goal-A1/compare_prepared.py)
 
-## Pending measurements
+## Native fits
 
-Fresh anime fits for training seeds 1, 2 and 3 use this cache and the registered rates. Each fit has a 192-update budget and the product’s 256-update optimizer horizon. Each RAW gets its own constant-alpha search and four matched development confirmation cases. Current-runtime Final Boss late-cue preparation is separately queued. The historical Boss control at update 48 still lacks 32 of its 64 Mercury tile receipts. The reserved A1 held-out panel remains unopened. [Research driver](../../../research/goal-A1)
+| Anime training seed | Updates | Constant alpha | Matched confirmation gain | Published reference |
+| --- | ---: | ---: | ---: | ---: |
+| [1](native-anime-seed-1.json) | 192 | 1.125 | +0.16167 | +0.20500 |
+
+Seed 1 passed all four integrity checks at updates 48, 96, 144 and 192. A 16-strength search on its frozen RAW selected alpha 1.125. Three of the four separate confirmation cases improved. The four-case mean fell 0.04333 below the published reference on identical OFF images, so the product kept the reference. The optimizer horizon was 256 updates.
+
+Seeds 2 and 3 and current-runtime Final Boss late-cue preparation are awaiting shared GPU leases. The historical Boss control at update 48 still lacks 32 of its 64 Mercury tile receipts. The reserved A1 held-out panel remains unopened. [Research driver](../../../research/goal-A1)
+
+## Replay
+
+From the product checkout with its pinned core installed, run the following command to verify the published Boss responses and spending journal offline.
+
+```sh
+python research/goal-A1/replay_followup.py docs/research/goal-A1
+```
+
+Where the original and regenerated anime run directories are available, append `--anime-caches ARCHIVED CURRENT` to repeat the file-level field and image comparison.

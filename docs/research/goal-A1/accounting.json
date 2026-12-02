@@ -5,14 +5,20 @@
       "ok": 4,
       "provider_reported_nano_usd": 0,
       "upper_nano_usd": 197568
+    },
+    "anime-1": {
+      "attempts": 160,
+      "ok": 160,
+      "provider_reported_nano_usd": 0,
+      "upper_nano_usd": 8296134
     }
   },
   "attempt_limit": 22000,
   "usd_limit": 5,
-  "attempts": 4,
+  "attempts": 164,
   "pre_dispatch_reserve_nano_usd": 11010048,
   "provider_reported_nano_usd": 0,
-  "upper_nano_usd": 197568,
+  "upper_nano_usd": 8493702,
   "calls": [
     {
       "key": "07bd7bdd2a9f77a65aea6f85631ea621ce625221a221d8575ba1d833f8dc639f",
@@ -73,6 +79,2406 @@
       },
       "revision": "typesafe/jev-1.14-20261014",
       "settled": "2026-12-02T02:59:43.108129+00:00"
+    },
+    {
+      "key": "dd31ef2b9b1da724de0933344a9e4812e6a836cb089039f2aea5b53334681841",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:51:42.912497+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:51:44.627115+00:00"
+    },
+    {
+      "key": "969dc3f67219d52b0aa6ee899fb46b1fc15fb18be88e66ceb8ef5baea747889c",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:51:44.703052+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:51:46.472707+00:00"
+    },
+    {
+      "key": "97af7bb26c5ff6076e0e53f390b152c835c400be4d61fecd043a0d98c66d8746",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:51:46.487248+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:51:48.109942+00:00"
+    },
+    {
+      "key": "273e66c97845bb45875ec0f3db4df4b690d69a6d813be149b27a5ae0f7255d92",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:51:48.299358+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:51:50.374562+00:00"
+    },
+    {
+      "key": "a398acb5f8fc4a77d541d52dcccbb381b35cf52e360944a402596c6dab5175eb",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:08.505552+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:10.381020+00:00"
+    },
+    {
+      "key": "25c87332044b1559ffe90d3901730051ff484996f8fedef283cb73b19d104ee9",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:10.224443+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:11.965737+00:00"
+    },
+    {
+      "key": "5560dc5ec29988b4ec7555f22b12d141bd9de8664350d86f205d01243de7dd8e",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:10.383648+00:00",
+      "reserved": 11010048,
+      "liability": 48384,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1152,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:12.335325+00:00"
+    },
+    {
+      "key": "f1504c978574df94fe8bd4505199bb70e9a4e2201a6a86958d7449d14171f710",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:11.986310+00:00",
+      "reserved": 11010048,
+      "liability": 49098,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1169,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:13.663213+00:00"
+    },
+    {
+      "key": "2512938955c242059e1c587615fedefab15db86c9c8f110ba6ef55fe9fa82191",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:13.665415+00:00",
+      "reserved": 11010048,
+      "liability": 48342,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1151,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:15.325342+00:00"
+    },
+    {
+      "key": "0e9c5bcefae9ef02f8c43e40d776cee911eba4ddf44f40df1c6492e209952b34",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:13.674927+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:15.369023+00:00"
+    },
+    {
+      "key": "95836274f9ea52b324b899b9492dada841332a77d28a290b1f37ffcac7d05ab3",
+      "unit": "anime-1",
+      "started": "2026-12-02T03:59:15.371626+00:00",
+      "reserved": 11010048,
+      "liability": 48426,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1153,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T03:59:17.010403+00:00"
+    },
+    {
+      "key": "44b084ea5face5353d1b5df93649d2f03d6d7e9c4dbc754c8b043474190bbe7a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:06:36.835734+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:06:38.427726+00:00"
+    },
+    {
+      "key": "2df5c6719cf5d1d02b9823ea5d9683102d58f29412a8d8c24035fccd5567282d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:06:38.561941+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:06:40.428251+00:00"
+    },
+    {
+      "key": "132d3527bf4e279fc308ccd3e68fbcccfe4182107ffb7d83fcde7b246d6feb2b",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:06:40.349237+00:00",
+      "reserved": 11010048,
+      "liability": 49140,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1170,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:06:41.979093+00:00"
+    },
+    {
+      "key": "b4b13e85b8a83c50190df1a4fc31ae88899db93568e61123ec06cd084b74e06d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:06:42.139524+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:06:44.023736+00:00"
+    },
+    {
+      "key": "2f960d05cfde20100bc9dda9aa772f7f80ca753ed18ce14f44553d8121a73490",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:06:44.026377+00:00",
+      "reserved": 11010048,
+      "liability": 48384,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1152,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:06:45.694657+00:00"
+    },
+    {
+      "key": "396a9fcffbbf612e823a9002e0e47ec894221dcbbed726e1668121acb8fb4f35",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:18.097374+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:20.269472+00:00"
+    },
+    {
+      "key": "e450fe060a4514a682e983a0298f43cd83e666d21d694da6bc15f7286179a42f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:20.292695+00:00",
+      "reserved": 11010048,
+      "liability": 49098,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1169,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:21.892178+00:00"
+    },
+    {
+      "key": "0561f592838059f900155d9b43e65b43c41ad653bbd6c40b3ccb71deba63282d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:20.519991+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:22.304378+00:00"
+    },
+    {
+      "key": "be9140cdcff9703191806b9bcc9c4a2ea4ad8fac96d6cc9bcedd531f93c8c92f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:22.325131+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:23.989362+00:00"
+    },
+    {
+      "key": "5bf49c23135df1c955399a3c03dfd867d60b597b7e4908eb9a1483c82b3d5332",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:22.988662+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:24.665731+00:00"
+    },
+    {
+      "key": "892370b3baee1d9ddf2aa6cf787b7504819d13df2e7ce6d1878412c99e602129",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:24.714753+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:26.648526+00:00"
+    },
+    {
+      "key": "3cafbf886414081675c0fe2f1d6ffd421e446563b4c08cac4a5585fb3fa27635",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:25.229510+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:26.908428+00:00"
+    },
+    {
+      "key": "e9b5195b80bbc2b3bf86511df107a114f134402a5f1cd065973d11da1e0812d8",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:26.927006+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:28.936677+00:00"
+    },
+    {
+      "key": "91b078c1ac16e7d72f73b24ca47baae332319d980ed8d4deb9fbf31001df726e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:28.967548+00:00",
+      "reserved": 11010048,
+      "liability": 48300,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1150,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:31.137928+00:00"
+    },
+    {
+      "key": "86a5c87856640a7b63c4a1398274e99b1f215d95f27cf3cde2af2a8ebf2283cd",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:36.155762+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:38.218966+00:00"
+    },
+    {
+      "key": "c5f8ad6befa934790ae3f3420d70c062b9f0ab0f01e2de84551ba42109cf2d37",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:38.238585+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:40.153972+00:00"
+    },
+    {
+      "key": "1a9641dae41d1d5f34de81c71394f99a42875b3ab22393965d07b38dc106d140",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:38.441053+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:40.232616+00:00"
+    },
+    {
+      "key": "d596735adada30053ee91f807f80440f32a08682742a4b420e9208bc246ade7e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:40.254224+00:00",
+      "reserved": 11010048,
+      "liability": 49098,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1169,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:42.066867+00:00"
+    },
+    {
+      "key": "62aeef83faf852b6087572a175a0ce9d157752a579b03116d5ee8c7057922b06",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:40.845680+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:42.544419+00:00"
+    },
+    {
+      "key": "cd138439f6af565422835a09f1ed8b31360403a9bd550ecdf3204055ec3c361a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:42.576763+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:44.295830+00:00"
+    },
+    {
+      "key": "6f1278888c252d75e4b84db6dc94675468926fabac9ffb7a720d1e5ec9fa0a96",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:43.370214+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:45.099333+00:00"
+    },
+    {
+      "key": "2205f5e9c74fceb304f2fe39ade3a06a2f5abaa1a5d8b026e67205c1bf11c4ca",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:45.121351+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:46.786120+00:00"
+    },
+    {
+      "key": "f04c314f94a859e436516b15e60df37b5d7909f86d34c50a1382d60171bb23a3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:49.320323+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:51.203603+00:00"
+    },
+    {
+      "key": "f0a63159b619a46e04a34ea48c8f24313eb8bdb62e98b1036d270b06c0575d18",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:51.218961+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:53.257117+00:00"
+    },
+    {
+      "key": "826b6523dc03fe5d2f678c03dca794d5c1530b1a5b6d16bd116e5b7b3cc9060d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:51.637003+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:53.481265+00:00"
+    },
+    {
+      "key": "df4a1e46ecd98440a9e0f7e27e21976580de5b96849a8649eda227f5bf31e76a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:53.509724+00:00",
+      "reserved": 11010048,
+      "liability": 49098,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1169,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:55.887969+00:00"
+    },
+    {
+      "key": "37e3757515671a96ddab508b053ab06ff700e5a61e76d78f17738853668600b5",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:53.806850+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:55.518786+00:00"
+    },
+    {
+      "key": "f333f2e541f296c4ea37ca4407a0d0b2368d00e9a0e8d3cf16b8075cbe32351e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:55.534067+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:57.523625+00:00"
+    },
+    {
+      "key": "4668ca4084296c86e8d6fbe7519f3e1fe652d2de4dc27de913b15cdb1c2561cf",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:55.996901+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:14:58.919110+00:00"
+    },
+    {
+      "key": "c0b70d2d6cd96626104e2e2a5dea92eef52d834ddf05caf4f062be588b52d2fb",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:14:58.930100+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:00.669779+00:00"
+    },
+    {
+      "key": "2016be3a3af0c46add1756bb6a92945a777c1ff13ffbc57d8f5ae48b2147b693",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:03.226880+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:04.940650+00:00"
+    },
+    {
+      "key": "6dd4a8998f2a47a39324ea3fb6ba109283528fb1c6fbfb3619c87b300066c798",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:04.961928+00:00",
+      "reserved": 11010048,
+      "liability": 49056,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1168,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:06.940962+00:00"
+    },
+    {
+      "key": "12a37879c38893eea24c47001eb5778921ad53c21f796aae1c3db767be11b0ef",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:05.791653+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:08.519002+00:00"
+    },
+    {
+      "key": "c46de1f8a5b57aa0134b4cb76296049c0fa9c6e971f90864fedd99a06d20e610",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:08.207742+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:10.313223+00:00"
+    },
+    {
+      "key": "edcae1a568d8556e7c549ae97f6ab58ddb2e38d2ca5aa084be8790f0ef491015",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:08.537773+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:10.124140+00:00"
+    },
+    {
+      "key": "715765307ef30abd81bfeb87501bf46946dfd3536074f57a8df1ee4aca584383",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:10.140338+00:00",
+      "reserved": 11010048,
+      "liability": 48384,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1152,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:11.936506+00:00"
+    },
+    {
+      "key": "95db899adb77dfdd717bee71a9e7dc7ca0608631580b98f2cabd1caeca0eb9ff",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:10.331017+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:11.998976+00:00"
+    },
+    {
+      "key": "cc9b2ffc65e214b8964f3d02fb548c3eba2d2116cb35259a5e53b7aeeae00e8a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:10.582069+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:12.297411+00:00"
+    },
+    {
+      "key": "1b25a978e2740ee627d5e2a04d6b8f9fce18c570ee1dc68ce2b536661e0e6d98",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:12.313983+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:13.795100+00:00"
+    },
+    {
+      "key": "e0cdd69828be9e5ab6ee32c7d6634b12a9fbb40b31ab5a717e7d0034b18f3592",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:13.797874+00:00",
+      "reserved": 11010048,
+      "liability": 48216,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1148,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:15.948757+00:00"
+    },
+    {
+      "key": "0c88e7327a9885eaab6d6a212c03aab8ab0712ef51993c29dc328f7542a6ac0f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:18.410341+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:20.032022+00:00"
+    },
+    {
+      "key": "caee4e0b90e9fe537ee09f5f34d879ba03f0d88f6c2db7a17db81a363ee1eae2",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:20.053550+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:21.768441+00:00"
+    },
+    {
+      "key": "69f66bb78f21a8d35648c1332ffeaca11a5d1298f98e353bdab9d0e95bcbe016",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:20.791236+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:22.521090+00:00"
+    },
+    {
+      "key": "4a59bec2bde09c2fca930ba01c733af9f0711fe58bff61ab5fff2f240cdaba6a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:22.541732+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:24.342396+00:00"
+    },
+    {
+      "key": "4117947d5ee0bb19029aa3eba95fd10c4df001883b7cba7fd9bf887173bddef3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:23.092079+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:24.807547+00:00"
+    },
+    {
+      "key": "8eb74e5f2e9fd81249c7d22a9908f437c9cd93f9c6c5bd9f6a4f6f512e9416c2",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:24.824263+00:00",
+      "reserved": 11010048,
+      "liability": 49140,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1170,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:26.576984+00:00"
+    },
+    {
+      "key": "05c506e392561eb342be57c324fb60c91ba6b41a618aa0ad8f1b1831d84f4ab9",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:25.480347+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:27.183008+00:00"
+    },
+    {
+      "key": "822abcce2d0a9855deb1cbe4a85fa27deacb5c0904516d0e51bb6a7119181299",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:27.194260+00:00",
+      "reserved": 11010048,
+      "liability": 49140,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1170,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:28.757507+00:00"
+    },
+    {
+      "key": "adf4c921e89eac957a9d2681a38d5cb4953bb3374db7dcbb040be8d74285c91e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:30.952481+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:32.638310+00:00"
+    },
+    {
+      "key": "0c8f258897bfc640b7b1e4a537c64f48ed7cb83da99d187e346ea25ea0fa023c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:32.652767+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:34.290327+00:00"
+    },
+    {
+      "key": "4ef0cbeb10e76cd424ec5905e6b3d9417ace1dfca0e01e2e58b215dc2a5a8f2e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:33.101546+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:34.889439+00:00"
+    },
+    {
+      "key": "833f7131c08e81c2d73a22bf4452cfd2434543340abc1f99d30284afe1ea71a1",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:34.896649+00:00",
+      "reserved": 11010048,
+      "liability": 49140,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1170,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:36.493738+00:00"
+    },
+    {
+      "key": "d47324949bb72588fabbefc99688079b8832786c39b5d9654658a74a00889010",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:34.905432+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:36.759454+00:00"
+    },
+    {
+      "key": "f08a186375ceff64e86e7faa2f5c998c97db6473985e47cd45ef301fbb82d178",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:36.700300+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:38.289263+00:00"
+    },
+    {
+      "key": "c52db9571ef4b0cfb843b8ce269c914e4371e3d9ec0dc01e2dc31535b18df215",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:36.762042+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:38.509815+00:00"
+    },
+    {
+      "key": "1fb3441dd83fbd08cd16a34bc956d300b1ca042cd27e9cd89fee4a7bef13c8ba",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:38.297975+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:39.789497+00:00"
+    },
+    {
+      "key": "da3f9f442e8c811e61c87fefaeef6ee84cd529268c8dbecd7eeaae1d983f0b89",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:41.602175+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:43.131075+00:00"
+    },
+    {
+      "key": "d658067b8087de83a28642ece7107181240f1c3b36d1ed30e1b77823286e751c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:43.139181+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:44.865593+00:00"
+    },
+    {
+      "key": "b759b665776614d2bed38febc4e48dd25fa807bcbf4734568d89b1f08706cf71",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:43.366204+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:44.943483+00:00"
+    },
+    {
+      "key": "cf5eeb71ee651cb71667d37613f481ab553d3d69d547ed99c3c50866caa2cf30",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:44.950400+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:46.709267+00:00"
+    },
+    {
+      "key": "6feb1df48ecb20895717e2936254ea4bcaeb1308cca1cd8fa469af1e6ab74bde",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:45.235591+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:46.757398+00:00"
+    },
+    {
+      "key": "1f9790037ee28834b317b92d2ae254c98e64e40671d8a84233f0ab8a64de14b5",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:46.759741+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:48.665660+00:00"
+    },
+    {
+      "key": "860c2181fabed5f94caa9b7265b2243b2a3aadb3a86b2f4a00509e2521582b66",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:47.057932+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:48.650969+00:00"
+    },
+    {
+      "key": "2dedc3be5166b4d1dbfc95182177ad191aa8fe54708feb179e8a43edc7e217ff",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:48.653520+00:00",
+      "reserved": 11010048,
+      "liability": 48930,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1165,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:50.319458+00:00"
+    },
+    {
+      "key": "da70ced880dd3f10a91d61d2f628bc4952f4be4771a96c0a58508a6874b91931",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:52.220047+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:53.959289+00:00"
+    },
+    {
+      "key": "05926bea657403975b9154e4c2e69726803985a55cf9297cf6cb2358c84b8b9c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:53.970010+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:55.530463+00:00"
+    },
+    {
+      "key": "e27f270a2052c4ff7ccb244835c2e1564f332a3ea84ac884d118a1e450025e2c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:53.994869+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:56.021116+00:00"
+    },
+    {
+      "key": "87d7a4b7a472f8151d67a0c4d467ffc6d592406420f550d00b27d457f834ac0c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:55.771942+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:57.614696+00:00"
+    },
+    {
+      "key": "fed70645204eafada61b7e4352d14c6902c4348955de53ba1650a57fbc0ba410",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:56.030216+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:57.883452+00:00"
+    },
+    {
+      "key": "b5e903275951ae615f61f53e413cbe9796e186fa76b9ede39925f399ce20ca72",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:57.534164+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:59.045018+00:00"
+    },
+    {
+      "key": "8b0928e49bedba39291dada85d194f526a92719f39d96ba741c8f45c7f5a9de3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:57.617329+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:15:59.649456+00:00"
+    },
+    {
+      "key": "f74295f13b87dbee58caadafb0a8ebfa20dc5f51a5de0b1f8d89a00d689c2d48",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:15:59.047990+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:00.661614+00:00"
+    },
+    {
+      "key": "cce61c543f0b38edb0f355db9db3d0dc0a39be35dc05b5d19858f7306bac8568",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:02.703695+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:04.354166+00:00"
+    },
+    {
+      "key": "8eb799208f9f683215035f400028c80dfb83a3c13a6a89bd8bbc8c2ad303c657",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:04.356527+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:06.114960+00:00"
+    },
+    {
+      "key": "0a01e210c140bd835bb5d819e687135906aec3cb703bc2d4ba79d1c1600c1f21",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:04.431755+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:06.318827+00:00"
+    },
+    {
+      "key": "c9b9073e51951d9af1d9ab1b132075d9424f06b763a5292fef8d50df7c4f9c2c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:06.172195+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:07.958545+00:00"
+    },
+    {
+      "key": "8fdefddbcd49226b81b32a19222b5bfe4e835194db129cde2425fc02ee99d3ca",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:06.324988+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:08.090233+00:00"
+    },
+    {
+      "key": "2a23025b9360fc3a96bf2e281c01274543bd4ba3d794cdaef4b6aa855a070af5",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:07.893326+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:09.506319+00:00"
+    },
+    {
+      "key": "2407f969e91e65b03f01abc4de2529f1a608f887d490d92b771770997daf12c1",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:07.961221+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:09.741247+00:00"
+    },
+    {
+      "key": "184190f77085b9a063efddaab191476a1e6371fe4a8d1ed38c507ddf19ef5ed3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:09.509268+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:11.092898+00:00"
+    },
+    {
+      "key": "148a2a6babaa0077d1939859388b448f0b02e843287530b689c29f5ee1bc4564",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:11.095265+00:00",
+      "reserved": 11010048,
+      "liability": 48258,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1149,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:12.821035+00:00"
+    },
+    {
+      "key": "f9d4db820303a7bb7ee48d058f0cc27c99d5cd5cfbc1d4df9f437b587d0f0175",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:14.724219+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:16.452966+00:00"
+    },
+    {
+      "key": "d0592be7d2784c1f4b7daf32b3ac97a5575a9858914a97f09e9ca16497f121d6",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:16.458631+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:18.742412+00:00"
+    },
+    {
+      "key": "daac451a6789ba5bdb09dfbdd14322d462b567b2c99f66d4f079d3ba0ed7f300",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:16.478706+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:18.135133+00:00"
+    },
+    {
+      "key": "468cd8f0f08ac58423fee08bfa4222c82854104661d9e24c1805ae11df00ddc5",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:18.141748+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:19.880808+00:00"
+    },
+    {
+      "key": "bb930ad4dadf4ec3ed80a4b1a0e06bfbb043a4016212da99ba56b8f4f93746a6",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:18.187877+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:20.099184+00:00"
+    },
+    {
+      "key": "35410d5e0fbf6ceb214c7226a4f66df912c42d6bf8943e4f032d96f47f3374f8",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:19.887993+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:21.413514+00:00"
+    },
+    {
+      "key": "d4e694c174410c27e57d6ff9ac72b7929dda2f77380b04d30ba43986d7aa76f4",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:20.101789+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:21.833585+00:00"
+    },
+    {
+      "key": "3260125ec56b2b8d8cc9edf924531d3a800d91acea7e99d3f01b0d3c5cb88c2f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:21.439511+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:23.169661+00:00"
+    },
+    {
+      "key": "8f2fc1151e12a1cea4c47e7200a73b021447f385da3d4ef88a0df0456c74786d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:23.171682+00:00",
+      "reserved": 11010048,
+      "liability": 48300,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1150,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:25.115420+00:00"
+    },
+    {
+      "key": "580b12417ca3441e76ac99f91b7ce3788964ffa2e8d4425159321d857219bb7f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:26.944597+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:28.680908+00:00"
+    },
+    {
+      "key": "1c47e52c95d5249a209e80010a48a7cdb0e1635e6a24ee3d603bb58e1076a7c1",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:28.637901+00:00",
+      "reserved": 11010048,
+      "liability": 55650,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1325,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:30.463136+00:00"
+    },
+    {
+      "key": "61514d5fff8e69157fea447cacb88e089e3ac7eaed6be544826078cc41546c18",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:28.688025+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:30.522726+00:00"
+    },
+    {
+      "key": "13b28e12fcd8cdef1a6bd8cab876c1a82fd666769a69cb76ba82063bd24f275d",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:30.437876+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:32.056170+00:00"
+    },
+    {
+      "key": "d95576f513b6e0d9ce1b17c626cbc2a61340b480542c6dfe15e44b36540479c0",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:30.466136+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:32.337500+00:00"
+    },
+    {
+      "key": "e01ab77b3d2b046293084d4fa53362bc204d7906dd712dc0b7aa97839eb642ce",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:32.058365+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:34.257748+00:00"
+    },
+    {
+      "key": "e739dae117bc3193cff5bc1c7f29c283a636aee3103f17c8d8ff093b57c7ffc3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:32.171677+00:00",
+      "reserved": 11010048,
+      "liability": 55650,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1325,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:34.850629+00:00"
+    },
+    {
+      "key": "fa560f49a18f865c0a72a0059b36b382b88e166dc1ee38ae338b2c3e6b30b8ee",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:34.859074+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:36.505401+00:00"
+    },
+    {
+      "key": "9efe0d8ac1d20ba05b43120b4690156e6c9565a14f2cc86e892f13520cf60db0",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:38.402103+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:40.610072+00:00"
+    },
+    {
+      "key": "18831d9b78c3ae25186c96ee3dbcd9f626184833abacfd38e29e822f9e14e886",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:40.212860+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:42.185317+00:00"
+    },
+    {
+      "key": "49763d0cf230bd123c2a5938dbe5421caa1c650dc7d0fedb2dfb78c35d4a080b",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:40.622611+00:00",
+      "reserved": 11010048,
+      "liability": 49224,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1172,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:42.320956+00:00"
+    },
+    {
+      "key": "71413a11f56f7b65696021b58c3601e17ebd797aaa742dba323b9759c19a6594",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:41.960255+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:43.898570+00:00"
+    },
+    {
+      "key": "bd4d33f85cc131a2a26d41824fa1d0eda4d1b6f46a5a947336097016f27340e4",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:42.194051+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:43.852029+00:00"
+    },
+    {
+      "key": "aa9d82b10f9d6d2e7d0adc48693c5d549f7c5f5d4007b7748fe568f4fb40c354",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:43.797834+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:45.271779+00:00"
+    },
+    {
+      "key": "bdf77dd7d59cc4d3e3eb603ad1cbbe72fa6278c3cbcc34cd0fdc196ceefad006",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:43.910836+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:45.600040+00:00"
+    },
+    {
+      "key": "f79c2455fa1aaa17a0a8986da97631995e53982e4a7c996ad40feb5a4bcfd33b",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:45.274064+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:46.760932+00:00"
+    },
+    {
+      "key": "4c5ba832041cb5fd1cbcec41114358b813cbb36eaaec129266ebe9c9afbedf16",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:48.847402+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:50.402543+00:00"
+    },
+    {
+      "key": "b01db5dfd4f229e73897efc1b92c8c919073c2510de0e588546a29756c085c67",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:50.409839+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:52.134167+00:00"
+    },
+    {
+      "key": "57bc6ab0102cfa47904e49e07eec42287044af0e045397cde95fc4e86e8e6f60",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:50.535216+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:52.198016+00:00"
+    },
+    {
+      "key": "882178b4a68fb028f6931138518fd0e988a4ecb00cd2d1b45bf57a147891ca3a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:52.206497+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:54.697312+00:00"
+    },
+    {
+      "key": "eb55d4936012cdc902f984c69b6947e2e622821406578cea5417e3150b53bfec",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:52.243152+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:53.960978+00:00"
+    },
+    {
+      "key": "d09cff6a7555171a97beee6150de5d084c36b340aec925f6cfeb47a2ed607b7a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:53.967574+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:55.618288+00:00"
+    },
+    {
+      "key": "47cad0784d1cbbdcb45d70651e2af2c63196a7406603abe1310347e53e0afe3b",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:54.005981+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:56.054756+00:00"
+    },
+    {
+      "key": "d20e181274c8d1de10e7ee2d39b64b4a05986c5c5c855facfd5f250faf35f00e",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:56.057400+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:57.661588+00:00"
+    },
+    {
+      "key": "f3a0bd5393c917955be78e5e6792cb571a5600d3559b5ddb9626f5b924961077",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:16:57.670691+00:00",
+      "reserved": 11010048,
+      "liability": 48426,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1153,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:16:59.210300+00:00"
+    },
+    {
+      "key": "069600aa366c27db1f407e097546357ae09493937b27744d55c7c7b75907e2eb",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:01.022135+00:00",
+      "reserved": 11010048,
+      "liability": 55356,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1318,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:02.724569+00:00"
+    },
+    {
+      "key": "c42be688c6aa945a4f9f228ecab63a7195ff72922b7882ae345d4e20e95a7662",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:02.737999+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:04.404055+00:00"
+    },
+    {
+      "key": "e496a84e537bd628b121b2602f3099eb31ec18bb2fd2543f943bbc723419bc8f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:02.788245+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:04.337515+00:00"
+    },
+    {
+      "key": "c4a5e456ee830e2d7ab51736380b95a14058e681d7896c932387afcbd3c0573f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:04.341731+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:06.151260+00:00"
+    },
+    {
+      "key": "60c26442b384b2e37d0168569a68bff90d0f56f7d706f1da58340fca4e50134f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:04.579290+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:06.319574+00:00"
+    },
+    {
+      "key": "02564ec842e4e6584f59fe9d0d464be7c9893810bb2e44b25db56b399a1074d8",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:06.312915+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:08.037910+00:00"
+    },
+    {
+      "key": "86e288aa5cf1c24bce6fda5e83c789e9e58a89599d6468bf179526b504857d37",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:06.321901+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:08.229498+00:00"
+    },
+    {
+      "key": "488d27486b8fb0aac8c3c15e8452cc5ea182fea5ccc8cf315c656deaa21d3ea5",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:08.040397+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:10.116867+00:00"
+    },
+    {
+      "key": "e9239f6e367e8ca7414fe8e990bc4bba46752b104e7beaf22da4509d5753ad12",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:10.119200+00:00",
+      "reserved": 11010048,
+      "liability": 48426,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1153,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:11.710176+00:00"
+    },
+    {
+      "key": "dc284d825a9b7c1736711c1127d641bc0176f5a7118c79847f281ab604851ebf",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:13.556964+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:16.192992+00:00"
+    },
+    {
+      "key": "a2821e336a51b7646b1ac3b72faf80cd60ceaf3c35b69a42af9d6f33893d0c41",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:15.393916+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:17.570179+00:00"
+    },
+    {
+      "key": "677af196d16f3814195e47b5f00e3fa65561308e2f0aed3fef3a5a3c2e6d7bb4",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:16.219561+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:17.756263+00:00"
+    },
+    {
+      "key": "a038e2b3928006d17c08c5bf2221a1e04bf237ac3a4f558b9dc4eca204575f6c",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:17.237046+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:18.818052+00:00"
+    },
+    {
+      "key": "f2fe0b4ea28d8d9fbaf36ede20051a11eafe842ec91b9fc65fd205dbcd5459ae",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:17.584196+00:00",
+      "reserved": 11010048,
+      "liability": 49182,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1171,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:19.256382+00:00"
+    },
+    {
+      "key": "901d198d349b032ebaa0e46fc112e436d53fb8345d6e7b908a444bc01a3fc251",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:18.833001+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:20.755283+00:00"
+    },
+    {
+      "key": "a69da004e75bbf6fd9201c0d7f2808c7cc9770d2ee053fac9e181427b023cdbc",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:19.027917+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:20.682291+00:00"
+    },
+    {
+      "key": "6c61af4016e546a64b040bf7872485fc6e5c0fe5e963d70e836af20297cf28e0",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:20.688771+00:00",
+      "reserved": 11010048,
+      "liability": 49140,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1170,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:22.443380+00:00"
+    },
+    {
+      "key": "5a4257b7edd95c61a2c9a666c757c2e9ee6eb4e66cf984b714141d599a7ad307",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:22.448769+00:00",
+      "reserved": 11010048,
+      "liability": 48468,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1154,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:24.021442+00:00"
+    },
+    {
+      "key": "e7328e14253a2804873484446fc41ff910babbec8e486a5cfc88651b115b99ce",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:25.898561+00:00",
+      "reserved": 11010048,
+      "liability": 55356,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1318,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:27.930920+00:00"
+    },
+    {
+      "key": "bb47c4767376ef2ed432c4240f00fbe2c7408c26b0bc5f79f15f53b8c9eb0340",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:27.623300+00:00",
+      "reserved": 11010048,
+      "liability": 55524,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1322,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:29.413370+00:00"
+    },
+    {
+      "key": "4fdd0abac40b8f71a8de2cefbcefc96c24fc598c4963ff8121505c3bc1cb0cc1",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:27.933935+00:00",
+      "reserved": 11010048,
+      "liability": 49350,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1175,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:29.833450+00:00"
+    },
+    {
+      "key": "157275ce1f15dcd576b4f61a77920c1b0a20d182ad2daf8b8b3812d366357b6f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:29.419925+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:31.227947+00:00"
+    },
+    {
+      "key": "7901b0ba8324f964e4518a4289440adc8bc7a14e441b8791dbc5052243ae900f",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:29.487837+00:00",
+      "reserved": 11010048,
+      "liability": 55608,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1324,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:31.193723+00:00"
+    },
+    {
+      "key": "ae91f0201e5feb0f55a3499b34703a7a8a8e6641babdb22ec83c0084fea89927",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:31.198802+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:32.853064+00:00"
+    },
+    {
+      "key": "116773d0a351eee78961c6b3e4b5f639bf6943bc2138e79513ecc43f3faf5397",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:31.389258+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:33.057329+00:00"
+    },
+    {
+      "key": "56acdeaa7f050a733ce18c1f8ebb02ffd04423fd232335c4da2526642f70a930",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:33.060164+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:34.995748+00:00"
+    },
+    {
+      "key": "bbd855f4c2249d7a9f2721a6ec2ef9f5645a348a7835cf087f9f16185ad7d033",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:37.946847+00:00",
+      "reserved": 11010048,
+      "liability": 55482,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1321,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:39.729764+00:00"
+    },
+    {
+      "key": "4feff9d992981c0b032fa26f53cbf045dbbf908de8abf206fe4654f9438b62ef",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:39.714477+00:00",
+      "reserved": 11010048,
+      "liability": 55440,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1320,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:41.491161+00:00"
+    },
+    {
+      "key": "34bc195310f90e2dfb28ba88e44d395ec6c53fcbfb909a7f420074c74c739f5b",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:39.754122+00:00",
+      "reserved": 11010048,
+      "liability": 49392,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1176,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:41.572000+00:00"
+    },
+    {
+      "key": "9b923a6cf710491aba9f45698140223524f6660bc6dc9a60894025f3c41f383a",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:41.493894+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:44.962125+00:00"
+    },
+    {
+      "key": "093509322b77fee761bb8b2c7717f3bd9e27c7363dd223760d5b739411f65328",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:41.512076+00:00",
+      "reserved": 11010048,
+      "liability": 55398,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1319,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:43.133460+00:00"
+    },
+    {
+      "key": "0c47c863a0112c4f5a30e14723b294d536243707efeb100e3d84073564095556",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:43.136626+00:00",
+      "reserved": 11010048,
+      "liability": 49266,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1173,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:44.634145+00:00"
+    },
+    {
+      "key": "06ba34727d3e5b9e7eacfe8d502f33adfac7505e98d7850c284a69e7a9445cf6",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:43.321295+00:00",
+      "reserved": 11010048,
+      "liability": 55566,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1323,
+        "output_tokens": 17
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:45.149650+00:00"
+    },
+    {
+      "key": "0a6407e46cdafc336f0f8e19fb036db6945b8e0f4987fbe369b1586ff2c753b3",
+      "unit": "anime-1",
+      "started": "2026-12-02T04:17:45.176288+00:00",
+      "reserved": 11010048,
+      "liability": 49308,
+      "status": "ok",
+      "usage": {
+        "estimated_cost": 0,
+        "input_tokens": 1174,
+        "output_tokens": 61
+      },
+      "revision": "typesafe/jev-1.14-20261014",
+      "settled": "2026-12-02T04:17:47.011605+00:00"
     }
   ]
 }
