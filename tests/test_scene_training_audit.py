@@ -364,14 +364,14 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         if prompt == "watched" and kwargs.get("raw"):
             # The quick preview search tries multiples of the matching gain.
             multiple = round(kwargs["gains"][0] / unit, 6)
-            assert multiple in {.75, 1.0, 1.25} and kwargs["gains"] == [kwargs["gains"][0]] * profile.steps
+            assert multiple in {.75, 1.0, 1.25, 2.0} and kwargs["gains"] == [kwargs["gains"][0]] * profile.steps
             prompt += f"-{multiple}"
         path = self.root / (prompt + ".png")
         Image.new("RGB", (256, 256)).save(path)
         return file_pin(path)
     monkeypatch.setattr(regime.Outputs, "image", picture)
     def single(self, image):
-        effect = .7 if Path(image["path"]).stem == "watched-1.25" else .1
+        effect = .7 if Path(image["path"]).stem == "watched-2.0" else .1
         return dict(effect=effect, structure="pass", broken=0.)
     monkeypatch.setattr(regime.SceneReader, "single", single)
     failed = {"search"} if mode == "all_damaged" else set()
@@ -394,7 +394,7 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         raw = asdict(file_pin(weights))
         (preview,) = kw["preview"](file_pin(weights), "scene targets", None)
         assert preview["case"] == "watched" and preview["seed"] == 17
-        assert preview["strength"] == pytest.approx(1.25 * unit)
+        assert preview["strength"] == pytest.approx(2.0 * unit)
         for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": updates})
         return dict(raw=raw, pairs=[preview])
@@ -408,7 +408,8 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     regime.run(tmp_path, phrase)
     result = read(tmp_path / "result.json")
     if mode == "fixed":
-        assert result["alpha"] == unit and result["strength_mode"] == "fixed" and result["updates"] == 7
+        assert result["alpha"] == result["strength_unit"] == unit
+        assert result["strength_mode"] == "fixed" and result["updates"] == 7
         assert Path(result["samples"]["on"]["watched"]["path"]).stem == f"on-watched-{unit}"
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         assert not (tmp_path / "search").exists() and not (tmp_path / "verification").exists()
@@ -431,7 +432,19 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     failed_fit = read(tmp_path / "result.json")
     assert failed_fit["qualification"]["status"] == "failed" and failed_fit["updates"] == 11
     assert read(tmp_path / "slider/use.json")["raw_sha256"] == file_hash(failed_fit["slider"])
-    assert read(tmp_path / "verification/11/confirmation.json")["status"] == "fail"
+    check = read(tmp_path / "verification/11/confirmation.json")
+    assert check["status"] == "fail" and check["alpha"] == failed_fit["alpha"]
+
+    # The retained-checkpoint curve must try and rank the same physical gains as the final search.
+    historic = tmp_path / "curve/11.json"
+    atomic_json(historic, {"previous_unscaled_curve": True})
+    monkeypatch.setattr(regime, "retained_curve", lambda *args: [(11, failed_fit["raw"])])
+    monkeypatch.setenv("ANIMA_REGIME_CURVE", "11")
+    regime.run(tmp_path, phrase)
+    curve = read(tmp_path / "curve/guided/11.json")
+    assert curve["alpha"] == failed_fit["alpha"] and curve["strength_unit"] == unit
+    assert Path(curve["rows"]["ranking"]["on"]["path"]).stem == f"on-ranking-{curve['alpha']}"
+    assert read(historic) == {"previous_unscaled_curve": True}
 
 
 def test_prompt_provider_recovers_custom_transport_and_fenced_response(monkeypatch, tmp_path):
@@ -528,9 +541,11 @@ def test_search_keeps_legacy_receipts_and_continues_past_missing_readings(regime
 @pytest.mark.parametrize(("mode", "strength", "reason"), [
     ("damaged_high", .75, "Highest measured vibe gain"),
     ("intact_high", 1.25, "Highest measured vibe gain"),
-    ("unavailable", 1.0, "could not be measured"),
-    ("all_damaged", 1.0, "Every tested strength"),
-    ("no_gain", .75, "no positive vibe gain"),
+    ("unavailable", 1 / 4.5, "could not be measured"),
+    ("low_only", 1 / 4.5, "Highest measured vibe gain"),
+    ("unknown_high", 1., "could not be measured"),
+    ("all_damaged", 1 / 4.5, "Every tested strength"),
+    ("no_gain", 1 / 4.5, "no positive vibe gain"),
 ])
 def test_checkpoint_preview_search_is_bounded_and_advisory(regime, tmp_path, mode, strength, reason):
     from lumen_studio.model_profiles import non_turbo
@@ -554,11 +569,13 @@ def test_checkpoint_preview_search_is_bounded_and_advisory(regime, tmp_path, mod
         seed, alpha = Path(ref["path"]).name.split("_")
         seed, alpha = int(seed), float(alpha)
         measured.append((seed, alpha))
-        if mode == "unavailable":
+        if mode == "unavailable" or mode == "unknown_high" and alpha >= .75:
             raise OSError("judge unreachable")
-        if alpha and (mode == "all_damaged" or mode == "damaged_high" and alpha == 1.25 and seed == 0):
+        if (alpha and mode == "all_damaged" or mode == "low_only" and alpha >= .75
+                or mode == "unknown_high" and alpha == 1 / 4.5
+                or mode == "damaged_high" and alpha == 1.25 and seed == 0):
             return dict(effect=.99, structure="fail")
-        value = {0: .20, .75: .75, 1.0: .60, 1.25: .80}[alpha] if mode != "no_gain" else .20
+        value = {0: .20, 1 / 4.5: .4, .75: .75, 1.0: .60, 1.25: .80}[alpha] if mode != "no_gain" else .20
         return dict(effect=value, structure="pass")
 
     out = SimpleNamespace(runtime=runtime, image=image)
@@ -566,9 +583,9 @@ def test_checkpoint_preview_search_is_bounded_and_advisory(regime, tmp_path, mod
         pairs = regime.checkpoint_preview(out, scenes, SimpleNamespace(sha256="pinned-raw"),
                                           "slider", None, pool, SimpleNamespace(single=read_image))
     assert {(seed, alpha) for seed, alpha in measured} == {
-        (seed, alpha) for seed in (0, 1) for alpha in (0, .75, 1, 1.25)
+        (seed, alpha) for seed in (0, 1) for alpha in (0, 1 / 4.5, .75, 1, 1.25)
     }
-    assert len(renders) == 12 and len(set(renders)) == 12
+    assert len(renders) == 14 and len(set(renders)) == 14
     assert [pair["case"] for pair in pairs] == [scene["id"] for scene in scenes]
     for pair in pairs:
         assert pair["strength"] == strength and reason in pair["reason"]
