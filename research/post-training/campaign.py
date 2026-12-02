@@ -22,7 +22,8 @@ def open_runtime(**options):
     import torch
     from lumen_studio.model_profiles import load_runtime
 
-    assert version("particlegan") == POLICY["pg"]
+    if version("particlegan") != POLICY["pg"]:
+        raise RuntimeError(f"Expected ParticleGAN {POLICY['pg']} for this campaign")
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.cuda.set_per_process_memory_fraction(
         min(1.0, 19 * 2**30 / torch.cuda.get_device_properties(0).total_memory)

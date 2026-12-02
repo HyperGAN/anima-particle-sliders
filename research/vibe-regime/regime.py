@@ -29,6 +29,7 @@ from campaign import MODEL, ROOT, open_runtime
 from prompt_writer import current_spec, rewrite_baseline
 import questions
 from scene_score import SceneReader
+from retained import checkpoint
 from slider_export import export_slider, expose_targets
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
@@ -229,52 +230,55 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
             return None
         # A broken drawing rejects the strength. An uncertain structure reading does not: the paired
         # reader also returns it on clean images, and the quality term already marks damage down.
-        if any(row["candidate_structure"] not in ("pass", "ambiguous") or row["baseline_structure"] != "pass"
-               or None in (row["original"], row["boss"], row.get("quality", 1)) for row in rows.values()):
+        if any(row.get("candidate_structure") not in ("pass", "ambiguous") or row.get("baseline_structure") != "pass"
+               or None in (row.get("original"), row.get("boss"), row.get("quality", 1)) for row in rows.values()):
             return None
         return fmean((row["boss"] - row["original"]) * row.get("quality", 1) for row in rows.values())
 
+    def save(path, document):
+        if path.is_file():
+            previous = read(path)
+            if digest(document) == digest(previous):
+                return
+            atomic_json(folder / "history" / f"{path.stem}-{digest(previous)}.json", previous)
+        atomic_json(path, document)
+
+    trials = {}
+    damaged = set()
+
+    def broken(doc):
+        return any(row.get("candidate_structure") == "fail" for row in doc.get("rows", {}).values())
+
     def trial(alpha):
+        if alpha in trials:
+            return trials[alpha]
         path = probe_path(alpha)
-        if path.exists():
-            doc = read(path)
-        else:
+        doc = read(path) if path.is_file() else {}
+        if doc and doc["alpha"] != alpha:
+            raise ValueError(f"Strength differs from its saved probe at {path}")
+
+        if score(doc) is None and not broken(doc):
             try:
                 doc = reader.panel(pool, cases, render(cases, alpha * unit))
             except (OSError, RuntimeError) as error:
                 doc = dict(status="unmeasured", error_type=type(error).__name__)
-            atomic_json(path, dict(alpha=alpha, **doc))
-        return score(doc)
+            save(path, dict(alpha=alpha, **doc))
+        if broken(doc):
+            damaged.add(alpha)
+        trials[alpha] = score(doc)
+        return trials[alpha]
 
-    trials = {doc["alpha"]: score(doc) for doc in map(read, folder.glob("0x*.json"))}
-    if any(value is not None for value in trials.values()):
-        # Continue a measured bracket instead of repeating the initial walk.
-        tolerance = 1 / 32
-        while True:
-            leader = max((a for a in trials if trials[a] is not None), key=lambda a: (trials[a], -a))
-            below = max((a for a in trials if a < leader), default=None)
-            above = min((a for a in trials if a > leader), default=None)
-            lower = max(tolerance, leader / 2) if below is None else (leader + below) / 2
-            upper = min(5.0, leader * 1.5) if above is None else (leader + above) / 2
-            probes = [alpha for alpha, bound in ((lower, below), (upper, above))
-                      if alpha not in trials and (bound is None or abs(bound - leader) > tolerance)]
-            if not probes:
-                break
-            trials.update((alpha, trial(alpha)) for alpha in probes)
-    else:
-        trials.update(search_constant(trial))
-    damaged = []
+    # Replay the same walk after an interruption. A durable score or structural failure
+    # is a cache hit. A missing reading gets one new attempt per invocation.
+    search_constant(trial)
     for path in sorted(folder.glob("0x*.json")):
-        doc = read(path)
-        trials.setdefault(doc["alpha"], score(doc))
-        if any(row["candidate_structure"] == "fail" for row in doc.get("rows", {}).values()):
-            damaged.append(doc["alpha"])
+        trial(float.fromhex(path.stem))  # Keep extra strengths measured by older searches.
     eligible = [a for a, value in trials.items() if value is not None]
     alpha = max(eligible, key=lambda a: (trials[a], -a), default=None)
     best = read(probe_path(alpha)) if alpha is not None else {}
     selection = dict(alpha=alpha, search=trials.get(alpha), trials=sorted(trials.items()),
-                     working=best.get("working"), rows=best.get("rows", {}), damaged_strengths=damaged)
-    atomic_json(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
+                     working=best.get("working"), rows=best.get("rows", {}), damaged_strengths=sorted(damaged))
+    save(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
     return selection
 
 
@@ -368,6 +372,7 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
                            for sid in valid):
             scores[alpha] = fmean(after[sid]["effect"] - effect for sid, effect in valid.items())
     if scores:
+        status = "measured"
         strength = max(scores, key=lambda alpha: (scores[alpha], -alpha))
         reason = ("Highest measured vibe gain in the quick strength search." if scores[strength] > 0
                   else "The quick strength search found no positive vibe gain.")
@@ -379,11 +384,13 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
             strength = fallback if fallback in candidates else candidates[0]
         else:
             strength = fallback if fallback in images else next(iter(images), fallback)
+        status = "damaged" if damaged == set(strengths) else "unmeasured"
         reason = ("Every tested strength produced a broken preview."
-                  if damaged == set(strengths) else "Quick strength search could not be measured.")
+                  if status == "damaged" else "Quick strength search could not be measured.")
     chosen = images.get(strength, {})
     chosen.update(render(strength, [sid for sid in watched_by_id if sid not in chosen]))
-    return [dict(case=sid, seed=scene["seed"], strength=strength, off=off[sid], on=chosen[sid], reason=reason)
+    return [dict(case=sid, seed=scene["seed"], strength=strength, off=off[sid], on=chosen[sid],
+                 selection_status=status, reason=reason)
             for sid, scene in watched_by_id.items()]
 
 
@@ -528,14 +535,18 @@ def run(root, vibe, provider=None):
     from lumen_studio.provenance import model_identity
     profile = model_profile(MODEL)
     model = model_identity(MODEL)
+    requested = os.environ.get("ANIMA_REGIME_CURVE")
     model_receipt = root / "training-model.json"
     if model_receipt.exists():
-        if read(model_receipt) != model:
+        from lumen_studio.provenance import checkpoint_identity_accepted
+        saved_model = read(model_receipt)
+        if saved_model != model and not (requested and checkpoint_identity_accepted(saved_model, model)):
             raise ValueError("Training model or sampling profile changed under this run")
     elif profile.mode != "turbo" and any((root / name).exists() for name in
                                         ("spec.json", "prompt-rewrites", "teachers.json", "targets")):
         raise ValueError("Choose a fresh run directory for the non-Turbo model")
-    atomic_json(model_receipt, model)
+    if not model_receipt.exists():
+        atomic_json(model_receipt, model)
     spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
@@ -553,7 +564,7 @@ def run(root, vibe, provider=None):
         out.integrity = FrameIntegrity(root / "readings", scene=True)
         out.integrity.judge = out.judge
         out.drawing = DrawingReader(root / "readings" / "drawing", provider=provider)
-        if not (root / "teachers.json").is_file():
+        if not requested and not (root / "teachers.json").is_file():
             calibration = out.integrity.calibrate()
             atomic_json(root / "integrity-calibration.json", calibration)
             if not calibration["passed"]:
@@ -563,30 +574,23 @@ def run(root, vibe, provider=None):
 
         reader = SceneReader(out, asked, rewrite_off=rewrite_off)
         with ThreadPoolExecutor(24) as pool:
-            teachers = collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size)
             # A legacy FULL cannot resume on changed target tensors. Keep the old arm available for replay.
+            training_root = root
             target_index = root / "targets" / "index.json"
             if ((root / VERSION / "targets/index.json").is_file()
                     or target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT):
-                out.root = root / VERSION
-            built = out.root / "targets" / "index.json"
-            if built.exists():
-                edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
-            else:
-                # A guided sampler multiplies the conditional edit by CFG. Teach the edit at that drawn size,
-                # so the trainer sees it as large as Turbo's. ANIMA_REGIME_GUIDED_TARGETS=0 keeps the raw edit.
-                edit_scale = profile.cfg if (profile.cfg != 1 and os.environ.get("ANIMA_REGIME_GUIDED_TARGETS") != "0") else None
-            cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
-                                    variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
-                                    whole_scene=True, **({} if edit_scale is None else {"edit_scale": edit_scale}))
-            # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
-            unit = 1 / (edit_scale or 1)
-            requested = os.environ.get("ANIMA_REGIME_CURVE")
+                training_root = root / VERSION
+            built = training_root / "targets" / "index.json"
             if requested:
+                out.root = training_root
+                if not built.is_file():
+                    raise ValueError("Retained checkpoint evaluation requires the frozen target index")
+                unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
+                choice = training_root / f"regime-rates-{updates}.json"
+                selected_rates = read(choice)["rates"] if choice.is_file() else None
+                checkpoints = [(step, checkpoint(root, out.root, step, selected_rates)["raw"])
+                               for step in (int(value) for value in requested.split(","))]
                 search_cases = search_cases_for_run(root, reader, spec)
-                choice = out.root / f"regime-rates-{updates}.json"
-                chosen = read(choice)["rates"] if choice.exists() else rates
-                checkpoints = retained_curve(arm_path(out.root, chosen) / "fit", requested)
                 ranking = reader.baseline_cases(spec["ranking"])
                 for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
@@ -602,6 +606,19 @@ def run(root, vibe, provider=None):
                                 **({"strength_unit": unit} if unit != 1 else {}),
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
+            teachers = collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size)
+            out.root = training_root
+            if built.exists():
+                edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
+            else:
+                # A guided sampler multiplies the conditional edit by CFG. Teach the edit at that drawn size,
+                # so the trainer sees it as large as Turbo's. ANIMA_REGIME_GUIDED_TARGETS=0 keeps the raw edit.
+                edit_scale = profile.cfg if (profile.cfg != 1 and os.environ.get("ANIMA_REGIME_GUIDED_TARGETS") != "0") else None
+            cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
+                                    variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
+                                    whole_scene=True, **({} if edit_scale is None else {"edit_scale": edit_scale}))
+            # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
+            unit = 1 / (edit_scale or 1)
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
                                     **({} if unit == 1 else {"unit": unit}))
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":

@@ -34,8 +34,9 @@ LOCAL_KINDS = frozenset({"render"})
 class UnresolvedCall(RuntimeError):
     """A provider call was dispatched and its outcome was never recorded."""
 
-    def __init__(self, key):
-        super().__init__("unresolved call " + key + "; reconcile the provider receipt before --retry-pending")
+    def __init__(self, key, cause=None):
+        detail = f" ({cause})" if cause else ""
+        super().__init__("unresolved call " + key + detail + "; reconcile the provider receipt before --retry-pending")
         self.key = key
 
 
@@ -79,6 +80,7 @@ class CallLedger:
         # Completed receipts in an archive are reused and never rewritten.
         self.archives = tuple(Path(archive) for archive in archives)
         self._locks = {}
+        self._pending_here = {}
 
     @staticmethod
     def key(kind, inputs):
@@ -141,10 +143,12 @@ class CallLedger:
                 archived, record = self._read(archive, key)
                 if archived is CallState.DONE and record["inputs"] == inputs:
                     return self._saved(record["result"], check)
-            if state is CallState.PENDING and kind not in LOCAL_KINDS and not self.retry_pending:
-                raise UnresolvedCall(key)
+            if state is CallState.PENDING and kind not in LOCAL_KINDS:
+                if not self.retry_pending or key in self._pending_here:
+                    raise UnresolvedCall(key, self._pending_here.get(key))
             call = dict(kind=kind, inputs=inputs, request_id=key)
             self._write(key, CallState.PENDING, call)
+            self._pending_here[key] = None
             result = None
             try:
                 result = callback(key)
@@ -165,5 +169,11 @@ class CallLedger:
                 self._write(key, CallState.FAILED, call, reason=str(error),
                             reply=result if error.reply is None else error.reply)
                 raise
+            except Exception as error:
+                # Concurrent consumers of this key share the original transport
+                # failure. A retry flag applies only to work pending on entry.
+                self._pending_here[key] = str(error)
+                raise
             self._write(key, CallState.DONE, call, result=result)
+            self._pending_here.pop(key, None)
             return result

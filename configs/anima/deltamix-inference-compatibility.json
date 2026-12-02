@@ -1,0 +1,65 @@
+{
+  "recorded": {
+    "model": "anima:non-turbo",
+    "sha256": "0cfb263dd1f704750c94745fd8017df93e4fc653c290f5c058956c14264af9be",
+    "identity_schema": "portable-model-v1",
+    "environment_sha256": "40fb3a395a134f4c27aca587a1606a583f364f5d8e8f19ed4554b5fc785f7464",
+    "runtime_sha256": "9d196528ed92dd484d5952f41959c9a9ff1246a45c89fd37ebbe137101e789e4"
+  },
+  "current": {
+    "model": "anima:non-turbo",
+    "sha256": "0cfb263dd1f704750c94745fd8017df93e4fc653c290f5c058956c14264af9be",
+    "identity_schema": "portable-model-v1",
+    "environment_sha256": "719284855a0b25820fba4303b85bfd6fe0cf573f2d0f708e6503af2d68b609bd",
+    "runtime_sha256": "9d196528ed92dd484d5952f41959c9a9ff1246a45c89fd37ebbe137101e789e4"
+  },
+  "native_replays": [
+    {
+      "step": 112,
+      "raw_sha256": "c037371805eaaf614a23a321ade55588d05d6beb283b26c6b1744efd88357f2b",
+      "verified_gains": [
+        0.16666666666666666
+      ],
+      "image_sha256": {
+        "bike-shop": {
+          "0.16666666666666666": "682f595b7e5b191c27b89c0b4d6f3bb6f049b1d7e27fc6c4845c50d405a60ad7"
+        },
+        "tea-house": {
+          "0.16666666666666666": "cd99713db7f56ef0ffe397e5840bc329d9cf0c3fb00c30c7e953f85c000393ff"
+        },
+        "observatory": {
+          "0.16666666666666666": "7684b186de639983037e57d988fa70a9fa1763d554531f77089194ceeee55327"
+        },
+        "barbershop": {
+          "0.16666666666666666": "74ea5d060d34b5d4d98267c41ca50f08cb7fa953d34240be0ec5ee8bf64cabfd"
+        }
+      }
+    },
+    {
+      "step": 48,
+      "raw_sha256": "7818af8011c9d037cfb44871ab6112ac51b87401874ea1de564872e77baf7e13",
+      "verified_gains": [
+        0.0,
+        1.0
+      ],
+      "image_sha256": {
+        "stationery": {
+          "0.0": "ab4c5faaff326d235bba2b3cafb351da16ca7432b8a0db9b4c1ea2ca9851b14e",
+          "1.0": "05682bfd45a493668fd6ae12cfe2226bd5082f0ddba51b109a5f12dfcae27109"
+        },
+        "pool": {
+          "0.0": "3a0309949bae8b58e66a94e1925d11d90a2031562ea57350b7a530cdb53cc0ad",
+          "1.0": "d7891a6c9663ed78559e0a4d2dc7864f0b18ed16872f7c2628c662f1b66fbd1f"
+        },
+        "plant-van": {
+          "0.0": "c683392063a73639c03b88632dc54fee14671068ce183405ba068ad06ca97572",
+          "1.0": "9952b2e89497257772dba0371047a0d02bedc914d3a86d2657ca7b7451ba0aa7"
+        },
+        "reading-room": {
+          "0.0": "c34e88d0865bb2b33229288a9469e54e6cabda4f33b6efc5a0483700f1946c10",
+          "1.0": "a0c658d37368c9af0df5d87791d2543fd84cc654d18fbc33585824b79976b6c0"
+        }
+      }
+    }
+  ]
+}

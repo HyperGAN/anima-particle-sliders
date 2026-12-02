@@ -39,6 +39,10 @@ def checkpoint_identity_accepted(recorded, current):
     """Verify an exported slider for inference; training resume and caches use their own identities."""
     if recorded == current:
         return True
+    if isinstance(recorded, dict) and recorded.get("model") == "anima:non-turbo":
+        # Exact directional inference replay across the HTTP/file-lock refresh.
+        proof = json.loads((ROOT / "configs/anima/deltamix-inference-compatibility.json").read_bytes())
+        return recorded == proof["recorded"] and current == proof["current"]
     released = released_identity()
     if recorded != released:
         return False

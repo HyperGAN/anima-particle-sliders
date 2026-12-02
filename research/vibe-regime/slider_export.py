@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from lumen_studio.model_profiles import SamplingProfile
-from lumen_studio.contracts import atomic_json, file_hash
+from lumen_studio.contracts import atomic_json, digest, file_hash
 
 
 def exchange(left, right):
@@ -58,6 +58,41 @@ def expose_targets(root, directory):
     publish_link(root / "targets", directory, root / "previous-targets")
 
 
+def pinned_result(result, weights):
+    published = dict(result, slider=str(weights))
+    if result.get("samples", {}).get("sheet"):
+        published["samples"] = dict(result["samples"], sheet=str(weights.parent / "samples.jpg"))
+    return published
+
+
+def repair_history(root):
+    # Earlier versioned receipts used slider/ even after its symlink moved.
+    # Match the complete old receipt, including its gain and measured samples:
+    # two exports can share a RAW and still differ in qualification or strength.
+    pending = {}
+    for path in root.glob("result-*.json"):
+        if path.stem.removeprefix("result-").isdigit():
+            old = json.loads(path.read_bytes())
+            if Path(old.get("slider", "")).parent == root / "slider":
+                pending[digest(old)] = path
+    if not pending:
+        return
+    for archive in ("slider-generations", "previous-sliders"):
+        for receipt in (root / archive).glob("*/result.json"):
+            old = json.loads(receipt.read_bytes())
+            path = pending.get(digest(old))
+            if path is None:
+                continue
+            weights = receipt.parent.resolve() / Path(old["slider"]).name
+            expected = old.get("raw", {}).get("sha256")
+            if expected and file_hash(weights) != expected:
+                raise ValueError(f"Archived weights differ from {path}")
+            atomic_json(path, pinned_result(old, weights))
+            del pending[digest(old)]
+            if not pending:
+                return
+
+
 def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
     slider = root / "slider"
     stem = re.sub(r"[^\w-]+", "-", vibe).strip("-_").encode()[:180].decode(errors="ignore") or "slider"
@@ -83,25 +118,30 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
             if field in result:
                 instructions[field] = result[field]
         atomic_json(staged / "use.json", instructions)
-        published = dict(result, slider=str(weights))
+        # Name the bundle before writing paths into its receipt. Repeating a
+        # publication after a crash addresses the same immutable generation.
+        files = {f.name: file_hash(f) for f in staged.iterdir()}
+        generations = root / "slider-generations"
+        generations.mkdir(exist_ok=True)
+        generation = generations / digest(dict(files=files, result=result))
+        published = pinned_result(result, generation / weights.name)
         atomic_json(staged / "result.json", published)
-        unchanged = (slider.is_dir() and {f.name for f in slider.iterdir()} == {f.name for f in staged.iterdir()}
-                     and all((slider / f.name).is_file() and file_hash(slider / f.name) == file_hash(f)
-                             for f in staged.iterdir()))
-        if not unchanged:
-            generations = root / "slider-generations"
-            generations.mkdir(exist_ok=True)
-            generation = staged.rename(generations / uuid4().hex)
-            try:
-                publish_link(slider, generation, root / "previous-sliders")
-            except OSError:
-                shutil.rmtree(generation)
-                raise
+        if generation.exists():
+            if ({f.name for f in generation.iterdir()} != {f.name for f in staged.iterdir()}
+                    or any(file_hash(generation / name) != sha for name, sha in files.items())
+                    or file_hash(generation / "result.json") != file_hash(staged / "result.json")):
+                raise ValueError("Existing slider generation differs from its publication")
+        else:
+            staged.rename(generation)
+        # A history entry always refers to a complete bundle, even if interrupted
+        # before the current slider link changes. The run holds its writer lock.
+        atomic_json(root / f"result-{updates}.json", published)
+        publish_link(slider, generation, root / "previous-sliders")
     # On subsequent exchanges the result link follows the new bundle in the same operation.
     latest = root / "result.json"
     if not latest.is_symlink() or os.readlink(latest) != "slider/result.json":
         tmp = root / (".result-" + uuid4().hex)
         tmp.symlink_to("slider/result.json")
         tmp.replace(latest)
-    atomic_json(root / f"result-{updates}.json", published)
+    repair_history(root)
     return weights
