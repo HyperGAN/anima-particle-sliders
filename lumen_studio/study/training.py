@@ -297,10 +297,19 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             if update.is_file() and "raw" in (row := read(update)):
                 observe_saved(step, Checkpoint(**row["raw"]))
     last_result = observations / f"{end}.json"
-    if previous and previous["step"] >= end and last_result.exists():
+    if previous and not recovered and previous["step"] >= end and last_result.exists():
         result = read(last_result)
         if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
             raise ValueError(f"Retained RAW differs at {last_result}")
+        update = dest / "updates" / f"{end:06d}.json"
+        pins = [previous] if previous["step"] == end else []
+        if update.is_file():
+            pins.append(read(update))
+        if result.get("step", end) != end or any(
+            row["step"] != end or ("raw" in row and row["raw"]["sha256"] != result["raw"]["sha256"])
+            for row in pins
+        ):
+            raise ValueError(f"Observation differs from the committed update at {last_result}")
         if not result.get("integrity_only") and (preview is None or not preview_pending(result)):
             return result
     if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):

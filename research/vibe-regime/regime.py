@@ -30,7 +30,7 @@ from prompt_writer import current_spec, rewrite_baseline
 import questions
 from scene_score import SceneReader
 from retained import checkpoint
-from slider_export import export_slider, expose_targets
+from slider_export import export_slider, expose_targets, recover_publication
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
     LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, select_teachers, unmeasured_attempt,
@@ -217,6 +217,15 @@ def loaded(rt, out, step, raw):
         rt.mixer.close()
 
 
+def save_measurement(path, document):
+    if path.is_file():
+        previous = read(path)
+        if digest(document) == digest(previous):
+            return
+        atomic_json(path.parent / "history" / f"{path.stem}-{digest(previous)}.json", previous)
+    atomic_json(path, document)
+
+
 def search(root, render, pool, reader, step, raw, cases, unit=1.0):
     binding = digest(dict(protocol=VERSION, raw=raw["sha256"], cases=cases, **({} if unit == 1 else {"unit": unit})))
     folder = root / "search" / f"{step}-{binding[:20]}"
@@ -234,14 +243,6 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
                or None in (row.get("original"), row.get("boss"), row.get("quality", 1)) for row in rows.values()):
             return None
         return fmean((row["boss"] - row["original"]) * row.get("quality", 1) for row in rows.values())
-
-    def save(path, document):
-        if path.is_file():
-            previous = read(path)
-            if digest(document) == digest(previous):
-                return
-            atomic_json(folder / "history" / f"{path.stem}-{digest(previous)}.json", previous)
-        atomic_json(path, document)
 
     trials = {}
     damaged = set()
@@ -262,7 +263,7 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
                 doc = reader.panel(pool, cases, render(cases, alpha * unit))
             except (OSError, RuntimeError) as error:
                 doc = dict(status="unmeasured", error_type=type(error).__name__)
-            save(path, dict(alpha=alpha, **doc))
+            save_measurement(path, dict(alpha=alpha, **doc))
         if broken(doc):
             damaged.add(alpha)
         trials[alpha] = score(doc)
@@ -277,8 +278,9 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
     alpha = max(eligible, key=lambda a: (trials[a], -a), default=None)
     best = read(probe_path(alpha)) if alpha is not None else {}
     selection = dict(alpha=alpha, search=trials.get(alpha), trials=sorted(trials.items()),
-                     working=best.get("working"), rows=best.get("rows", {}), damaged_strengths=sorted(damaged))
-    save(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
+                     working=best.get("working"), search_status=best.get("status"),
+                     rows=best.get("rows", {}), damaged_strengths=sorted(damaged))
+    save_measurement(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
     return selection
 
 
@@ -382,6 +384,12 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
             candidates = [alpha for alpha in candidates if alpha not in damaged]
         if candidates:
             strength = fallback if fallback in candidates else candidates[0]
+        elif profile.mode == "non-turbo" and damaged != set(strengths):
+            # No available ON image is usable, and missing renders can still recover.
+            return [dict(case=sid, seed=scene["seed"], strength=0., off=off[sid], on=off[sid],
+                         selection_status="unmeasured",
+                         reason="Showing the original while the slider-on preview is unavailable.")
+                    for sid, scene in watched_by_id.items()]
         else:
             strength = fallback if fallback in images else next(iter(images), fallback)
         status = "damaged" if damaged == set(strengths) else "unmeasured"
@@ -449,15 +457,54 @@ def search_cases_for_run(root, reader, spec):
                 file_hash(case["off"]["path"]) != case["off"]["sha256"] for case in cases.values()):
             raise ValueError("Saved OFF evaluation scenes differ from the search receipt")
         return cases
-    cases = reader.baseline_cases(spec["search"])
+    try:
+        cases = reader.baseline_cases(spec["search"])
+    except (OSError, RuntimeError) as error:
+        raise Unmeasured("The search baselines could not be measured") from error
     atomic_json(receipt, cases)
     return cases
 
 
-def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader, unit=1.0):
+def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, render):
+    path = root / "verification" / str(step) / f"{group}.json"
+    binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=scenes, raw=raw["sha256"],
+                          runtime=runtime.identity, alpha=alpha, questions=reader.questions,
+                          provider=read(root / "decision-provider.json")))
+    bound = path.parent / "panels" / group / f"{binding}.json"
+    previous = read(bound) if bound.is_file() else read(path) if path.is_file() else {}
+    if previous.get("binding") == binding:
+        measured = {k: v for k, v in previous.items() if k not in ("raw", "alpha", "binding", "measurement_sha256")}
+        if (previous["alpha"] != alpha or previous["raw"]["sha256"] != raw["sha256"]
+                or digest(measured) != previous["measurement_sha256"]):
+            raise ValueError(f"Held-out measurement differs from its receipt at {path}")
+        if measured["status"] in ("pass", "fail"):
+            for name, row in measured["rows"].items():
+                for ref in (measured["off"][name], row["on"]):
+                    if file_hash(ref["path"]) != ref["sha256"]:
+                        raise ValueError(f"Held-out image differs from its receipt at {path}")
+            if not bound.is_file():
+                atomic_json(bound, previous)
+            save_measurement(path, previous)
+            return measured
+    try:
+        cases = reader.baseline_cases(scenes)
+        result = reader.panel(pool, cases, render(cases, alpha), confirmation=group == "confirmation")
+        measured = dict(result, off={name: case["off"] for name, case in cases.items()})
+    except (OSError, RuntimeError) as error:
+        # An outage has no new panel. Keep any earlier evidence for the next attempt.
+        return dict(status="unmeasured", error_type=type(error).__name__)
+    document = dict(raw=raw, alpha=alpha, binding=binding, measurement_sha256=digest(measured), **measured)
+    save_measurement(bound, document)
+    save_measurement(path, document)
+    return measured
+
+
+def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader, unit=1.0,
+                    *, previous_export=None):
     """``unit`` is the gain at which the trained edit matches its teacher. The search walks multiples of it."""
     raw = fit_result["raw"]
     found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
+    receipt = None
     try:
         cases = search_cases_for_run(root, reader, spec)
         with loaded(out.runtime, out, updates, raw) as render:
@@ -476,20 +523,13 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                     qualification = dict(status="no_effect", message="No intact tested strength improved the requested effect on average.")
                 else:
                     qualification = dict(status="weak", message="The best measured strength showed a weak effect on the search scenes.")
-                if found["search"] > 0 and found["working"]:
+                if found["search"] > 0 and (found["working"] or found["search_status"] == "unmeasured"):
                     groups = ["confirmation"]
                     if os.environ.get("ANIMA_REGIME_MEASURE") == "1":
                         groups.append("ranking")
                     for group in groups:
-                        try:
-                            held_out = reader.baseline_cases(spec[group])
-                            images = render(held_out, alpha)
-                            result = reader.panel(pool, held_out, images, confirmation=group == "confirmation")
-                            measured[group] = dict(result, off={c: v["off"] for c, v in held_out.items()})
-                            atomic_json(root / "verification" / str(updates) / f"{group}.json",
-                                        dict(raw=raw, alpha=alpha, **measured[group]))
-                        except (OSError, RuntimeError) as error:
-                            measured[group] = dict(status="unmeasured", error_type=type(error).__name__)
+                        measured[group] = verify_panel(root, group, spec[group], out.runtime, raw, updates,
+                                                       alpha, reader, pool, render)
                     statuses = {result["status"] for result in measured.values()}
                     if statuses == {"pass"}:
                         qualification = dict(status="passed", message="The effect passed the held-out checks.")
@@ -500,19 +540,23 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                 receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
                                step=updates, raw=raw, rates=rates, strength_mode="searched", qualification=qualification,
                                **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
-                               **{k: found[k] for k in ("search", "trials", "damaged_strengths")},
+                               **{k: found[k] for k in ("search", "search_status", "trials", "damaged_strengths")},
                                alpha=alpha, **({} if unit == 1 else {"strength_unit": unit}), **measured,
                                samples=dict(sheet=str(root / "slider" / "samples.jpg"), off=off, on=on))
-                return export_slider(root, spec["vibe"], raw, alpha, updates,
-                                     lambda path: contact_sheet([(off[c], on[c]) for c in off], path), receipt)
-    except (OSError, RuntimeError) as error:
+    except Unmeasured as error:
         qualification = dict(status="unmeasured", message="Strength search did not complete.", error_type=type(error).__name__)
+    if receipt is not None:
+        return export_slider(root, spec["vibe"], raw, alpha, updates,
+                             lambda path: contact_sheet([(off[c], on[c]) for c in off], path), receipt)
+    if previous_export is not None and qualification["status"] == "unmeasured":
+        print("Strength search still unmeasured; keeping the saved slider and gain.", flush=True)
+        return Path(previous_export["slider"])
     return export_fixed(root, out, spec, fit_result, updates, rates, profile, teacher_count,
                         diagnostics=dict(qualification=qualification, trials=found["trials"], search=None,
                                          damaged_strengths=found["damaged_strengths"]), unit=unit)
 
 
-def run(root, vibe, provider=None):
+def run(root, vibe, provider=None, *, verify_saved=False):
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
     cap = os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS")
@@ -540,7 +584,7 @@ def run(root, vibe, provider=None):
     if model_receipt.exists():
         from lumen_studio.provenance import checkpoint_identity_accepted
         saved_model = read(model_receipt)
-        if saved_model != model and not (requested and checkpoint_identity_accepted(saved_model, model)):
+        if saved_model != model and not ((requested or verify_saved) and checkpoint_identity_accepted(saved_model, model)):
             raise ValueError("Training model or sampling profile changed under this run")
     elif profile.mode != "turbo" and any((root / name).exists() for name in
                                         ("spec.json", "prompt-rewrites", "teachers.json", "targets")):
@@ -553,7 +597,7 @@ def run(root, vibe, provider=None):
     if question_path.exists() and read(question_path) != asked:
         raise ValueError("The scoring questions changed under this run")
     atomic_json(question_path, asked)
-    rt = open_runtime(checkpointing=True)
+    rt = open_runtime(checkpointing=not (verify_saved or requested))
     try:
         if rt.identity != model:
             raise ValueError("Loaded runtime differs from the selected training model")
@@ -581,6 +625,21 @@ def run(root, vibe, provider=None):
                     or target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT):
                 training_root = root / VERSION
             built = training_root / "targets" / "index.json"
+            if verify_saved:
+                saved = read(root / "result.json")
+                step, rates = saved["updates"], saved["rates"]
+                if saved["vibe"] != vibe or not built.is_file():
+                    raise ValueError("Saved verification requires the original phrase and frozen targets")
+                result = checkpoint(root, training_root, step, rates, for_selection=True)
+                if result["raw"]["sha256"] != saved["raw"]["sha256"]:
+                    raise ValueError("Published slider differs from the selected checkpoint")
+                unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
+                out.root = training_root
+                export_searched(root, out, spec, result, step, rates, profile, len(read(root / "teachers.json")["kept"]),
+                                pool, reader, unit, previous_export=saved)
+                if training_root != root:
+                    expose_targets(root, training_root / "targets")
+                return
             if requested:
                 out.root = training_root
                 if not built.is_file():
@@ -588,7 +647,7 @@ def run(root, vibe, provider=None):
                 unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
                 choice = training_root / f"regime-rates-{updates}.json"
                 selected_rates = read(choice)["rates"] if choice.is_file() else None
-                checkpoints = [(step, checkpoint(root, out.root, step, selected_rates)["raw"])
+                checkpoints = [(step, checkpoint(root, out.root, step, selected_rates, for_selection=True)["raw"])
                                for step in (int(value) for value in requested.split(","))]
                 search_cases = search_cases_for_run(root, reader, spec)
                 ranking = reader.baseline_cases(spec["ranking"])
@@ -634,11 +693,16 @@ def run(root, vibe, provider=None):
         rt.close()
 
 
-if __name__ == "__main__":
+def run_locked(*, provider=None, verify_saved=False):
     phrase = " ".join(sys.argv[1:]).strip()
     if not phrase:
         raise SystemExit("Name the vibe")
     ROOT.mkdir(parents=True, exist_ok=True)
     with (ROOT / "regime.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(ROOT, phrase, globals().get("training_provider"))
+        recover_publication(ROOT)
+        run(ROOT, phrase, provider, verify_saved=verify_saved)
+
+
+if __name__ == "__main__":
+    run_locked(provider=globals().get("training_provider"))

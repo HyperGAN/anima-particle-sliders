@@ -93,7 +93,45 @@ def repair_history(root):
                 return
 
 
+def pending_generation(root):
+    """Read the fully staged generation a stopped publisher intended to activate."""
+    marker = root / "pending-slider.json"
+    if not marker.is_file():
+        return None
+    pending = json.loads(marker.read_bytes())
+    name = pending["generation"]
+    if not re.fullmatch(r"[0-9a-f]{64}", name):
+        raise ValueError("Invalid pending slider generation")
+    generation = root / "slider-generations" / name
+    if ({p.name for p in generation.iterdir()} != set(pending["files"])
+            or any(file_hash(generation / key) != pin for key, pin in pending["files"].items())):
+        raise ValueError("Pending slider bundle differs from its publication")
+    return generation
+
+
+def activate(root, generation):
+    published = json.loads((generation / "result.json").read_bytes())
+    atomic_json(root / f"result-{published['updates']}.json", published)
+    publish_link(root / "slider", generation, root / "previous-sliders")
+    latest = root / "result.json"
+    if not latest.is_symlink() or os.readlink(latest) != "slider/result.json":
+        tmp = root / (".result-" + uuid4().hex)
+        tmp.symlink_to("slider/result.json")
+        tmp.replace(latest)
+    repair_history(root)
+    (root / "pending-slider.json").unlink()
+
+
+def recover_publication(root):
+    generation = pending_generation(root)
+    if generation is not None:
+        activate(root, generation)
+
+
 def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
+    recover_publication(root)
+    if result.get("updates") != updates or result.get("raw") != raw:
+        raise ValueError("Publication receipt differs from the selected update or RAW")
     slider = root / "slider"
     stem = re.sub(r"[^\w-]+", "-", vibe).strip("-_").encode()[:180].decode(errors="ignore") or "slider"
     # Resolve the final basename through the caller's Path (Studio supplies its own naming convention).
@@ -133,15 +171,7 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
                 raise ValueError("Existing slider generation differs from its publication")
         else:
             staged.rename(generation)
-        # A history entry always refers to a complete bundle, even if interrupted
-        # before the current slider link changes. The run holds its writer lock.
-        atomic_json(root / f"result-{updates}.json", published)
-        publish_link(slider, generation, root / "previous-sliders")
-    # On subsequent exchanges the result link follows the new bundle in the same operation.
-    latest = root / "result.json"
-    if not latest.is_symlink() or os.readlink(latest) != "slider/result.json":
-        tmp = root / (".result-" + uuid4().hex)
-        tmp.symlink_to("slider/result.json")
-        tmp.replace(latest)
-    repair_history(root)
+        files["result.json"] = file_hash(generation / "result.json")
+        atomic_json(root / "pending-slider.json", dict(generation=generation.name, files=files))
+        activate(root, generation)
     return weights
