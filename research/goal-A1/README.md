@@ -23,3 +23,9 @@ python research/goal-A1/train_seeded.py --seed 1 --panel development \
   --jev-cache "$A1_CAMPAIGN/working-metric/judgments" \
   --mercury-cache "$A1_CAMPAIGN/working-search/drawing-receipts"
 ```
+
+## Jev-only follow-up
+
+The December 2 follow-up uses a separate state directory and the live Jev 1.14 catalog tariff. Index the archived campaigns with `jev_followup.py index --state DIR --archive VOLUME` before evaluating new images. `boss-off` reads the four missing request keys from the original A1 entry receipt. `anime` runs the product’s fixed 192-update study at the registered 1990s-anime rates, using its 256-update optimizer horizon and the A1 development panels. Use a separate output root per training seed. Share the prepared teacher targets and validation images between seeds.
+
+Each call first looks up a matching cached request and response. One SQLite journal covers all units and subprocesses. An attempt reserves the full published image-request token ceiling before it can reach the network. Unsettled requests retain the reservation. Completed usage releases the excess. The attempt and USD limits apply across failures and restarts. Use `jev_followup.py summary --state DIR` to inspect charges and outstanding liability. The historical Boss working-score control still needs retained Mercury tile responses.
