@@ -240,7 +240,7 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
             doc = read(path)
         else:
             try:
-                doc = reader.panel(pool, cases, render(cases, alpha))
+                doc = reader.panel(pool, cases, render(cases, alpha * unit))
             except (OSError, RuntimeError) as error:
                 doc = dict(status="unmeasured", error_type=type(error).__name__)
             atomic_json(path, dict(alpha=alpha, **doc))
@@ -307,7 +307,19 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
     """``unit`` is the gain that reproduces the taught edit. The quick search tries multiples of it."""
     if not watched:
         return []
-    strengths = tuple(unit * multiple for multiple in (1.0, .75, 1.25))
+    profile = sampling(out.runtime)
+    strengths = [unit * multiple for multiple in (1.0, .75, 1.25)]
+    fallback = unit
+    if profile.cfg > 1 and unit == 1:
+        # Older runs froze raw targets. The conditional branch alone receives the
+        # slider, so CFG amplifies its prediction error too. Include a low probe.
+        fallback = 1 / profile.cfg
+        if fallback not in strengths:
+            strengths.append(fallback)
+    elif profile.cfg > 1 and unit < 1:
+        # Test whether a stronger edit is still intact when the near-unit
+        # probes change little on a guided checkpoint.
+        strengths.append(2 * unit)
     watched_by_id = {scene["id"]: scene for scene in watched}
     probe_ids = list(watched_by_id)[:2]
 
@@ -360,7 +372,13 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
         reason = ("Highest measured vibe gain in the quick strength search." if scores[strength] > 0
                   else "The quick strength search found no positive vibe gain.")
     else:
-        strength = unit if unit in images or not images else next(iter(images))
+        candidates = list(images)
+        if profile.mode == "non-turbo":
+            candidates = [alpha for alpha in candidates if alpha not in damaged]
+        if candidates:
+            strength = fallback if fallback in candidates else candidates[0]
+        else:
+            strength = fallback if fallback in images else next(iter(images), fallback)
         reason = ("Every tested strength produced a broken preview."
                   if damaged == set(strengths) else "Quick strength search could not be measured.")
     chosen = images.get(strength, {})
@@ -405,6 +423,7 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
     on = {pair["case"]: pair["on"] for pair in pairs}
     receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
                    step=updates, raw=raw, rates=rates, alpha=unit, strength_mode="fixed",
+                   **({"strength_unit": unit} if unit != 1 else {}),
                    **(diagnostics or {}),
                    **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
                    samples=dict(sheet=str(root / "slider" / "samples.jpg") if pairs else None, off=off, on=on))
@@ -434,18 +453,15 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
     found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
     try:
         cases = search_cases_for_run(root, reader, spec)
-        with loaded(out.runtime, out, updates, raw) as constant:
-            def render(cases, alpha):
-                return constant(cases, alpha * unit)
-
+        with loaded(out.runtime, out, updates, raw) as render:
             found = search(root, render, pool, reader, updates, raw, cases, unit=unit)
-            alpha = found["alpha"]
-            if alpha is None:
+            if found["alpha"] is None:
                 if found["damaged_strengths"] and len(found["damaged_strengths"]) == len(found["trials"]):
                     qualification = dict(status="failed", message="Every tested strength damaged at least one search image.")
                 else:
                     qualification = dict(status="unmeasured", message="No tested strength had a complete intact comparison panel.")
             else:
+                alpha = found["alpha"] * unit
                 off = {case: row["off"] for case, row in cases.items()}
                 on = {case: row["on"] for case, row in found["rows"].items()}
                 measured = {}
@@ -478,9 +494,9 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                                step=updates, raw=raw, rates=rates, strength_mode="searched", qualification=qualification,
                                **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
                                **{k: found[k] for k in ("search", "trials", "damaged_strengths")},
-                               alpha=alpha * unit, **({} if unit == 1 else {"strength_unit": unit}), **measured,
+                               alpha=alpha, **({} if unit == 1 else {"strength_unit": unit}), **measured,
                                samples=dict(sheet=str(root / "slider" / "samples.jpg"), off=off, on=on))
-                return export_slider(root, spec["vibe"], raw, alpha * unit, updates,
+                return export_slider(root, spec["vibe"], raw, alpha, updates,
                                      lambda path: contact_sheet([(off[c], on[c]) for c in off], path), receipt)
     except (OSError, RuntimeError) as error:
         qualification = dict(status="unmeasured", message="Strength search did not complete.", error_type=type(error).__name__)
@@ -574,10 +590,16 @@ def run(root, vibe, provider=None):
                 ranking = reader.baseline_cases(spec["ranking"])
                 for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
-                        found = search(root, render, pool, reader, step, raw, search_cases)
-                        ranked = (reader.panel(pool, ranking, render(ranking, found["alpha"]))
-                                  if found["alpha"] is not None else dict(score=None, working=0, rows={}))
-                    atomic_json(root / "curve" / f"{step}.json", dict(found, step=step, raw=raw,
+                        found = search(root, render, pool, reader, step, raw, search_cases, unit=unit)
+                        alpha = found["alpha"] * unit if found["alpha"] is not None else None
+                        ranked = (reader.panel(pool, ranking, render(ranking, alpha))
+                                  if alpha is not None else dict(score=None, working=0, rows={}))
+                    curve = root / "curve"
+                    if unit != 1:
+                        # Keep the earlier curve measured on an unscaled search grid replayable.
+                        curve = curve / "guided"
+                    atomic_json(curve / f"{step}.json", dict(found, step=step, raw=raw, alpha=alpha,
+                                **({"strength_unit": unit} if unit != 1 else {}),
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
