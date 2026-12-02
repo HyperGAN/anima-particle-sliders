@@ -1066,6 +1066,10 @@ def test_preview_resolves_committed_raw_before_observation_and_requires_a_select
         checkpoint(tmp_path, tmp_path, 48)
     atomic_json(tmp_path / "regime-rates-48.json", {"rates": rates})
     assert checkpoint(tmp_path, tmp_path, 48) == record
+    atomic_json(arm / "failure.json", {"status": "fail"})
+    with pytest.raises(training.Catastrophe):
+        checkpoint(tmp_path, tmp_path, 48, for_selection=True)
+    assert checkpoint(tmp_path, tmp_path, 48) == record
     atomic_json(tmp_path / "result-48.json", {"rates": rates, "raw": {"sha256": "swapped"}})
     with pytest.raises(ValueError, match="differs"):
         checkpoint(tmp_path, tmp_path, 48)

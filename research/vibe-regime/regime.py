@@ -21,7 +21,7 @@ from lumen_studio.study.judge import StudyJudge, provider_identity
 from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
 from lumen_studio.study.scalar_search import search_constant
-from lumen_studio.study.training import arm_path, check_failed_arm, train
+from lumen_studio.study.training import arm_path, train
 from lumen_studio.study.working_score import DrawingReader
 from lumen_studio.vibe_integrity import FrameIntegrity
 
@@ -630,8 +630,7 @@ def run(root, vibe, provider=None, *, verify_saved=False):
                 step, rates = saved["updates"], saved["rates"]
                 if saved["vibe"] != vibe or not built.is_file():
                     raise ValueError("Saved verification requires the original phrase and frozen targets")
-                check_failed_arm(arm_path(training_root, rates))
-                result = checkpoint(root, training_root, step, rates)
+                result = checkpoint(root, training_root, step, rates, for_selection=True)
                 if result["raw"]["sha256"] != saved["raw"]["sha256"]:
                     raise ValueError("Published slider differs from the selected checkpoint")
                 unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
@@ -648,7 +647,7 @@ def run(root, vibe, provider=None, *, verify_saved=False):
                 unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
                 choice = training_root / f"regime-rates-{updates}.json"
                 selected_rates = read(choice)["rates"] if choice.is_file() else None
-                checkpoints = [(step, checkpoint(root, out.root, step, selected_rates)["raw"])
+                checkpoints = [(step, checkpoint(root, out.root, step, selected_rates, for_selection=True)["raw"])
                                for step in (int(value) for value in requested.split(","))]
                 search_cases = search_cases_for_run(root, reader, spec)
                 ranking = reader.baseline_cases(spec["ranking"])
