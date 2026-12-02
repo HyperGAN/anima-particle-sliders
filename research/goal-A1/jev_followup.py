@@ -21,7 +21,7 @@ from lumen_studio.contracts import atomic_json, digest
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("index","boss-off","anime","summary"))
+    parser.add_argument("action", choices=("index","boss-off","boss-admission","anime","summary"))
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--archive", type=Path, action="append", default=[])
     parser.add_argument("--panels", type=Path)
@@ -37,7 +37,8 @@ def main():
         print(json.dumps(report(root),default=str))
         return 0
 
-    budget=JevTranche(root, "boss-off" if args.action=="boss-off" else f"anime-{args.seed}")
+    unit = args.action if args.action.startswith("boss") else f"anime-{args.seed}"
+    budget=JevTranche(root, unit)
     if args.action == "boss-off":
         cases=json.loads(args.panels.read_bytes())["cases"]
         old=json.loads(args.entry_receipt.read_bytes())["metrics"]["concepts"]["Final Boss"]
@@ -62,12 +63,18 @@ def main():
         return 0
 
     options=cli.arguments(rest)
-    if options.vibe.casefold()!="1990s anime" or options.search_rates:
-        raise ValueError("Run the fixed anime recipe only")
-    panels=json.loads((PRODUCT/"research/goal-A1/panels/anime-development.json").read_bytes())
+    boss = args.action == "boss-admission"
+    concept = "Final Boss" if boss else "1990s anime"
+    slug = "boss" if boss else "anime"
+    if options.vibe.casefold() != concept.casefold() or options.search_rates:
+        raise ValueError("Use the fixed recipe for the selected concept")
+    if boss and (not options.prepare_only or options.boss_targets is None or args.seed != 1):
+        raise ValueError("Boss admission is limited to preparation of the seed-independent late-cues inputs")
+    panels=json.loads((PRODUCT / "research/goal-A1/panels" / f"{slug}-development.json").read_bytes())
+    registered_rates = (.00075,.009,.03) if boss else (.000375,.018,.03)
     rates=(options.g_lr,options.d_lr,options.particle_lr)
-    if rates!=(.000375,.018,.03) or options.steps!=192:
-        raise ValueError("Expected the registered anime rates and 192-update budget")
+    if rates!=registered_rates or options.steps!=192:
+        raise ValueError("Expected the registered rates and 192-update budget")
     run_root=options.out.resolve()
     run_root.mkdir(parents=True,exist_ok=True)
     pin=run_root/"a1-jev-arm.json"
