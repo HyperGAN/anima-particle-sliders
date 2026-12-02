@@ -250,7 +250,9 @@ def test_real_euler_and_cosmos_route_replay_activation_gate_exactly(monkeypatch)
     runtime.mixer.close()
 
 
-def test_gate_plan_cli_records_plan_trace_and_provenance(monkeypatch, tmp_path):
+@pytest.mark.parametrize('mode', ['turbo', 'non-turbo'])
+def test_release_cli_uses_prepared_sampler_and_records_trace(monkeypatch, tmp_path, mode):
+    from dataclasses import asdict
     import hashlib
     import json
     import sys
@@ -297,19 +299,51 @@ def test_gate_plan_cli_records_plan_trace_and_provenance(monkeypatch, tmp_path):
 
     runtime.scheduler = scheduler
     runtime.predict = lambda latent, timestep, embedding: runtime.mixer.strengths['release']
-    monkeypatch.setattr(infer, 'TurboRuntime', lambda *args: runtime)
+    from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL, non_turbo
+    model = tmp_path / 'model'
+    model.mkdir()
+    gains = [1.25] * 15 + [0.0] * 20
+    if mode == 'turbo':
+        lock = {'model': TURBO_MODEL}
+        options = ['--steps', '8', '--gate-plan', str(plan)]
+    else:
+        lock = {'model': REGULAR_MODEL, 'sampling': asdict(non_turbo())}
+        options = ['--step-gains', json.dumps(gains)]
+    (model / 'anima-lock.json').write_text(json.dumps(lock))
+    monkeypatch.setattr(infer, 'load_runtime', lambda *args: runtime)
     monkeypatch.setattr(infer, 'adapter_class', lambda path: Adapter)
     monkeypatch.setattr(infer, 'read_metadata', lambda path: {'weights': 'live'})
     monkeypatch.setattr(sys, 'argv', [
-        'infer', '--model', str(tmp_path / 'model'), '--adapter', str(adapter_path), '--prompt', 'fixture',
-        '--strength', '1', '--steps', '8', '--gate-plan', str(plan), '--output', str(output),
+        'infer', '--model', str(model), '--adapter', str(adapter_path), '--prompt', 'fixture',
+        '--strength', '1', *options, '--output', str(output),
     ])
     infer.main()
     assert output.read_bytes() == b'fixture image'
     assert closed == [True]
     receipt = json.loads(output.with_suffix('.json').read_bytes())
-    assert receipt['activation_gate_plan_sha256'] == hashlib.sha256(plan.read_bytes()).hexdigest()
-    assert receipt['activation_gate_plan'] == json.loads(plan.read_text())
     assert receipt['adapter_sha256'] == hashlib.sha256(adapter_path.read_bytes()).hexdigest()
-    assert receipt['gate_firings'] == 1 and receipt['gate_eligible_intervals'] == 8
-    assert receipt['effective_strengths'] == [1.0] + [0.0] * 7
+    if mode == 'turbo':
+        assert receipt['cfg'] == 1 and receipt['steps'] == 8
+        assert receipt['activation_gate_plan_sha256'] == hashlib.sha256(plan.read_bytes()).hexdigest()
+        assert receipt['activation_gate_plan'] == json.loads(plan.read_text())
+        assert receipt['gate_firings'] == 1 and receipt['gate_eligible_intervals'] == 8
+        assert receipt['effective_strengths'] == [1.0] + [0.0] * 7
+    else:
+        assert receipt['cfg'] == 4.5 and receipt['steps'] == 35
+        assert receipt['sampling'] == lock['sampling']
+        assert receipt['step_gains'] == receipt['effective_strengths'] == gains
+        assert len(receipt['sigmas']) == 36
+
+
+def test_non_turbo_release_cli_rejects_turbo_step_count_before_loading(monkeypatch, tmp_path, capsys):
+    import sys
+    from lumen_studio.model_profiles import non_turbo
+    from release_tools import infer
+
+    monkeypatch.setattr(infer, 'model_profile', lambda _: non_turbo())
+    monkeypatch.setattr(infer, 'load_runtime', lambda *args: pytest.fail('unexpected GPU load'))
+    monkeypatch.setattr(sys, 'argv', ['infer', '--model', 'model', '--adapter', 'raw', '--prompt', 'fixture',
+                                     '--steps', '10', '--output', str(tmp_path / 'sample.png')])
+    with pytest.raises(SystemExit):
+        infer.main()
+    assert '35' in capsys.readouterr().err

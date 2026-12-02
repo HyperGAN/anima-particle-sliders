@@ -26,6 +26,10 @@ python -m release_tools.infer \
 For an OFF comparison, replay at `--strength 0`. For the constant ON comparison,
 omit `--step-gains` and use `--strength 1`.
 
+## Non-Turbo mage RAW112
+
+An eight-scene replay compares constant and early strength on the 35-step DPM++ 2M profile. The early schedule increased mage intensity, with ambiguous drawing checks in five scenes. [Comparison images, measurements and replay command](non-turbo-mage/README.md)
+
 ## Final Boss RAW192
 
 For the current Vibe12 winner, use the [published default and exact gains](final-boss-raw192/default.json). The [default replay command](final-boss-raw192/README.md#replay-the-default) loads its measured alpha and schedule together.

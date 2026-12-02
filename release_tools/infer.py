@@ -1,5 +1,6 @@
 """Render a fixed-prompt particle or ordinary-LoRA sample."""
 import argparse
+from dataclasses import asdict
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from lumen_studio import execution
-from lumen_studio.backends.anima import TurboRuntime
+from lumen_studio.model_profiles import load_runtime, model_profile
 from lumen_studio.alpha_adapter import read_metadata
 from single_particle import adapter_class
 from lumen_studio.contracts import file_hash
@@ -30,7 +31,7 @@ def main():
                                help='JSON plan for a calibrated Anima latent activation gate')
     parser.add_argument('--width',type=int,default=768)
     parser.add_argument('--height',type=int,default=768)
-    parser.add_argument('--steps',type=int,choices=[8,10,12],default=10)
+    parser.add_argument('--steps', type=int, help='Defaults to the prepared model’s native step count')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     if args.gate_plan is not None and args.strength is None:
@@ -39,6 +40,12 @@ def main():
         args.strength = 1.0
     if not 0 <= args.strength <= 5:
         parser.error('Strength must be between 0 and 5')
+    profile = model_profile(args.model)
+    if args.steps is None:
+        args.steps = profile.steps
+    supported = (8, 10, 12) if profile.mode == "turbo" else (profile.steps,)
+    if args.steps not in supported:
+        parser.error(f"Expected one of {supported} steps for the prepared {profile.mode} sampler")
     gains = None
     plan = None
     scheduled = args.step_gains is not None or args.gate_plan is not None
@@ -56,7 +63,7 @@ def main():
             parser.error(str(error))
         if read_metadata(args.adapter).get("weights") != "live":
             parser.error("Scheduled rendering requires a RAW particle adapter")
-    runtime=TurboRuntime(args.model,'cuda:0')
+    runtime = load_runtime(args.model, 'cuda:0')
     handles=[]
     try:
         if args.format=='particles':
@@ -84,7 +91,9 @@ def main():
         image.save(args.output)
         record={k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items()}
         del record["step_gains"], record["gate_plan"]
-        record.update(adapter_sha256=file_hash(args.adapter),model_identity=runtime.identity,cfg=1.)
+        record.update(adapter_sha256=file_hash(args.adapter),model_identity=runtime.identity,cfg=profile.cfg)
+        if profile.mode == "non-turbo":
+            record["sampling"] = asdict(profile)
         if gains is not None:
             record.update(schedule, step_gains=gains)
         if plan is not None:
