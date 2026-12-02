@@ -1,4 +1,4 @@
-"""Render an Anima RAW adapter across native FlowMatchEuler intervals."""
+"""Render an Anima RAW adapter across native denoising intervals."""
 from math import isfinite
 from sys import float_info
 
@@ -26,7 +26,7 @@ def _adapter_strength(runtime):
     return next(iter(nominal.items()))
 
 
-def _euler_grid(runtime, steps):
+def _native_grid(runtime, steps):
     scheduler = runtime.scheduler(steps)
     sigmas = scheduler.sigmas.tolist()
     if len(scheduler.timesteps) != steps or len(sigmas) != steps + 1:
@@ -43,7 +43,7 @@ def render_scheduled(runtime, prompt, seed, width, height, steps, gains):
     """Apply fixed gains through Anima's scoped mixer and original solver methods."""
     name, strength = _adapter_strength(runtime)
     gains = step_gains(list(gains), steps, strength)
-    scheduler, sigmas = _euler_grid(runtime, steps)
+    scheduler, sigmas = _native_grid(runtime, steps)
     embedding = runtime.encode(prompt)
     latent = runtime.noise(seed, width, height)
     effective = [strength * gain for gain in gains]
@@ -93,7 +93,7 @@ def render_gated(runtime, prompt, seed, width, height, steps, plan):
     if plan.direction is not None and plan.direction.numel() != runtime.channels:
         raise ValueError("Direction must match Anima's native latent channel count")
     gate = plan.new_gate()
-    scheduler, sigmas = _euler_grid(runtime, steps)
+    scheduler, sigmas = _native_grid(runtime, steps)
     embedding = runtime.encode(prompt)
     latent = runtime.noise(seed, width, height)
     direction = None if plan.direction is None else plan.direction.to(latent.device)
