@@ -30,6 +30,10 @@ The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share 
 5. The trainer searches for one constant strength after the final RAW is saved. It selects the highest measured mean ON-minus-OFF effect across four search scenes with intact images. Weak effects can still be measured and ranked.
 6. The trainer records whether the selected strength produced a clear effect on the search and held-out scenes. An unmet check or a missing reading leaves a qualification note. Studio still exports the RAW, available samples and measured strength. If the search has no intact measured setting, the bundle uses its starting gain and records that outcome in `use.json` and `result.json`.
 
+To inspect a retained checkpoint with the same run and model environment, run `python research/vibe-regime/preview.py 48 0 0.2222222222222222` from the product checkout. The arguments after the update are native gains. The command works before a final export, uses the saved search scenes or watched scenes, and records the RAW hash and per-gain images in `preview/48.json`. Additional gains accumulate for the same checkpoint and scenes.
+
+A resumed strength search repeats its original decision sequence using saved measurements. Confirmed damage remains recorded. Missing readings get another attempt when the run resumes. Training can also recover a missed preview from its committed RAW without another optimizer update. Versioned exports such as `result-112.json` point to the weights and sample sheet from that export generation. The current bundle is available at `slider/`.
+
 Teacher rounds and strength probes reuse saved images after a judge outage. Resume the same run directory to finish the missing readings. New runs publish immutable directories under `slider-generations/` by atomically replacing the `slider` symlink. Migrating an existing real `slider/` or `targets/` directory requires filesystem support for atomic directory exchange. If the mount cannot exchange directories, copy the run with symlinks preserved to a supporting filesystem before attempting that migration.
 
 | Setting | Effect |

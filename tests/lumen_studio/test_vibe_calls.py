@@ -335,3 +335,17 @@ def test_unusable_rewrite_reply_is_reported_and_asked_again(world, monkeypatch):
     assert second["teacher_selection"] == "complete" and api["calls"]()["done rewrite"] == 1
     assert second["qualified_contexts"] > first["qualified_contexts"]
     assert not list(Path(second["selection_evidence"]).glob("*unavailable*"))
+
+
+def test_reconciled_call_with_another_lost_reply_is_dispatched_once_per_invocation(tmp_path):
+    def lost(key):
+        raise NanoodleError("could not reach the judge")
+
+    with pytest.raises(NanoodleError):
+        CallLedger(tmp_path)("judge", {}, lost)
+    retry = CallLedger(tmp_path, retry_pending=True)
+    with pytest.raises(NanoodleError):
+        retry("judge", {}, lost)
+    with pytest.raises(UnresolvedCall, match="could not reach the judge"):
+        retry("judge", {}, lambda key: pytest.fail("duplicated ambiguous request"))
+    assert CallLedger(tmp_path, retry_pending=True)("judge", {}, lambda key: 1) == 1

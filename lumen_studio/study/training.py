@@ -150,13 +150,38 @@ def train(
                       always_check_rates, observation_steps, preview, parent, seed, parent_full)
 
 
+def check_failed_arm(arm):
+    marker = arm / "failure.json"
+    if marker.is_file():
+        raise Catastrophe(str(marker))
+    # A process can exit after publishing a qualified panel but before writing
+    # its stop marker. Reconcile that gap before opening an optimizer or export.
+    receipts = [p for directory in ("screen", "fit", "fit-screen") for p in (arm / directory).glob("*.json")
+                if p.stem.isdecimal()]
+    final = arm / "fit-rate-panel.json"
+    if final.is_file():
+        receipts.append(final)
+    for path in receipts:
+        row = read(path)
+        if row.get("status") == "fail":
+            if file_pin(row["raw"]["path"]) != Checkpoint(**row["raw"]):
+                raise ValueError(f"Failed panel differs from its retained RAW at {path}")
+            phase = path.parent.name if path.parent.name in ("screen", "fit") else "fit-rate-panel"
+            if path == final:
+                step = next((int(p.stem) for p in (arm / "updates").glob("*.json")
+                             if p.stem.isdecimal() and read(p).get("raw") == row["raw"]), None)
+            else:
+                step = int(path.stem)
+            atomic_json(marker, dict(step=step, phase=phase, result=row))
+            raise Catastrophe(str(marker))
+
+
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
            always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
-    if preview is None and (dest / "failure.json").exists():
-        raise Catastrophe(str(dest / "failure.json"))
+    check_failed_arm(dest)
     previous = read(cursor) if cursor.exists() else None
     variation = cache.index["identity"]["variation"]
     if type(budget) is not int or budget < 1:
@@ -172,6 +197,13 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     previous, recovered = recover_pending(dest, previous)
     observations = dest / ("previews" if preview is not None else phase)
 
+    def preview_pending(result):
+        # Legacy receipts saved both a render failure and an empty panel as [].
+        if "preview_status" in result:
+            return result["preview_status"] != "complete"
+        pairs = result.get("pairs", [])
+        return not pairs or any(p.get("reason") == "Quick strength search could not be measured." for p in pairs)
+
     def observe(step, raw, inference=None):
         result_path = observations / f"{step}.json"
         intermediate = step < end
@@ -180,11 +212,14 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             if result["raw"] != asdict(raw) or file_pin(raw.path) != raw:
                 raise ValueError("Saved observation differs from RAW")
         if preview is not None:
-            if result is None:
-                result = dict(raw=asdict(raw), step=step, pairs=[])
+            if result is None or preview_pending(result):
+                result = dict(raw=asdict(raw), step=step, pairs=(result or {}).get("pairs", []))
                 try:
                     result["pairs"] = preview(raw, variation, inference)
+                    pending = any(p.get("selection_status") == "unmeasured" for p in result["pairs"])
+                    result["preview_status"] = "unmeasured" if pending else "complete"
                 except (OSError, RuntimeError) as error:
+                    result.update(preview_status="unavailable", error_type=type(error).__name__)
                     print(f"Checkpoint preview unavailable at update {step}: {type(error).__name__}", flush=True)
                 atomic_json(result_path, result)
             return result
@@ -233,20 +268,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             )
         return result
 
-    last_result = observations / f"{end}.json"
-    if previous and previous["step"] >= end and last_result.exists():
-        result = read(last_result)
-        if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
-            raise ValueError(f"Retained RAW differs at {last_result}")
-        if not result.get("integrity_only"):
-            return result
-    if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):
-        # A completed single-rate fit can later enter the optional rate screen.
-        # Render its committed quarter RAW on the rate panel without replaying an update.
-        row = read(dest / "updates" / f"{end:06d}.json")
-        if "raw" not in row:
-            raise Unmeasured(f"No retained RAW at historical update {end}")
-        raw = Checkpoint(**row["raw"])
+    def observe_saved(step, raw):
         inference = open_inference(
             rt,
             variation,
@@ -256,9 +278,36 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             ),
         )
         try:
-            return observe(end, raw, inference)
+            return observe(step, raw, inference)
         finally:
             inference.close()
+
+    if previous and preview is not None:
+        # Retry incomplete historical observations from their own RAW. The live
+        # training owner, if opened later, will be at a different step.
+        saved_steps = {int(p.stem) for p in observations.glob("*.json") if p.stem.isdecimal()}
+        for step in sorted(milestones | saved_steps):
+            if step >= end or step > previous["step"] or step == previous["step"] and step in milestones:
+                continue
+            path = observations / f"{step}.json"
+            result = read(path) if path.is_file() else {}
+            if not preview_pending(result):
+                continue
+            update = dest / "updates" / f"{step:06d}.json"
+            if update.is_file() and "raw" in (row := read(update)):
+                observe_saved(step, Checkpoint(**row["raw"]))
+    last_result = observations / f"{end}.json"
+    if previous and previous["step"] >= end and last_result.exists():
+        result = read(last_result)
+        if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
+            raise ValueError(f"Retained RAW differs at {last_result}")
+        if not result.get("integrity_only") and (preview is None or not preview_pending(result)):
+            return result
+    if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):
+        row = read(dest / "updates" / f"{end:06d}.json")
+        if "raw" not in row:
+            raise Unmeasured(f"No retained RAW at historical update {end}")
+        return observe_saved(end, Checkpoint(**row["raw"]))
     directory = dest / "attempts" / uuid4().hex
     owner = open_training(
         rt,

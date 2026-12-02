@@ -78,3 +78,17 @@ def test_shared_fitting_is_exact_original_recipe():
         actual, actual_ridge = fit_routed_down(x, y)
         assert torch.equal(actual, expected)
         assert torch.equal(actual_ridge, ridge)
+
+
+def test_deltamix_dependency_refresh_accepts_only_the_verified_inference_pair():
+    from lumen_studio.provenance import checkpoint_identity_accepted
+
+    old = dict(model="anima:non-turbo", identity_schema="portable-model-v1",
+               sha256="0cfb263dd1f704750c94745fd8017df93e4fc653c290f5c058956c14264af9be",
+               runtime_sha256="9d196528ed92dd484d5952f41959c9a9ff1246a45c89fd37ebbe137101e789e4",
+               environment_sha256="40fb3a395a134f4c27aca587a1606a583f364f5d8e8f19ed4554b5fc785f7464")
+    refreshed = dict(old, environment_sha256="719284855a0b25820fba4303b85bfd6fe0cf573f2d0f708e6503af2d68b609bd")
+    assert checkpoint_identity_accepted(old, refreshed)
+    assert not checkpoint_identity_accepted(refreshed, old)
+    for key in old:
+        assert not checkpoint_identity_accepted(old, dict(refreshed, **{key: "changed"}))

@@ -241,7 +241,8 @@ def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path,
         for suffix, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
             atomic_json(path.with_suffix(suffix), {key: "wrong" if corrupt else raw["sha256"], "completed_steps": step})
         return regime.export_slider(tmp_path, "../../80s/90s anime", raw, .5, step,
-                                    lambda p: p.write_bytes(str(step).encode()), {"updates": step})
+                                    lambda p: p.write_bytes(str(step).encode()), dict(
+                                        updates=step, raw=raw, samples={"sheet": str(tmp_path / "slider/samples.jpg")}))
     weights = publish(448)
     assert weights.parent == tmp_path / "slider"
     assert publish(640) == weights and weights.read_bytes() == b"640"
@@ -253,6 +254,13 @@ def test_slider_publish_replaces_entire_bundle_on_continuation(regime, tmp_path,
     assert (weights.parent / "samples.jpg").read_bytes() == b"640"
     archived, = (tmp_path / "previous-sliders").iterdir()
     assert read(archived / "use.json")["updates"] == 448
+    historic = read(tmp_path / "result-448.json")
+    assert read(archived / "result.json") == historic
+    assert Path(historic["slider"]).read_bytes() == Path(historic["samples"]["sheet"]).read_bytes() == b"448"
+    assert file_hash(historic["slider"]) == historic["raw"]["sha256"]
+    generation = weights.parent.resolve()
+    publish(640)
+    assert weights.parent.resolve() == generation and len(list((tmp_path / "previous-sliders").iterdir())) == 1
 
 
 def test_provider_normalizes_typed_scores_and_retries_transients(monkeypatch, tmp_path):
@@ -304,14 +312,29 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
             raise RuntimeError("sample render failed")
         return []
     outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
-    if preview_only:
-        atomic_json(arm / "failure.json", {"step": 3})
     result = training.train(outputs, cache, {"steps": ["studio"]}, rates, 7, "fit", schedule_horizon=4,
                             preview=preview if preview_only else None)
     if preview_only:
         assert watched == ["RAW3", "RAW5", "RAW7"]
         assert read(arm / "previews/3.json")["pairs"] == []
-        assert read(arm / "failure.json") == {"step": 3}
+        assert read(arm / "previews/3.json")["preview_status"] == "unavailable"
+        # Continuing a finished budget must retry just the missing image using its
+        # committed RAW. The optimizer and successful empty previews stay closed.
+        monkeypatch.setattr(training, "open_training", lambda *a, **kw: pytest.fail("replayed optimizer"))
+        inference = SimpleNamespace(close=lambda: None)
+        monkeypatch.setattr(training, "open_inference", lambda *a, **kw: inference)
+        retries = []
+        def repaired(raw, variation, active):
+            assert active is inference
+            retries.append(Path(raw.path).name)
+            return [dict(case="watched")]
+        for _ in range(2):
+            training.train(outputs, cache, {}, rates, 7, "fit", preview=repaired)
+        assert retries == ["RAW3"]
+        assert read(arm / "previews/3.json")["pairs"] == [dict(case="watched")]
+        atomic_json(arm / "failure.json", {"step": 7})
+        with pytest.raises(training.Catastrophe):
+            training.train(outputs, cache, {}, rates, 8, "fit", preview=repaired)
     else:
         assert watched == [("RAW3", True), ("RAW5", True), ("RAW7", False)]
     assert result["raw"] == asdict(file_pin(tmp_path / "RAW7"))
@@ -438,7 +461,11 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     # The retained-checkpoint curve must try and rank the same physical gains as the final search.
     historic = tmp_path / "curve/11.json"
     atomic_json(historic, {"previous_unscaled_curve": True})
-    monkeypatch.setattr(regime, "retained_curve", lambda *args: [(11, failed_fit["raw"])])
+    atomic_json(tmp_path / "targets/index.json", {"identity": {"layout": regime.SCENE_LAYOUT,
+                                                             "field_recipe": {"edit_scale": profile.cfg}}})
+    atomic_json(training.arm_path(tmp_path, failed_fit["rates"]) / "previews/11.json", {"raw": failed_fit["raw"]})
+    monkeypatch.setattr(regime, "collect", lambda *a, **kw: pytest.fail("recollected teachers for replay"))
+    monkeypatch.setattr(regime, "add_boss_scenes", lambda *a, **kw: pytest.fail("rebuilt frozen targets"))
     monkeypatch.setenv("ANIMA_REGIME_CURVE", "11")
     regime.run(tmp_path, phrase)
     curve = read(tmp_path / "curve/guided/11.json")
@@ -534,7 +561,7 @@ def test_search_keeps_legacy_receipts_and_continues_past_missing_readings(regime
     legacy = folder / "selection.json"
     atomic_json(legacy, {"selection": "historic"})
     calls.clear()
-    assert run() == first and not calls
+    assert run() == first and calls == [1.25]
     assert read(legacy) == {"selection": "historic"}
 
 
@@ -848,3 +875,114 @@ def test_character_scenes_teach_wardrobe_pairs_and_measure_held_out_people(tmp_p
     # A resumed run keeps its scenes without the switch.
     monkeypatch.delenv("ANIMA_REGIME_SCENES")
     assert scene_prompts.current_spec(tmp_path, "mage", sampling_profile=non_turbo()) == spec
+
+
+def test_search_replays_every_interruption_and_recovers_missing_judgments(regime, tmp_path):
+    cases = {"scene": {"seed": 1}}
+    def run(root, calls, *, stop=None, outage=False):
+        def panel(pool, selected, alpha):
+            if len(calls) == stop:
+                raise KeyboardInterrupt
+            calls.append(alpha)
+            if outage:
+                raise OSError("judge unavailable")
+            # A separate optimum at the mandatory overdrive probe is invisible
+            # to a local walk around the first observation.
+            value = 1 if alpha == 2 else .6 / (1 + abs(1 - alpha))
+            row = dict(baseline_structure="pass", candidate_structure="fail" if alpha > 2 else "pass",
+                       original=0, boss=value, quality=1)
+            return dict(working=1, rows={"scene": row})
+        return regime.search(root, lambda selected, alpha: alpha, None, SimpleNamespace(panel=panel),
+                             48, {"sha256": "raw"}, cases)
+
+    calls = []
+    expected = run(tmp_path / "whole", calls)
+    assert expected["alpha"] == 2 and expected["damaged_strengths"]
+    for boundary in range(len(calls)):
+        root = tmp_path / str(boundary)
+        before, after = [], []
+        with pytest.raises(KeyboardInterrupt):
+            run(root, before, stop=boundary)
+        assert run(root, after) == expected
+        assert before + after == calls
+    down = tmp_path / "outage"
+    missing = []
+    assert run(down, missing, outage=True)["alpha"] is None
+    healthy = []
+    recovered = run(down, healthy)
+    assert recovered["alpha"] == expected["alpha"]
+    assert set(missing) <= set(healthy) and len(set(healthy)) == len(healthy)
+    assert list(down.glob("search/*/history/0x*.json"))
+    assert all(dict(recovered["trials"])[alpha] is None for alpha in recovered["damaged_strengths"])
+    again = []
+    assert run(down, again) == recovered and not again
+
+
+def test_export_recovers_interrupted_publish_and_repairs_older_receipts(regime, tmp_path, monkeypatch):
+    import slider_export
+    raw = tmp_path / "RAW.safetensors"
+
+    def publish(step):
+        raw.write_text(str(step))
+        pin = asdict(file_pin(raw))
+        for suffix, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
+            atomic_json(raw.with_suffix(suffix), {key: pin["sha256"], "completed_steps": step})
+        return regime.export_slider(tmp_path, "mage", pin, .5, step, lambda p: p.write_text(str(step)),
+                                    dict(updates=step, raw=pin, trials=[(.5, 1)],
+                                         samples={"sheet": str(tmp_path / "slider/samples.jpg")}))
+
+    stable = publish(48)
+    archived = stable.parent.resolve()
+    legacy = read(archived / "result.json")
+    legacy.update(slider=str(stable), samples={"sheet": str(tmp_path / "slider/samples.jpg")})
+    atomic_json(archived / "result.json", legacy)
+    old = tmp_path / "result-48.json"
+    atomic_json(old, legacy)
+    with monkeypatch.context() as patch:
+        def interrupt(*args):
+            raise KeyboardInterrupt
+        patch.setattr(slider_export, "publish_link", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            publish(96)
+    assert stable.read_text() == "48" and read(tmp_path / "result.json") == legacy
+    publish(96)
+    assert stable.read_text() == "96" and Path(read(old)["slider"]).read_text() == "48"
+    assert Path(read(old)["samples"]["sheet"]).read_text() == "48"
+    publish(96)
+    assert len(list((tmp_path / "slider-generations").iterdir())) == 2
+    assert read(archived / "result.json") == legacy
+
+
+def test_preview_resolves_committed_raw_before_observation_and_requires_a_selected_arm(regime, tmp_path):
+    from retained import checkpoint
+    from preview import preview_cases
+    rates = dict(g=.01, d=.02, particle=.03)
+    arm = training.arm_path(tmp_path, rates)
+    record = dict(step=48, raw={"sha256": "a"})
+    atomic_json(arm / "updates/000048.json", record)
+    assert checkpoint(tmp_path, tmp_path, 48) == record
+    atomic_json(tmp_path / "spec.json", {"watched": [{"id": "x", "neutral": "day", "seed": 1}], "search": []})
+    assert preview_cases(tmp_path, record) == {"x": dict(prompt="day", seed=1, off=None)}
+    atomic_json(tmp_path / "rates/other/fit/48.json", dict(step=48, raw={"sha256": "b"}))
+    with pytest.raises(ValueError, match="Multiple rate arms"):
+        checkpoint(tmp_path, tmp_path, 48)
+    atomic_json(tmp_path / "regime-rates-48.json", {"rates": rates})
+    assert checkpoint(tmp_path, tmp_path, 48) == record
+    atomic_json(tmp_path / "result-48.json", {"rates": rates, "raw": {"sha256": "swapped"}})
+    with pytest.raises(ValueError, match="differs"):
+        checkpoint(tmp_path, tmp_path, 48)
+
+
+def test_interruption_after_failed_panel_cannot_reopen_training_or_promote(tmp_path):
+    rates = dict(g=.01, d=.02, particle=.03)
+    arm = training.arm_path(tmp_path, rates)
+    raw = tmp_path / "raw"
+    raw.write_bytes(b"RAW")
+    pin = asdict(file_pin(raw))
+    failed = dict(raw=pin, status="fail")
+    atomic_json(arm / "fit/48.json", failed)
+    for budget in (48, 112):
+        with pytest.raises(training.Catastrophe):
+            training.train(SimpleNamespace(root=tmp_path, runtime=None), None, {}, rates, budget, "fit",
+                           preview=lambda *args: pytest.fail("used quarantined arm"))
+    assert read(arm / "failure.json") == dict(step=48, phase="fit", result=failed)
