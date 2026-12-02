@@ -1,0 +1,98 @@
+{
+  "verified_results_commit": "140450d93247cb974d17a8885c7210d10cc80d4f",
+  "baseline_commit": "3d5d49de532ba3138b9979d9f0f50a701d9ec244",
+  "qualification": {
+    "counts": {
+      "tests": 98,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 98
+    },
+    "junit_sha256": "b2e652fd6139f0d83c46608708a46c00039c3ac7a2f0a02ed8516b336dbf3edb",
+    "failed_ids": []
+  },
+  "environment": "Pinned native Anima research environment, CUDA hidden and outgoing judge credentials removed for verification",
+  "replay": {
+    "typed_new_jev_attempts": 459,
+    "matched_confirmation_pngs": 20,
+    "matched_anime_target_records": 120,
+    "matched_boss_late_cue_records": 160,
+    "verified_three_seed_mean_and_sample_sd": true,
+    "verified_local_markdown_links": true
+  },
+  "broader_tests": {
+    "stock": {
+      "followup": {
+        "counts": {
+          "tests": 580,
+          "failures": 3,
+          "errors": 0,
+          "skipped": 5,
+          "passed": 572
+        },
+        "junit_sha256": "11f70c5b8668cfdce5f8b90c5d97f0d41ee1ce699cd9d7117e3fa821c4f0f5bb",
+        "failed_ids": [
+          "tests.lumen_studio.test_image_lifecycle081::test_product_runtime_imports_from_installed_wheel",
+          "tests.test_production_coverage.ProductionCoverage::test_full_actual_catalog_coverage_and_no_torch",
+          "tests.test_production_coverage.ProductionCoverage::test_native_preparer_refuses_before_torch_or_output"
+        ]
+      },
+      "baseline_counts": {
+        "tests": 578,
+        "failures": 3,
+        "errors": 0,
+        "skipped": 5,
+        "passed": 570
+      },
+      "baseline_junit_sha256": "9919c722200e59f9119ec9360cd97b1e6beddb4468777350e6c01367afa226b9",
+      "same_failing_test_ids": true
+    },
+    "opt-in": {
+      "followup": {
+        "counts": {
+          "tests": 54,
+          "failures": 23,
+          "errors": 0,
+          "skipped": 0,
+          "passed": 31
+        },
+        "junit_sha256": "3b253d47aca9beae5a76dbfd1866623f5f1b5945fa027af878d4ef4cd515a36d",
+        "failed_ids": [
+          "tests.hndl.test_anima_hndl::test_actual_patch_critic_output_and_penalty_second_derivative_parity[spatial0]",
+          "tests.hndl.test_anima_hndl::test_actual_patch_critic_output_and_penalty_second_derivative_parity[spatial1]",
+          "tests.hndl.test_anima_hndl::test_actual_product_branch_output_input_and_bank_gradient_parity[shape0]",
+          "tests.hndl.test_anima_hndl::test_actual_product_branch_output_input_and_bank_gradient_parity[shape1]",
+          "tests.hndl.test_anima_hndl::test_actual_product_branch_output_input_and_bank_gradient_parity[shape2]",
+          "tests.hndl.test_anima_hndl::test_candidate_and_shared_core_import_from_installed_wheels",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[anima_hndl/fibo_projection.hndl]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[configs/anima/candidates/dusk-v1.json]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[lumen_studio/cache.py]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[lumen_studio/engine_training.py]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[lumen_studio/particles.py]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[particle_sliders/engine_release.json]",
+          "tests.hndl.test_anima_hndl::test_complete_installed_source_closure_rejects_actual_file_changes[particle_sliders/recipe.py]",
+          "tests.hndl.test_anima_hndl::test_exact_builder_refusal_before_attachment_and_preserved_domain_guard",
+          "tests.hndl.test_anima_hndl::test_exact_core_provenance_and_isolation_refusals",
+          "tests.hndl.test_anima_hndl::test_failed_native_observation_restores_flags_buffers_rng_and_retries",
+          "tests.hndl.test_anima_hndl::test_failed_update_closes_and_fresh_resume_retries_exactly",
+          "tests.hndl.test_anima_hndl::test_model_load_cannot_replace_configured_cache_index",
+          "tests.hndl.test_anima_hndl::test_real_shared_session_resume_ownership_and_native_only_inference",
+          "tests.hndl.test_input_admission::test_fifo_descriptor_open_is_bounded_and_refused",
+          "tests.hndl.test_input_admission::test_index_replacement_between_admission_and_reader_is_refused",
+          "tests.hndl.test_input_admission::test_production_manifest_cannot_be_replaced_by_local_self_attestation",
+          "tests.hndl.test_input_admission::test_verify_false_reader_cannot_bypass_candidate_content_hashes"
+        ]
+      },
+      "baseline_counts": {
+        "tests": 54,
+        "failures": 23,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 31
+      },
+      "baseline_junit_sha256": "93c5205bdff590b2eff39a6d230fa3c5cc106ec1f30a66cb7d335d80a564172a",
+      "same_failing_test_ids": true
+    }
+  }
+}

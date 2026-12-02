@@ -48,3 +48,5 @@ python research/goal-A1/replay_followup.py docs/research/goal-A1
 ```
 
 With the native run directories available, append `--anime-caches ARCHIVED CURRENT` to repeat the anime field comparison. Append `--boss-caches ARCHIVED_BASE ARCHIVED_LATE_CUE CURRENT` to repeat the Boss comparisons. [Comparison code](../../../research/goal-A1/compare_prepared.py) · [Research driver](../../../research/goal-A1/jev_followup.py)
+
+The clean checkout passed all 98 focused tests. The broader suite had three stock failures and 23 failures in the separate HNDL installation checks when exercised from this environment. Each failure reproduced on the original A1 research commit. [Test counts and case IDs](verification.json)
