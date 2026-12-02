@@ -332,6 +332,13 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
             training.train(outputs, cache, {}, rates, 7, "fit", preview=repaired)
         assert retries == ["RAW3"]
         assert read(arm / "previews/3.json")["pairs"] == [dict(case="watched")]
+        # A valid RAW from a different update cannot stand in for the committed final RAW.
+        receipt = arm / "previews/7.json"
+        saved = read(receipt)
+        atomic_json(receipt, dict(saved, raw=asdict(pin("different-RAW"))))
+        with pytest.raises(ValueError, match="committed update"):
+            training.train(outputs, cache, {}, rates, 7, "fit", preview=repaired)
+        atomic_json(receipt, saved)
         atomic_json(arm / "failure.json", {"step": 7})
         with pytest.raises(training.Catastrophe):
             training.train(outputs, cache, {}, rates, 8, "fit", preview=repaired)
@@ -358,7 +365,7 @@ def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
     assert all(v is None for a, v in read(tmp_path / "strengths-reservation.json")["trials"] if a > 1)
 
 
-@pytest.mark.parametrize("mode", ["fixed", "searched", "all_damaged"])
+@pytest.mark.parametrize("mode", ["fixed", "searched", "uncertain_search", "all_damaged"])
 def test_regime_exports_weights_independently_of_qualification(regime, tmp_path, monkeypatch, mode):
     """Exercise the live driver's training, search, verification and continuation boundaries."""
     from contextlib import contextmanager
@@ -401,6 +408,9 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     def measure(self, off, on, baseline):
         group = Path(off["path"]).stem
         observed.append(group)
+        if mode == "uncertain_search" and group == "search":
+            return dict(on=on, original=.1, boss=.9, candidate_structure="ambiguous",
+                        baseline_structure="pass", quality=.9, matched=.9, case=0.)
         return dict(on=on, original=.1, boss=.9, candidate_structure="fail" if group in failed else "pass",
                     baseline_structure="pass", quality=1., matched=1., case=0. if group in failed else 1.)
     monkeypatch.setattr(regime.SceneReader, "measure", measure)
@@ -445,10 +455,45 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         assert (tmp_path / "slider" / "samples.jpg").is_file()
         return
     assert result["confirmation"]["status"] == "pass" and result["qualification"]["status"] == "passed" and result["updates"] == 7
+    if mode == "uncertain_search":
+        assert result["search_status"] == "unmeasured"
+        return
     # The search walks multiples of the matching gain and reports the gain it would apply.
     assert result["strength_unit"] == unit
     assert any(multiple * unit == pytest.approx(result["alpha"]) for multiple, _ in result["trials"])
     assert "kitchen" in observed and "confirmation" in observed
+    # Retrying publication must not let a judge outage overturn a finished panel.
+    observed.clear()
+    regime.run(tmp_path, phrase)
+    assert "confirmation" not in observed
+    assert read(tmp_path / "result.json") == result
+    real_export = regime.export_slider
+    attempts = []
+    def interrupted_export(*args):
+        attempts.append(args[-1]["strength_mode"])
+        raise OSError("interrupted bundle write")
+    monkeypatch.setattr(regime, "export_slider", interrupted_export)
+    with pytest.raises(OSError, match="interrupted bundle write"):
+        regime.run(tmp_path, phrase)
+    assert attempts == ["searched"]
+    assert read(tmp_path / "result.json") == result
+    monkeypatch.setattr(regime, "export_slider", real_export)
+    arm = training.arm_path(tmp_path, result["rates"])
+    atomic_json(arm / "previews/7.json", {"step": 7, "raw": result["raw"]})
+    atomic_json(tmp_path / "targets/index.json", {"identity": {"layout": regime.SCENE_LAYOUT,
+                "field_recipe": {"edit_scale": profile.cfg}}})
+    observed.clear()
+    with monkeypatch.context() as replay:
+        for name in ("train", "collect", "add_boss_scenes"):
+            replay.setattr(regime, name, lambda *a, **kw: pytest.fail("restarted training during verification"))
+        replay.setenv("ANIMA_REGIME_UPDATES", "448")
+        regime.run(tmp_path, phrase, verify_saved=True)
+        def outage(*args):
+            raise Unmeasured("reader offline")
+        replay.setattr(regime, "search_cases_for_run", outage)
+        replay.setattr(regime, "export_fixed", lambda *a, **kw: pytest.fail("changed the measured gain on outage"))
+        regime.run(tmp_path, phrase, verify_saved=True)
+    assert observed == [] and read(tmp_path / "result.json") == result
     failed.add("confirmation")
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "11")
     regime.run(tmp_path, phrase)
@@ -472,6 +517,38 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     assert curve["alpha"] == failed_fit["alpha"] and curve["strength_unit"] == unit
     assert Path(curve["rows"]["ranking"]["on"]["path"]).stem == f"on-ranking-{curve['alpha']}"
     assert read(historic) == {"previous_unscaled_curve": True}
+
+
+def test_held_out_retry_preserves_measurements_and_binds_each_verdict(regime, tmp_path):
+    runtime = SimpleNamespace(identity={"model": "prepared"})
+    raw = {"sha256": "saved"}
+    atomic_json(tmp_path / "decision-provider.json", {"provider": "fixture"})
+    def image(name):
+        p = tmp_path / name
+        p.write_bytes(name.encode())
+        return asdict(file_pin(p))
+    off, on = image("off"), image("on")
+    cases = {"case": {"off": off}}
+    states = iter(["unmeasured", "pass", "fail"])
+    calls = []
+    def panel(pool, selected, images, confirmation):
+        calls.append(images)
+        return dict(status=next(states), rows={"case": {"on": on}})
+    reader = SimpleNamespace(questions={"effect": "fixture"}, panel=panel, baseline_cases=lambda _: cases)
+    def verify(alpha):
+        return regime.verify_panel(tmp_path, "confirmation", [{"id": "case"}], runtime, raw, 7, alpha,
+                                   reader, None, lambda cases, gain: {"case": on})
+    assert verify(.5)["status"] == "unmeasured"
+    assert verify(.5)["status"] == verify(.5)["status"] == "pass"
+    assert verify(.75)["status"] == verify(.75)["status"] == "fail"
+    folder = tmp_path / "verification/7"
+    assert {read(p)["status"] for p in (folder / "history").glob("*.json")} == {"unmeasured", "pass"}
+    assert verify(.5)["status"] == "pass"
+    assert read(folder / "confirmation.json")["alpha"] == .5
+    assert len(calls) == 3
+    Path(on["path"]).write_bytes(b"replaced")
+    with pytest.raises(ValueError, match="Held-out image differs"):
+        verify(.75)
 
 
 def test_prompt_provider_recovers_custom_transport_and_fenced_response(monkeypatch, tmp_path):
@@ -618,6 +695,25 @@ def test_checkpoint_preview_search_is_bounded_and_advisory(regime, tmp_path, mod
         assert pair["strength"] == strength and reason in pair["reason"]
         assert Path(pair["off"]["path"]).name == f"{pair['seed']}_0"
         assert Path(pair["on"]["path"]).name == f"{pair['seed']}_{strength}"
+
+
+def test_unavailable_non_turbo_preview_does_not_show_a_confirmed_broken_gain(regime, tmp_path):
+    from lumen_studio.model_profiles import non_turbo
+    scene = dict(id="studio", neutral="portrait", seed=19)
+    def image(prompt, seed, *, gains=None, **kw):
+        if gains and gains[0] < .5:
+            raise OSError("low gain render interrupted")
+        path = tmp_path / ("on" if gains else "off")
+        path.write_bytes(path.name.encode())
+        return file_pin(path)
+    out = SimpleNamespace(runtime=SimpleNamespace(sampling=non_turbo()), image=image)
+    def measure(row):
+        return dict(structure="pass" if Path(row["path"]).name == "off" else "fail", effect=.1)
+    with ThreadPoolExecutor(2) as pool:
+        row, = regime.checkpoint_preview(out, [scene], SimpleNamespace(sha256="raw"), "mage", None,
+                                         pool, SimpleNamespace(single=measure))
+    assert row["off"] == row["on"] and row["strength"] == 0
+    assert row["selection_status"] == "unmeasured" and "original" in row["reason"]
 
 
 def test_repeated_judge_outage_does_not_use_new_teacher_round(regime, tmp_path, monkeypatch):
@@ -945,7 +1041,9 @@ def test_export_recovers_interrupted_publish_and_repairs_older_receipts(regime, 
         with pytest.raises(KeyboardInterrupt):
             publish(96)
     assert stable.read_text() == "48" and read(tmp_path / "result.json") == legacy
-    publish(96)
+    assert (slider_export.pending_generation(tmp_path) / "mage.safetensors").read_text() == "96"
+    slider_export.recover_publication(tmp_path)
+    assert slider_export.pending_generation(tmp_path) is None
     assert stable.read_text() == "96" and Path(read(old)["slider"]).read_text() == "48"
     assert Path(read(old)["samples"]["sheet"]).read_text() == "48"
     publish(96)

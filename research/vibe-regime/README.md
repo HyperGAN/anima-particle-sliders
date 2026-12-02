@@ -34,6 +34,8 @@ To inspect a retained checkpoint with the same run and model environment, run `p
 
 A resumed strength search repeats its original decision sequence using saved measurements. Confirmed damage remains recorded. Missing readings get another attempt when the run resumes. Training can also recover a missed preview from its committed RAW without another optimizer update. Versioned exports such as `result-112.json` point to the weights and sample sheet from that export generation. The current bundle is available at `slider/`.
 
+To retry an unmeasured export, use the same run, model, provider and phrase with `research/vibe-regime/verify_export.py` under the GPU guard. This loads the published update’s RAW and frozen target settings. Completed held-out panels are reused when the model, RAW, gain, scenes, scoring questions and provider match. The saved images are checked by SHA-256. An interrupted publication can finish from its staged bundle. Studio’s **Continue** action uses this path when the source job has both a provisional export and its retained fit.
+
 Teacher rounds and strength probes reuse saved images after a judge outage. Resume the same run directory to finish the missing readings. New runs publish immutable directories under `slider-generations/` by atomically replacing the `slider` symlink. Migrating an existing real `slider/` or `targets/` directory requires filesystem support for atomic directory exchange. If the mount cannot exchange directories, copy the run with symlinks preserved to a supporting filesystem before attempting that migration.
 
 | Setting | Effect |
