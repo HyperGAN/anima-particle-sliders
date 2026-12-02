@@ -1,34 +1,50 @@
-# A1 follow-up on Anima teacher admission and development scoring
+# Native Anima follow-up on 1990s anime and Final Boss
 
-On December 2, four Jev readings completed the archived Final Boss OFF panel. The current Anima runtime also reproduced the registered 1990s-anime teacher fields. The original A1 adoption decision is recorded separately. [Original A1 report](https://github.com/HyperGAN/particle-sliders/pull/437)
+Three independent 1990s-anime fits averaged **+0.16167** in matched confirmation gain, with sample SD **0.05417** across training seeds. The published reference scored **+0.20500** on the same four OFF images. The current runtime also reproduced the eight-pair Final Boss late-cue targets. [Original A1 decision](https://github.com/HyperGAN/particle-sliders/pull/437)
 
-| Completed measurement | Result |
+## 1990s-anime development comparison
+
+Each fit used the same six verified teacher pairs and frozen fields, generator rate 0.000375, critic rate 0.018 and particle rate 0.03. Each completed 192 native updates on a 256-update optimizer horizon with weight EMA disabled. The stock search selected one constant alpha per frozen RAW on four development images, then measured it on four separate confirmation images. All 12 quarterly checks and all three confirmation panels passed the structural gate. [Matched images and case gains](samples.md) · [Three-seed comparison](native-anime-comparison.json)
+
+| Training seed | Constant alpha | Strengths evaluated | Confirmation ON − OFF | Difference from reference | Product decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [2](native-anime-seed-2.json) | 2 | 17 | +0.21583 | +0.01083 | Exceeds reference |
+| [1](native-anime-seed-1.json) | 1.125 | 16 | +0.16167 | -0.04333 | Retain reference |
+| [3](native-anime-seed-3.json) | 0.96875 | 12 | +0.10750 | -0.09750 | Retain reference |
+
+Seed 2 exceeded the reference by 0.01083. Across all three fits, the mean was 0.04333 below the reference. The reference remains the product default. The seed SD measures variation between fits on the same four cases. The reserved A1 held-out panel remains unopened.
+
+## Current-runtime teacher and OFF replay
+
+| Verified input | Native result |
 | --- | --- |
-| Final Boss development OFF replay | All 28 required Jev decisions verified, up from 24. All 12 images have a passing structural check and an effect reading. |
-| Anime teacher image pairs | All six selected pairs match the archived neutral and positive PNGs byte-for-byte. |
-| Anime target cache | All 120 records match in tensor bytes, dtype, shape, timestep, position and trajectory. Both embeddings match for each of the six shards. |
-| Anime validation OFFs | All four rate, four alpha-selection and four confirmation cases match the archived OFF image for the same prompt and seed. |
+| Anime teachers | Six neutral/positive image pairs and both prompt embeddings per pair matched the archive. |
+| Anime target fields | All 120 records matched in tensor bytes, dtype, shape, timestep, trajectory and position. All 12 validation OFF images matched. |
+| Final Boss teachers and targets | All 8 teacher pairs matched their registered mattes. All 160 corresponding base field records and all 160 late-cue records matched the archived records. |
+| Final Boss development OFFs | All 12 current OFF PNGs matched their archived counterparts. The four new Jev effect readings brought exact replay from 24/28 to 28/28 decisions. All 12 images have a passing structural check and effect reading. |
 
-The four Jev responses cover the stationer, botanist, guide and seamstress. Across all four, the provider returned 4,704 input tokens and an estimated cost of $0. Applying the live input tariff of $0.042 per million tokens gives a conservative upper bound of $0.000197568. No Mercury requests were dispatched. [Image-level results](boss-off.json) · [Request accounting](accounting.json) · [Captured tariff](jev-tariff.json)
+The native runs used Anima product baseline `9f0e1879d6645ca1afdbb56704a156ffa4939dca`, core `f9418834c71c65f85ccddfd9ba501d3741882cbb` and ParticleGAN 0.12.0. Each cache received a new fingerprint because its runtime identity changed. The Boss comparison uses the eight current teacher pairs and the eight-pair late-cue repair archive. The historical released Vibe12 late-cue cache had 12 teacher pairs. [Anime preparation](native-anime-preparation.json) · [Boss preparation](native-boss-preparation.json) · [Boss OFF readings](boss-off.json)
 
-The anime run regenerated the inputs under product commit `9f0e1879d6645ca1afdbb56704a156ffa4939dca`, core commit `f9418834c71c65f85ccddfd9ba501d3741882cbb` and ParticleGAN 0.12.0. The runtime identity and cache fingerprint changed. The comparison reads both sets of shard and image files, verifies their hashes, and compares their contents. [Preparation evidence](native-anime-preparation.json) · [Comparison code](../../../research/goal-A1/compare_prepared.py)
+A fresh Final Boss working-score ranking remains unmeasured. New ON images require their own registered Mercury tile judgments. The historical RAW48 control also lacks 32 of its 64 tile receipts.
 
-## Native fits
+## Jev accounting
 
-| Anime training seed | Updates | Constant alpha | Matched confirmation gain | Published reference |
-| --- | ---: | ---: | ---: | ---: |
-| [1](native-anime-seed-1.json) | 192 | 1.125 | +0.16167 | +0.20500 |
+All 459 new Jev attempts succeeded and used 566,207 input tokens. The provider returned an estimated cost of **$0**. The tariff-based upper bound was **$0.023780694**. The allocation was $5 and 22,000 attempts. Exact cached decisions were reused, including every decision needed for current Boss teacher preparation. No Mercury requests were sent. [Per-attempt ledger](accounting.json) · [Native responses](native-jev-responses.jsonl.gz) · [Captured tariff](jev-tariff.json)
 
-Seed 1 passed all four integrity checks at updates 48, 96, 144 and 192. A 16-strength search on its frozen RAW selected alpha 1.125. Three of the four separate confirmation cases improved. The four-case mean fell 0.04333 below the published reference on identical OFF images, so the product kept the reference. The optimizer horizon was 256 updates.
-
-Seeds 2 and 3 and current-runtime Final Boss late-cue preparation are awaiting shared GPU leases. The historical Boss control at update 48 still lacks 32 of its 64 Mercury tile receipts. The reserved A1 held-out panel remains unopened. [Research driver](../../../research/goal-A1)
+| Unit | New attempts | Provider estimate (USD) | Upper bound (USD) |
+| --- | ---: | ---: | ---: |
+| Four missing Boss OFF readings | 4 | 0 | 0.000197568 |
+| Current Boss preparation | 0 | 0 | 0 |
+| Anime seed 1 | 160 | 0 | 0.008296134 |
+| Anime seed 2 | 174 | 0 | 0.00900564 |
+| Anime seed 3 | 121 | 0 | 0.006281352 |
 
 ## Replay
 
-From the product checkout with its pinned core installed, run the following command to verify the published Boss responses and spending journal offline.
+From the product checkout with its pinned core installed, verify every successful new Jev response, the cost totals and the published confirmation PNGs and gains offline.
 
 ```sh
 python research/goal-A1/replay_followup.py docs/research/goal-A1
 ```
 
-Where the original and regenerated anime run directories are available, append `--anime-caches ARCHIVED CURRENT` to repeat the file-level field and image comparison.
+With the native run directories available, append `--anime-caches ARCHIVED CURRENT` to repeat the anime field comparison. Append `--boss-caches ARCHIVED_BASE ARCHIVED_LATE_CUE CURRENT` to repeat the Boss comparisons. [Comparison code](../../../research/goal-A1/compare_prepared.py) · [Research driver](../../../research/goal-A1/jev_followup.py)

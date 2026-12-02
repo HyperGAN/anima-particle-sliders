@@ -37,10 +37,10 @@ def image_pin(record):
     return record["sha256"]
 
 
-def inventory(run):
+def inventory(run, target_name):
     manifest = read(run / "manifest.json")
     validation = read(run / "validation.json")
-    target = run / "frozen" / "targets"
+    target = run / "frozen" / target_name
     index = read(target / "index.json")
     if index["identity"]["manifest_sha256"] != manifest["sha256"]:
         raise ValueError("Target and manifest fingerprints disagree")
@@ -86,8 +86,8 @@ def inventory(run):
     }
 
 
-def compare(archive, current):
-    old, new = inventory(archive), inventory(current)
+def compare(archive, current, target_name="targets"):
+    old, new = inventory(archive, target_name), inventory(current, target_name)
     panels = {}
     for group, rows in new["panels"].items():
         before = old["panels"][group]
@@ -133,5 +133,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("current", type=Path)
+    parser.add_argument(
+        "--target", choices=("targets", "boss-targets"), default="targets"
+    )
     args = parser.parse_args()
-    print(json.dumps(compare(args.archive, args.current), indent=2))
+    print(json.dumps(compare(args.archive, args.current, args.target), indent=2))

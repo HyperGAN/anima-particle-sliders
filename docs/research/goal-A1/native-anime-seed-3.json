@@ -1,0 +1,328 @@
+{
+  "training_seed": 3,
+  "training_config": {
+    "data": "b5e75992026f8f26c5cca0bfe98ac73a2a2cda12c0fd6560a235596a100ed738",
+    "validation_sha256": "2779ea53e7d0681ad1ea16b5817a43e631ff7daa090c63a140c9067f08f52d80",
+    "rates": {
+      "g": 0.000375,
+      "d": 0.018,
+      "particle": 0.03
+    },
+    "horizon": 256,
+    "search": false,
+    "max_updates": 192
+  },
+  "quarter_checks": [
+    {
+      "step": 48,
+      "raw_sha256": "831abd444a4155483b22f78f95d3d75778d7a02a22c3d04feb4ac08435e80382",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "5f6c011cfb186343a8ffdb3572a47c236d835e1fd06db4a3d4a439e96cd1b31e",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "79da7d307de5fbe5e9f600c0336cf7ae9ab78b8afb3a3dec3156f3ab5abf99b2",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "8281f96231adfdd6afa9246e1a94c313114a2ae54e4b62edb3d1ff3ac61a5efb",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "de6e0ef25ba3c55ec8898b449500b315dd7a431d37c4d3241090da8eda917c01",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 96,
+      "raw_sha256": "dc38f3b6bf72ae78bd0f779ade751c7df853b39245cbc47bfdb048a730c01c37",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "909e2c5a6d80a9ebb320f4b9470dbd0d95fe1e6a748f239cef067a74e54d3ca5",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "d533b00f98a6bf652eddb6145e784f1da6b6d4cc685ac35550a11c4005b897a8",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "a32f6b9b2fb6a7bd58ba2270368607f0b5567b896d86c88d9297df07cf683a0d",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "17ddb307f5dfeed842701024f03bec76f2d72fdd9fe9e00e08f3954f79105b86",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 144,
+      "raw_sha256": "748055b91f7161a2fcfce49871dc12418cf0bd08040698c54684f0e954df3246",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "187da952ff503b1a4f38e89b8e7aecf44aa5499b72397f5af2c024a7739c8267",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "83af0c12de039c7a4ea6decbde827968437539c4f046693bed84cb8e94e2a0e7",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "5109eaa23df37ddb924f8c779eb5ca1f0795c6781a356eee9741dd9e0806c9ba",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "8a681509761bc6f70fb8be3bc9fd3790755eb4b930c2e211b7802e5de13b8d63",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 192,
+      "raw_sha256": "3ddc33bdd0e9c4cd84773a924bf45cb782e1259ab5530502cdfd020daef96df2",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": 0.11416666666666661,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "5878176c5af2974d49c91f3b5a668a3fb171b8a48fb7ccab3ad35505ab92951f",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "be7f959cd63428bb7b8fb781d862f66ce6b30c0b59f95dc4b4f4592c4cf995be",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "901fb7b3042053ac78767f3d92f9461810218836f544252e0eed44ac4a483cfa",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "ed41c893437ba8ef01bc08bc2c53d7956bc5a90bd2158744e226f582f956d376",
+          "integrity": "pass"
+        }
+      ]
+    }
+  ],
+  "native_status": "retain_reference",
+  "failure_reason": null,
+  "runs": [
+    {
+      "unit": "anime-s3-fit",
+      "gpu": 1,
+      "exit_code": 3,
+      "guard_stop": null,
+      "started_at": "2026-12-02T04:59:05.850156+00:00",
+      "wall_seconds": 1829.2098759417422,
+      "wait_seconds": 2360.992021457292,
+      "peak_owned_gpu_mib": 7850,
+      "peak_rss_bytes": 2688131072,
+      "log_sha256": "111719cb53c310b5e9b23df478956680e4ebd6f502937d55b54bd82968639ab3"
+    }
+  ],
+  "actual_updates": 192,
+  "alpha_search": [
+    {
+      "alpha": 1.0,
+      "profile": "constant",
+      "mean_gain": 0.11416666666666661,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.75,
+      "profile": "constant",
+      "mean_gain": 0.05916666666666662,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.25,
+      "profile": "constant",
+      "mean_gain": 0.10916666666666663,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.875,
+      "profile": "constant",
+      "mean_gain": 0.08166666666666664,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.125,
+      "profile": "constant",
+      "mean_gain": 0.10166666666666663,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.9375,
+      "profile": "constant",
+      "mean_gain": 0.08083333333333331,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.0625,
+      "profile": "constant",
+      "mean_gain": 0.09416666666666662,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.96875,
+      "profile": "constant",
+      "mean_gain": 0.12999999999999992,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.03125,
+      "profile": "constant",
+      "mean_gain": 0.09999999999999995,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.5,
+      "profile": "constant",
+      "mean_gain": 0.04416666666666663,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.5,
+      "profile": "constant",
+      "mean_gain": 0.11333333333333329,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.0,
+      "profile": "constant",
+      "mean_gain": 0.07999999999999996,
+      "status": "pass"
+    }
+  ],
+  "reference_comparison": {
+    "raw_sha256": "020cf43bf7f888edab85e09c2f1f3b88bec73869dafa3af0da697bfa58378e09",
+    "role": "study_candidate",
+    "status": "matched",
+    "decision": "retain_reference",
+    "reference_mean_gain": 0.20499999999999996,
+    "trial_mean_gain": 0.1075,
+    "difference": -0.09749999999999996
+  },
+  "confirmation": {
+    "core_commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
+    "particlegan": "0.12.0",
+    "teacher_cache_sha256": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+    "raw_sha256": "3ddc33bdd0e9c4cd84773a924bf45cb782e1259ab5530502cdfd020daef96df2",
+    "alpha": 0.96875,
+    "gains": [
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875,
+      0.96875
+    ],
+    "steps": 192,
+    "score": {
+      "name": "matched_intended_effect",
+      "per_seed": [
+        0.1075
+      ],
+      "off": [
+        0.7466666666666667,
+        0.48333333333333334,
+        0.6233333333333334,
+        0.5033333333333333
+      ],
+      "on": [
+        0.7166666666666667,
+        0.62,
+        0.7133333333333334,
+        0.7366666666666667
+      ]
+    },
+    "metrics": {
+      "cases": [
+        {
+          "prompt": "Anime illustration. Waist-up eye-level portrait of one 58-year-old man with mature facial features with short black curls, wearing a brown cardigan, standing naturally facing the viewer. Background: covered town square with orange awnings, terracotta pavement and a blue souvenir sign. Lighting: cool early evening light with street lanterns. Show the surroundings clearly. All depicted people are adults.",
+          "seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "on_sha256": "7f03ec128a697089e03a510c0218816f73dfb1a7a0999663d0621b34cb1c3689",
+          "integrity": "pass",
+          "off": 0.7466666666666667,
+          "on": 0.7166666666666667
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with auburn braids and freckles, standing naturally facing the viewer. Background: botanical museum atrium with two ceramic planters and a blue mosaic. Lighting: soft overcast daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "on_sha256": "a8df879f8aa179373d04996005f89b2326940494a569f577f741e08c9b7c385a",
+          "integrity": "pass",
+          "off": 0.48333333333333334,
+          "on": 0.62
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with dark brown curls and dark skin, standing naturally facing the viewer. Background: sandstone trail shelter with a wooden map board and distant dunes. Lighting: bright late-afternoon daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "on_sha256": "0de9e27c15586dcb594a5e869f61ab568c525a48e15229a381653ba8c66bcee1",
+          "integrity": "pass",
+          "off": 0.6233333333333334,
+          "on": 0.7133333333333334
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with close-cropped blond hair, standing naturally facing the viewer. Background: tailor studio with fabric bolts, a pine desk, and a high window. Lighting: soft diffuse daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "on_sha256": "9f83fb6a67f084dc5786c66b59459422d1843910fce5e833cf98fd7423ddba21",
+          "integrity": "pass",
+          "off": 0.5033333333333333,
+          "on": 0.7366666666666667
+        }
+      ],
+      "integrity": "pass"
+    }
+  }
+}

@@ -3,6 +3,9 @@
 import argparse
 from decimal import Decimal
 import gzip
+import hashlib
+from math import isclose
+from statistics import fmean, stdev
 import json
 from pathlib import Path
 
@@ -85,11 +88,74 @@ def verify(receipts):
     return len(new_keys), len(rows), reported / 10**9, Decimal(liability) / 10**9
 
 
+def verify_samples(receipts):
+    product = Path(__file__).resolve().parents[2]
+    reference = read(product / "configs/anima/1990s-anime-reference.json")
+    sample_dir = receipts / "samples"
+    cases = {r["seed"]: r for r in reference["cases"]}
+
+    def check_png(name, expected):
+        with (sample_dir / name).open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                raise ValueError(f"Changed sample {name}")
+
+    for seed, ref in cases.items():
+        check_png(f"{seed}-off.png", ref["off_sha256"])
+        check_png(f"{seed}-published.png", ref["on_sha256"])
+    scores = []
+    for path in sorted(receipts.glob("native-anime-seed-*.json")):
+        fit = read(path)
+        final = fit.get("confirmation", {})
+        if "score" not in final:
+            continue
+        seed = fit["training_seed"]
+        rows = final["metrics"]["cases"]
+        if len(rows) != len(cases) or {r["seed"] for r in rows} != set(cases):
+            raise ValueError("Confirmation uses different cases")
+        for r in rows:
+            ref = cases[r["seed"]]
+            if (
+                jev._digest(r["prompt"]) != ref["prompt_sha256"]
+                or r["off"] != ref["off_score"]
+                or r["off_sha256"] != ref["off_sha256"]
+            ):
+                raise ValueError("Confirmation uses a different OFF or prompt")
+            check_png(f"{r['seed']}-fit-{seed}.png", r["on_sha256"])
+        measured = fmean(r["on"] - r["off"] for r in rows)
+        if not isclose(measured, final["score"]["per_seed"][0], abs_tol=1e-12):
+            raise ValueError("Published seed gain differs from matched cases")
+        scores.append(measured)
+    combined = receipts / "native-anime-comparison.json"
+    if combined.exists():
+        summary = read(combined)
+        expected = [
+            r["confirmation_gain"]
+            for r in sorted(summary["rows"], key=lambda r: r["training_seed"])
+        ]
+        if (
+            len(scores) != 3
+            or expected != scores
+            or summary["training_seeds"] != [1, 2, 3]
+            or not isclose(summary["across_seed_mean"], fmean(scores), abs_tol=1e-12)
+            or not isclose(
+                summary["across_seed_sample_sd"], stdev(scores), abs_tol=1e-12
+            )
+        ):
+            raise ValueError("Aggregate gain or sample SD differs from the three fits")
+    return scores
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipts", type=Path)
     parser.add_argument(
         "--anime-caches", nargs=2, metavar=("ARCHIVED", "CURRENT"), type=Path
+    )
+    parser.add_argument(
+        "--boss-caches",
+        nargs=3,
+        metavar=("ARCHIVED_BASE", "ARCHIVED_LATE_CUE", "CURRENT"),
+        type=Path,
     )
     args = parser.parse_args()
     recovered, attempts, reported, upper = verify(args.receipts)
@@ -97,6 +163,12 @@ if __name__ == "__main__":
         f"{recovered} Boss OFF responses verified; {attempts} total attempts; "
         f"provider estimated USD {reported:f}; upper USD {upper:f}."
     )
+    if (args.receipts / "samples").is_dir():
+        print(
+            "Verified matched samples and gains for",
+            len(verify_samples(args.receipts)),
+            "native fits.",
+        )
     if args.anime_caches:
         from compare_prepared import compare
 
@@ -105,3 +177,16 @@ if __name__ == "__main__":
         ):
             raise ValueError("Recomputed native anime cache comparison differs")
         print("Native anime field and image comparison reproduced.")
+
+    if args.boss_caches:
+        from compare_prepared import compare
+
+        archived_base, archived_cues, current = args.boss_caches
+        proof = read(args.receipts / "native-boss-preparation.json")
+        if (
+            compare(archived_base, current) != proof["archived_base_cache_comparison"]
+            or compare(archived_cues, current, "boss-targets")
+            != proof["archived_late_cue_comparison"]
+        ):
+            raise ValueError("Recomputed native Boss cache comparison differs")
+        print("Native Boss base and late-cue comparisons reproduced.")

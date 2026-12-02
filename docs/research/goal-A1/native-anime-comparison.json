@@ -1,0 +1,140 @@
+{
+  "vibe": "1990s anime",
+  "metric": "mean matched ON minus OFF on four registered development confirmation cases",
+  "training_seeds": [
+    1,
+    2,
+    3
+  ],
+  "raw_updates": 192,
+  "optimizer_horizon": 256,
+  "rows": [
+    {
+      "training_seed": 1,
+      "constant_alpha": 1.125,
+      "raw_sha256": "966b77b0c10954de915da6cbbabafa63d78aea955dbd404af70a14f2978716a4",
+      "confirmation_gain": 0.16166666666666663,
+      "integrity": "pass",
+      "reference_gain": 0.20499999999999996,
+      "reference_delta": -0.043333333333333335,
+      "decision": "retain_reference",
+      "strengths_evaluated": 16,
+      "per_case": [
+        {
+          "render_seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "off": 0.7466666666666667,
+          "on": 0.6933333333333334,
+          "gain": -0.053333333333333344
+        },
+        {
+          "render_seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "off": 0.48333333333333334,
+          "on": 0.71,
+          "gain": 0.22666666666666663
+        },
+        {
+          "render_seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "off": 0.6233333333333334,
+          "on": 0.7566666666666667,
+          "gain": 0.1333333333333333
+        },
+        {
+          "render_seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "off": 0.5033333333333333,
+          "on": 0.8433333333333333,
+          "gain": 0.33999999999999997
+        }
+      ]
+    },
+    {
+      "training_seed": 2,
+      "constant_alpha": 2.0,
+      "raw_sha256": "edf95d76eb5bb4c6984ce9709eb4fd4b16e5e4f7cfaf049421d63769001c6dc6",
+      "confirmation_gain": 0.21583333333333332,
+      "integrity": "pass",
+      "reference_gain": 0.20499999999999996,
+      "reference_delta": 0.010833333333333361,
+      "decision": "exceeds_reference",
+      "strengths_evaluated": 17,
+      "per_case": [
+        {
+          "render_seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "off": 0.7466666666666667,
+          "on": 0.7833333333333333,
+          "gain": 0.036666666666666625
+        },
+        {
+          "render_seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "off": 0.48333333333333334,
+          "on": 0.7166666666666667,
+          "gain": 0.23333333333333334
+        },
+        {
+          "render_seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "off": 0.6233333333333334,
+          "on": 0.9266666666666666,
+          "gain": 0.30333333333333323
+        },
+        {
+          "render_seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "off": 0.5033333333333333,
+          "on": 0.7933333333333333,
+          "gain": 0.29000000000000004
+        }
+      ]
+    },
+    {
+      "training_seed": 3,
+      "constant_alpha": 0.96875,
+      "raw_sha256": "3ddc33bdd0e9c4cd84773a924bf45cb782e1259ab5530502cdfd020daef96df2",
+      "confirmation_gain": 0.1075,
+      "integrity": "pass",
+      "reference_gain": 0.20499999999999996,
+      "reference_delta": -0.09749999999999996,
+      "decision": "retain_reference",
+      "strengths_evaluated": 12,
+      "per_case": [
+        {
+          "render_seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "off": 0.7466666666666667,
+          "on": 0.7166666666666667,
+          "gain": -0.030000000000000027
+        },
+        {
+          "render_seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "off": 0.48333333333333334,
+          "on": 0.62,
+          "gain": 0.13666666666666666
+        },
+        {
+          "render_seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "off": 0.6233333333333334,
+          "on": 0.7133333333333334,
+          "gain": 0.08999999999999997
+        },
+        {
+          "render_seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "off": 0.5033333333333333,
+          "on": 0.7366666666666667,
+          "gain": 0.2333333333333334
+        }
+      ]
+    }
+  ],
+  "across_seed_mean": 0.16166666666666665,
+  "across_seed_sample_sd": 0.05416666666666666,
+  "registered_reference_gain": 0.20499999999999996,
+  "mean_difference_from_reference": -0.04333333333333331
+}

@@ -1,0 +1,358 @@
+{
+  "training_seed": 2,
+  "training_config": {
+    "data": "b5e75992026f8f26c5cca0bfe98ac73a2a2cda12c0fd6560a235596a100ed738",
+    "validation_sha256": "2779ea53e7d0681ad1ea16b5817a43e631ff7daa090c63a140c9067f08f52d80",
+    "rates": {
+      "g": 0.000375,
+      "d": 0.018,
+      "particle": 0.03
+    },
+    "horizon": 256,
+    "search": false,
+    "max_updates": 192
+  },
+  "quarter_checks": [
+    {
+      "step": 48,
+      "raw_sha256": "05fd82827227d320927d99e2a26d86c163a0c65b7b80760e4363af605b36f032",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "67d2a1f0b8f1228b7b303c83520d36caeae68cea390c2247dce755d328801d37",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "db12bbb73da346aa8654050959d788c1b8e43d36cf864ae099761975909c09ed",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "78be3c7e2eb0d24abcefc93ded5ed3cc9e9cf92304ae03de9dbbdfca3056cb03",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "c51e77b715b6599ab52ceb80707f0b94538ffc23d761195f45a1b66706a45144",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 96,
+      "raw_sha256": "ef71d09a9c328a918817de136f3fb56ba701544a51377309b7f40381ee4d6c77",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "083e49bfb2b9e03bfeea2369b783159db033f62b9776256985661bac92a07c98",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "1150a23a52b5b6762b783e01798d37862ac69a29dec4b62e2db06fe3dad2fc76",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "7906de7efd1cc3b9b234832b70773f3db09b3c9bf3653a066def19a2aebd4fbb",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "997e795c8741e0e9bc635ee3e1a8a22165153c24f22caa46a2b5de24d99c7700",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 144,
+      "raw_sha256": "13a2614542f9974a41ad4f400e17231c7276c1bebc2f34da8f67ac7d83ae3bb5",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": null,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "be0e5bdaa8c337b52157abc1735c1c816a6951956a1a68b5f9d1071391f65e4d",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "1380cbf2a2835a0b876bc9e0de9e7844cdc1105f99c63fba247a0066630ab741",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "22f1d93c84b393e97281d73dac51ba81f321ade4680a5fa7e007d74a8bfe00a8",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "9550374b3c72fb71959a1819d56b5854840b49a0a86ecbe19ff2e93de96008d2",
+          "integrity": "pass"
+        }
+      ]
+    },
+    {
+      "step": 192,
+      "raw_sha256": "edf95d76eb5bb4c6984ce9709eb4fd4b16e5e4f7cfaf049421d63769001c6dc6",
+      "cache": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+      "status": "pass",
+      "mean_gain": 0.12749999999999995,
+      "cases": [
+        {
+          "seed": 552241,
+          "off": "356413c7d85b7405c8ad15d520ba188fdab64b1805d5140758f61221d704bbd1",
+          "on": "ad8c842fd307f671e3c73f195b1a413a964a2c74087a7ab57592919f7b03c2c8",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552242,
+          "off": "5ed0581958e30ee2face7980c69f3bd226c09f05a4ec6768aded57617e9c5b0c",
+          "on": "c73ff247fb91b3e6a3e8b70bb237c96cbe9162eb3c2a3d8e2f61539df12df554",
+          "integrity": "pass"
+        },
+        {
+          "seed": 552243,
+          "off": "26a864b1372099d41dd45b56fbdbb6e6336e880a9317dff896c265850ad8a245",
+          "on": "afe456a09211c9da58aa4fc465a7175557a9b708e5b53fa1794283d8da8a6235",
+          "integrity": "pass"
+        },
+        {
+          "seed": 553308,
+          "off": "6127f5a966fd18a5a0eca06eacb8728f54b8dceeb7da78013f0afd09397b3b50",
+          "on": "08079bcb19e3aef30118cb17f6dc66c75b8852b89819f364ae953ba504ae31e5",
+          "integrity": "pass"
+        }
+      ]
+    }
+  ],
+  "native_status": "confirmed",
+  "failure_reason": null,
+  "runs": [
+    {
+      "unit": "anime-s2-fit",
+      "gpu": 0,
+      "exit_code": 0,
+      "guard_stop": null,
+      "started_at": "2026-12-02T04:49:55.804014+00:00",
+      "wall_seconds": 2793.6655589747243,
+      "wait_seconds": 1810.9455854231492,
+      "peak_owned_gpu_mib": 7850,
+      "peak_rss_bytes": 2678132736,
+      "log_sha256": "3e0d0c9e4340dfb82c975547aa9ba54bbef6d6c2891b19fc4da66f4258943cb7"
+    }
+  ],
+  "actual_updates": 192,
+  "alpha_search": [
+    {
+      "alpha": 1.0,
+      "profile": "constant",
+      "mean_gain": 0.12749999999999995,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.75,
+      "profile": "constant",
+      "mean_gain": 0.09666666666666668,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.25,
+      "profile": "constant",
+      "mean_gain": 0.1283333333333333,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.875,
+      "profile": "constant",
+      "mean_gain": 0.15083333333333326,
+      "status": "unmeasured"
+    },
+    {
+      "alpha": 1.625,
+      "profile": "constant",
+      "mean_gain": 0.17166666666666663,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.0625,
+      "profile": "constant",
+      "mean_gain": 0.17083333333333328,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.1875,
+      "profile": "constant",
+      "mean_gain": 0.15749999999999995,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.34375,
+      "profile": "constant",
+      "mean_gain": 0.12249999999999994,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.90625,
+      "profile": "constant",
+      "mean_gain": 0.16416666666666663,
+      "status": "pass"
+    },
+    {
+      "alpha": 0.5,
+      "profile": "constant",
+      "mean_gain": 0.08916666666666662,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.5,
+      "profile": "constant",
+      "mean_gain": 0.14833333333333326,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.0,
+      "profile": "constant",
+      "mean_gain": 0.1725,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.953125,
+      "profile": "constant",
+      "mean_gain": 0.16333333333333325,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.09375,
+      "profile": "constant",
+      "mean_gain": 0.16249999999999995,
+      "status": "pass"
+    },
+    {
+      "alpha": 1.9765625,
+      "profile": "constant",
+      "mean_gain": 0.1558333333333333,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.046875,
+      "profile": "constant",
+      "mean_gain": 0.14916666666666661,
+      "status": "pass"
+    },
+    {
+      "alpha": 2.0234375,
+      "profile": "constant",
+      "mean_gain": 0.15916666666666662,
+      "status": "pass"
+    }
+  ],
+  "reference_comparison": {
+    "raw_sha256": "020cf43bf7f888edab85e09c2f1f3b88bec73869dafa3af0da697bfa58378e09",
+    "role": "study_candidate",
+    "status": "matched",
+    "decision": "exceeds_reference",
+    "reference_mean_gain": 0.20499999999999996,
+    "trial_mean_gain": 0.21583333333333332,
+    "difference": 0.010833333333333361
+  },
+  "confirmation": {
+    "core_commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
+    "particlegan": "0.12.0",
+    "teacher_cache_sha256": "80ecc10114c2bd085076411844570b62abc32013ec5ad9028e7fe2b8b12737df",
+    "raw_sha256": "edf95d76eb5bb4c6984ce9709eb4fd4b16e5e4f7cfaf049421d63769001c6dc6",
+    "alpha": 2.0,
+    "gains": [
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0
+    ],
+    "steps": 192,
+    "score": {
+      "name": "matched_intended_effect",
+      "per_seed": [
+        0.21583333333333332
+      ],
+      "off": [
+        0.7466666666666667,
+        0.48333333333333334,
+        0.6233333333333334,
+        0.5033333333333333
+      ],
+      "on": [
+        0.7833333333333333,
+        0.7166666666666667,
+        0.9266666666666666,
+        0.7933333333333333
+      ]
+    },
+    "metrics": {
+      "cases": [
+        {
+          "prompt": "Anime illustration. Waist-up eye-level portrait of one 58-year-old man with mature facial features with short black curls, wearing a brown cardigan, standing naturally facing the viewer. Background: covered town square with orange awnings, terracotta pavement and a blue souvenir sign. Lighting: cool early evening light with street lanterns. Show the surroundings clearly. All depicted people are adults.",
+          "seed": 992371,
+          "off_sha256": "de31f87e19aeb2b9b00dfbb6f41533dc1bdb79b04af2bc27f69b7939fbfe77bb",
+          "on_sha256": "d5c210ee265cbdac2a900cacff3e3bbf372434a9cbf7bdd7ad767ffc23409c7a",
+          "integrity": "pass",
+          "off": 0.7466666666666667,
+          "on": 0.7833333333333333
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with auburn braids and freckles, standing naturally facing the viewer. Background: botanical museum atrium with two ceramic planters and a blue mosaic. Lighting: soft overcast daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992402,
+          "off_sha256": "8f046afbd5e049ba8d19e006d0cdb9aefe2f25324ad0ad79ad6c3618bf162b5f",
+          "on_sha256": "28e1f5be0cd76f9cfcddbc546412268ac01176cefe9931a5cba3f2c3750fc852",
+          "integrity": "pass",
+          "off": 0.48333333333333334,
+          "on": 0.7166666666666667
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with dark brown curls and dark skin, standing naturally facing the viewer. Background: sandstone trail shelter with a wooden map board and distant dunes. Lighting: bright late-afternoon daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992433,
+          "off_sha256": "da0ea44b100f6da64a5e4d07b24c40a860df26bb29f1cf644a864300112b6771",
+          "on_sha256": "f5e5b386fe65cb7181597c06f9702566fc86a6f12c6c34d8029b3f8198124e0f",
+          "integrity": "pass",
+          "off": 0.6233333333333334,
+          "on": 0.9266666666666666
+        },
+        {
+          "prompt": "Anime illustration. Eye-level half-body portrait of one 55-year-old woman with mature facial features with close-cropped blond hair, standing naturally facing the viewer. Background: tailor studio with fabric bolts, a pine desk, and a high window. Lighting: soft diffuse daylight. Keep the surrounding setting clearly visible. All depicted people are adults.",
+          "seed": 992464,
+          "off_sha256": "198a22eba14d72c7fede00e18bc1ba56e5417f725cb8b7ea86f63ec6694c56f3",
+          "on_sha256": "350f0241b7879567004525862f66bda2107adf0846a0575f298bf4f765311099",
+          "integrity": "pass",
+          "off": 0.5033333333333333,
+          "on": 0.7933333333333333
+        }
+      ],
+      "integrity": "pass"
+    }
+  }
+}
