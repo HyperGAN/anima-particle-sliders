@@ -87,8 +87,8 @@ class SceneReader:
         raise RuntimeError(f"No intact, vibe-clean OFF baseline for {scene['id']} in {attempts} seeds; "
                            "raise ANIMA_REGIME_BASELINE_SEEDS to continue the same seed sequence")
 
-    def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False):
-        rows = {}
+    def panel(self, pool: ThreadPoolExecutor, cases, on, *, confirmation=False, previous=None):
+        rows = dict(previous) if previous is not None else {}
         for _ in range(4):
             jobs = {c: pool.submit(self.measure, case["off"], on[c], case["baseline"])
                     for c, case in cases.items() if c not in rows or rows[c]["case"] is None}

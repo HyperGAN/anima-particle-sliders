@@ -588,7 +588,7 @@ def test_held_out_retry_preserves_measurements_and_binds_each_verdict(regime, tm
     cases = {"case": {"off": off}}
     states = iter(["unmeasured", "pass", "fail"])
     calls = []
-    def panel(pool, selected, images, confirmation):
+    def panel(pool, selected, images, confirmation, previous=None):
         calls.append(images)
         return dict(status=next(states), rows={"case": {"on": on}})
     reader = SimpleNamespace(questions={"effect": "fixture"}, panel=panel, baseline_cases=lambda _: cases)
@@ -606,6 +606,153 @@ def test_held_out_retry_preserves_measurements_and_binds_each_verdict(regime, tm
     Path(on["path"]).write_bytes(b"replaced")
     with pytest.raises(ValueError, match="Held-out image differs"):
         verify(.75)
+
+
+@pytest.mark.parametrize("legacy_export", [False, True])
+def test_held_out_retry_keeps_native_gain_after_publication_interruption(regime, tmp_path, monkeypatch, legacy_export):
+    from contextlib import contextmanager
+    from lumen_studio.model_profiles import non_turbo
+
+    profile = non_turbo()
+    spec = dict(vibe="mage", search=[{"id": "search"}], confirmation=[{"id": "confirm"}], ranking=[])
+    raw = {"sha256": "saved"}
+    off, on = {"path": "off.png"}, {"path": "on.png"}
+    monkeypatch.setattr(regime, "search_cases_for_run", lambda *args: {"search": {"off": off}})
+    multipliers = iter((.5, 2.))
+
+    def search(*args, **kwargs):
+        multiplier = next(multipliers)
+        return dict(alpha=multiplier, search=.5, trials=[(multiplier, .5)], damaged_strengths=[],
+                    working=1, search_status="pass", rows={"search": {"on": on}})
+
+    @contextmanager
+    def load(*args):
+        yield None
+
+    gains = []
+    verdicts = iter(("unmeasured", "pass"))
+
+    def verify(root, group, scenes, runtime, raw, step, alpha, reader, pool, render):
+        gains.append(alpha)
+        return dict(status=next(verdicts))
+
+    published = []
+
+    def publish(*args):
+        published.append(args[-1])
+        if len(published) == 1:
+            raise OSError("interrupted publication")
+        return tmp_path / "slider.safetensors"
+
+    monkeypatch.delenv("ANIMA_REGIME_MEASURE", raising=False)
+    monkeypatch.setattr(regime, "search", search)
+    monkeypatch.setattr(regime, "loaded", load)
+    monkeypatch.setattr(regime, "verify_panel", verify)
+    monkeypatch.setattr(regime, "export_slider", publish)
+    out = SimpleNamespace(runtime=SimpleNamespace(sampling=profile))
+    unit = 1 / profile.cfg
+
+    def export(previous=None):
+        return regime.export_searched(tmp_path, out, spec, {"raw": raw}, 7, {}, profile, 16, None, None,
+                                      unit=unit, previous_export=previous)
+
+    with pytest.raises(OSError, match="interrupted publication"):
+        export()
+    previous = None
+    if legacy_export:
+        # Older paused Mage exports have no gain reservation or search status field.
+        reservation, = (tmp_path / "verification/7/selection").glob("*.json")
+        reservation.unlink()
+        previous = {key: value for key, value in published[0].items() if key != "search_status"}
+    assert export(previous) == tmp_path / "slider.safetensors"
+    assert gains == [.5 * unit, .5 * unit]
+    assert published[0]["qualification"]["status"] == "unmeasured"
+    assert published[1]["qualification"]["status"] == "passed"
+
+
+@pytest.mark.parametrize("guided", [False, True])
+def test_held_out_retry_keeps_selected_cases_after_render_interruption(regime, tmp_path, guided):
+    from lumen_studio.model_profiles import TURBO, non_turbo
+
+    profile = non_turbo() if guided else TURBO
+    runtime = SimpleNamespace(identity={"model": profile.mode}, sampling=profile)
+    atomic_json(tmp_path / "decision-provider.json", {"provider": "fixture"})
+    off_path = tmp_path / "off.png"
+    off_path.write_bytes(b"matched OFF")
+    off = asdict(file_pin(off_path))
+    scenes = [{"id": "case", "seed": 7, "neutral": "original caption"}]
+    selected = {"case": {"prompt": "rewritten caption", "seed": 104736, "off": off}}
+    other = {"case": dict(selected["case"], prompt="another caption", seed=7)}
+    choices = iter((selected, other))
+    rendered = []
+
+    def render(cases, gain):
+        rendered.append((cases, gain))
+        if len(rendered) == 1:
+            raise OSError("interrupted before rendering ON")
+        return {"case": off}
+
+    def panel(pool, cases, images, confirmation):
+        return dict(status="pass", rows={"case": {"on": images["case"]}})
+
+    reader = SimpleNamespace(questions={"effect": "fixture"}, panel=panel,
+                             baseline_cases=lambda _: next(choices))
+    gain = 1 / profile.cfg
+    raw = {"sha256": "saved"}
+    for status in ("unmeasured", "pass"):
+        result = regime.verify_panel(tmp_path, "confirmation", scenes, runtime, raw, 7, gain,
+                                     reader, None, render)
+        assert result["status"] == status
+    assert rendered == [(selected, gain), (selected, gain)]
+
+
+def test_held_out_retry_recovers_legacy_partial_panel_without_remeasuring(regime, tmp_path):
+    from lumen_studio.model_profiles import TURBO
+
+    runtime = SimpleNamespace(identity={"model": "fixture"}, sampling=TURBO)
+    provider = {"provider": "fixture"}
+    atomic_json(tmp_path / "decision-provider.json", provider)
+    reader = regime.SceneReader(None, {"effect": "fixture"})
+    reader.baseline_cases = lambda _: pytest.fail("reselected the held-out OFF panel")
+    scenes = [dict(id=name, framing="wide") for name in ("first", "second")]
+    raw, alpha = {"sha256": "saved"}, .5
+    off, rows = {}, {}
+    for i, scene in enumerate(scenes):
+        name = scene["id"]
+        folder = tmp_path / name
+        folder.mkdir()
+        for file in ("image.png", "on.png"):
+            (folder / file).write_bytes(f"{name}-{file}".encode())
+        off[name] = asdict(file_pin(folder / "image.png"))
+        request = dict(prompt=f"rewritten {name}", seed=104736 + i, runtime=runtime.identity,
+                       sampler=TURBO.label, raw=None)
+        atomic_json(folder / "render.json", dict(identity=request, image=off[name]))
+        rows[name] = dict(on=asdict(file_pin(folder / "on.png")), original=.1, off_broken=0.,
+                          baseline_structure="pass", candidate_structure="pass", quality=1.,
+                          boss=.9 if i == 0 else None, case=1. if i == 0 else None)
+    measured = dict(status="unmeasured", rows=rows, off=off)
+    binding = regime.digest(dict(protocol="matched-panel-v1", group="confirmation", scenes=scenes,
+                                 raw=raw["sha256"], runtime=runtime.identity, alpha=alpha,
+                                 questions=reader.questions, provider=provider))
+    path = tmp_path / "verification/7/confirmation.json"
+    atomic_json(path, dict(raw=raw, alpha=alpha, binding=binding,
+                           measurement_sha256=regime.digest(measured), **measured))
+    calls = []
+
+    def measure(before, after, baseline):
+        calls.append(before)
+        assert before == off["second"] and after == rows["second"]["on"]
+        assert baseline == dict(effect=.1, broken=0., structure="pass")
+        return dict(rows["second"], boss=.9, case=1.)
+
+    reader.measure = measure
+    with ThreadPoolExecutor(2) as pool:
+        result = regime.verify_panel(tmp_path, "confirmation", scenes, runtime, raw, 7, alpha,
+                                     reader, pool, lambda *args: pytest.fail("rendered a saved ON panel"))
+    assert calls == [off["second"]]
+    assert result["status"] == "pass" and result["rows"]["first"] == rows["first"]
+    reservation = read(path.parent / "cases" / "confirmation" / f"{binding}.json")["cases"]
+    assert reservation["second"]["prompt"] == "rewritten second" and reservation["second"]["seed"] == 104737
 
 
 def test_prompt_provider_recovers_custom_transport_and_fenced_response(monkeypatch, tmp_path):

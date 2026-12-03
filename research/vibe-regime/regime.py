@@ -492,30 +492,77 @@ def search_cases_for_run(root, reader, spec):
     return cases
 
 
+def reserve_panel_cases(path, binding, scenes, runtime, reader, measured):
+    if path.is_file():
+        saved = read(path)
+        cases = saved["cases"]
+        if saved["binding"] != binding or saved["cases_sha256"] != digest(cases):
+            raise ValueError("Held-out cases differ from their reservation")
+    elif measured:
+        # Recover the selected caption and retry seed from an older partial panel.
+        cases = {}
+        for scene in scenes:
+            name = scene["id"]
+            off, row = measured["off"][name], measured["rows"][name]
+            receipt = read(Path(off["path"]).with_name("render.json"))
+            request = receipt["identity"]
+            if (receipt["image"] != off or request["runtime"] != runtime.identity
+                    or request["sampler"] != sampling(runtime).label or request["raw"] is not None):
+                raise ValueError("Held-out OFF render differs from the partial panel")
+            cases[name] = dict(prompt=request["prompt"], seed=request["seed"], off=off,
+                               baseline=dict(effect=row["original"], broken=row["off_broken"],
+                                             structure=row["baseline_structure"]), framing=scene["framing"])
+    else:
+        cases = reader.baseline_cases(scenes)
+    if list(cases) != [scene["id"] for scene in scenes]:
+        raise ValueError("Held-out cases differ from the frozen panel")
+    off = {name: case["off"] for name, case in cases.items()}
+    if measured and off != measured["off"]:
+        raise ValueError("Held-out OFF images differ from the reserved cases")
+    if not measured and any(file_hash(image["path"]) != image["sha256"] for image in off.values()):
+        raise ValueError("Held-out OFF image differs from its receipt")
+    if not path.is_file():
+        atomic_json(path, dict(binding=binding, cases=cases, cases_sha256=digest(cases)))
+    return cases
+
+
 def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, render):
     path = root / "verification" / str(step) / f"{group}.json"
     binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=scenes, raw=raw["sha256"],
                           runtime=runtime.identity, alpha=alpha, questions=reader.questions,
                           provider=read(root / "decision-provider.json")))
     bound = path.parent / "panels" / group / f"{binding}.json"
+    reservation = path.parent / "cases" / group / f"{binding}.json"
     previous = read(bound) if bound.is_file() else read(path) if path.is_file() else {}
+    measured = {}
     if previous.get("binding") == binding:
         measured = {k: v for k, v in previous.items() if k not in ("raw", "alpha", "binding", "measurement_sha256")}
         if (previous["alpha"] != alpha or previous["raw"]["sha256"] != raw["sha256"]
                 or digest(measured) != previous["measurement_sha256"]):
             raise ValueError(f"Held-out measurement differs from its receipt at {path}")
+        expected = [scene["id"] for scene in scenes]
+        if list(measured["rows"]) != expected or list(measured["off"]) != expected:
+            raise ValueError(f"Held-out measurement differs from the frozen cases at {path}")
+        for name, row in measured["rows"].items():
+            for ref in (measured["off"][name], row["on"]):
+                if file_hash(ref["path"]) != ref["sha256"]:
+                    raise ValueError(f"Held-out image differs from its receipt at {path}")
         if measured["status"] in ("pass", "fail"):
-            for name, row in measured["rows"].items():
-                for ref in (measured["off"][name], row["on"]):
-                    if file_hash(ref["path"]) != ref["sha256"]:
-                        raise ValueError(f"Held-out image differs from its receipt at {path}")
+            if reservation.is_file():
+                reserve_panel_cases(reservation, binding, scenes, runtime, reader, measured)
             if not bound.is_file():
                 atomic_json(bound, previous)
             save_measurement(path, previous)
             return measured
     try:
-        cases = reader.baseline_cases(scenes)
-        result = reader.panel(pool, cases, render(cases, alpha), confirmation=group == "confirmation")
+        cases = reserve_panel_cases(reservation, binding, scenes, runtime, reader, measured)
+        if measured:
+            on = {name: row["on"] for name, row in measured["rows"].items()}
+            result = reader.panel(pool, cases, on, confirmation=group == "confirmation", previous=measured["rows"])
+        else:
+            result = reader.panel(pool, cases, render(cases, alpha), confirmation=group == "confirmation")
+        if list(result["rows"]) != list(cases):
+            raise ValueError("Held-out measurement differs from the reserved cases")
         measured = dict(result, off={name: case["off"] for name, case in cases.items()})
     except (OSError, RuntimeError) as error:
         # An outage has no new panel. Keep any earlier evidence for the next attempt.
@@ -526,6 +573,45 @@ def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, r
     return measured
 
 
+def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export):
+    panels = ("confirmation", "ranking")
+    identity = dict(raw=raw["sha256"], sampler=asdict(profile), unit=unit,
+                    scenes={group: spec[group] for group in ("search", *panels)})
+    path = root / "verification" / str(updates) / "selection" / f"{digest(identity)}.json"
+    summary = ("search", "search_status", "trials", "damaged_strengths")
+    if path.is_file():
+        receipt = read(path)
+        selection = receipt["selection"]
+        if receipt["identity"] != identity or receipt["selection_sha256"] != digest(selection):
+            raise ValueError("Held-out strength differs from its reservation")
+    elif previous_export is not None and "confirmation" in previous_export:
+        if previous_export["raw"]["sha256"] != raw["sha256"] or previous_export["updates"] != updates:
+            raise ValueError("Published strength differs from the selected checkpoint")
+        # Older exports already recorded the gain and search samples at the start of qualification.
+        selection = dict(alpha=previous_export["alpha"],
+                         groups=[group for group in panels if group in previous_export],
+                         off=previous_export["samples"]["off"], on=previous_export["samples"]["on"],
+                         search_status=previous_export.get("search_status"),
+                         **{key: previous_export[key] for key in summary if key != "search_status"})
+    else:
+        cases = search_cases_for_run(root, reader, spec)
+        found = search(root, render, pool, reader, updates, raw, cases, unit=unit)
+        if found["alpha"] is None:
+            return found
+        needs_confirmation = found["search"] > 0 and (found["working"] or found["search_status"] == "unmeasured")
+        selection = dict(alpha=found["alpha"] * unit, groups=["confirmation"] if needs_confirmation else [],
+                         off={name: row["off"] for name, row in cases.items()},
+                         on={name: row["on"] for name, row in found["rows"].items()},
+                         **{key: found[key] for key in summary})
+    groups = selection["groups"]
+    if groups and "ranking" not in groups and os.environ.get("ANIMA_REGIME_MEASURE") == "1":
+        groups.append("ranking")
+    if groups:
+        # Once held-out work begins, a missing exploratory reading cannot change its gain.
+        save_measurement(path, dict(identity=identity, selection=selection, selection_sha256=digest(selection)))
+    return selection
+
+
 def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader, unit=1.0,
                     *, previous_export=None):
     """``unit`` is the gain at which the trained edit matches its teacher. The search walks multiples of it."""
@@ -533,28 +619,22 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
     found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
     receipt = None
     try:
-        cases = search_cases_for_run(root, reader, spec)
         with loaded(out.runtime, out, updates, raw) as render:
-            found = search(root, render, pool, reader, updates, raw, cases, unit=unit)
+            found = searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export)
             if found["alpha"] is None:
                 if found["damaged_strengths"] and len(found["damaged_strengths"]) == len(found["trials"]):
                     qualification = dict(status="failed", message="Every tested strength damaged at least one search image.")
                 else:
                     qualification = dict(status="unmeasured", message="No tested strength had a complete intact comparison panel.")
             else:
-                alpha = found["alpha"] * unit
-                off = {case: row["off"] for case, row in cases.items()}
-                on = {case: row["on"] for case, row in found["rows"].items()}
+                alpha, off, on = found["alpha"], found["off"], found["on"]
                 measured = {}
                 if found["search"] <= 0:
                     qualification = dict(status="no_effect", message="No intact tested strength improved the requested effect on average.")
                 else:
                     qualification = dict(status="weak", message="The best measured strength showed a weak effect on the search scenes.")
-                if found["search"] > 0 and (found["working"] or found["search_status"] == "unmeasured"):
-                    groups = ["confirmation"]
-                    if os.environ.get("ANIMA_REGIME_MEASURE") == "1":
-                        groups.append("ranking")
-                    for group in groups:
+                if found["groups"]:
+                    for group in found["groups"]:
                         measured[group] = verify_panel(root, group, spec[group], out.runtime, raw, updates,
                                                        alpha, reader, pool, render)
                     statuses = {result["status"] for result in measured.values()}
