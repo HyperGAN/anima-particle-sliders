@@ -15,21 +15,24 @@ from .objectives import MATCHED_GAIN, selection_score
 from .outputs import read, sample_adapter
 
 
+def check_confirmation_setting(setting, confirmation):
+    """Study completion and rendering use the same RAW and sampler settings."""
+    if any(confirmation[key] != setting[key] for key in ("raw", "alpha", "profile", "gains", "sigmas")):
+        raise ValueError("Held-out confirmation differs from the reserved RAW or sampler settings")
+
+
 def qualified_strength(outcome):
     if outcome["selection"] != "raw" or outcome["ema_decay"] is not None:
         raise ValueError("Expected a RAW slider")
     setting = outcome["strength"]
     final = outcome["confirmation"]
+    check_confirmation_setting(setting, final)
     objective = setting.get("objective", MATCHED_GAIN)
     value = selection_score(final, objective)
     if (
         final["status"] != "pass"
         or setting.get("status", "pass") != "pass"
         or value is None or not value > 0
-        or any(
-            final[key] != setting[key]
-            for key in ("raw", "alpha", "profile", "gains", "sigmas")
-        )
     ):
         raise ValueError(
             "Replay requires the setting that passed held-out confirmation"

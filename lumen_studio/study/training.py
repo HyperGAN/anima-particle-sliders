@@ -12,6 +12,7 @@ from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
 from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
+from ..vibe_integrity import complete_ambiguity
 from .boss_targets import BLENDED_SCENE_LAYOUT, SCENE_LAYOUT
 from .outputs import Unmeasured, read
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, selection_score
@@ -75,8 +76,41 @@ def arm_path(root, rates):
     return root / "rates" / digest(rates)[:20]
 
 
-def recover_pending(arm, previous):
-    """Reconcile the one pending disk transaction while holding the arm's writer lock."""
+def panel_needs_reading(panel):
+    """An unanswered judge can recover. A complete but ambiguous verdict is final."""
+    if panel.get("status") != "unmeasured":
+        return False
+    pairs = panel.get("pairs")
+    if not pairs:
+        return True  # Older summaries may have no per-case readings.
+    needs_effect = not panel.get("integrity_only") and panel.get("objective") not in BOUND
+    for pair in pairs:
+        integrity = pair["on"]["integrity"]
+        if integrity["status"] == "unmeasured" and not complete_ambiguity(integrity):
+            return True
+        if needs_effect and pair.get("gain") is None:
+            return True
+    return False
+
+
+def save_panel(path, previous, result):
+    if previous != result:
+        if previous is not None:
+            atomic_json(path.parent / "history" / f"{path.stem}-{digest(previous)}.json", previous)
+        atomic_json(path, result)
+
+
+def screen_step(budget):
+    """The screening endpoint is a quarter of the budget, with at least one update."""
+    return max(1, budget // 4)
+
+
+def recover_pending(arm, previous, *, through_step=None):
+    """Return the cursor and whether its published FULL still needs a commit.
+
+    The caller holds the arm's writer lock. An intent without a FULL leaves the
+    committed cursor in charge. A published FULL advances it exactly once.
+    """
     intent = arm / "pending-update.json"
     if not intent.exists():
         return previous, False
@@ -94,6 +128,10 @@ def recover_pending(arm, previous):
     if (not previous or previous["step"] + 1 != step
             or previous["full"] != pending["base"]):
         raise ValueError("Pending update differs from committed cursor")
+    if through_step is not None and step > through_step:
+        # A historical observation reads an earlier committed RAW. Leave the
+        # later intent and its FULL for the fit that actually needs this step.
+        return previous, False
     receipt = arm / "updates" / f"{step:06d}.json"
     if output.is_file():
         pin = asdict(file_pin(output))
@@ -186,7 +224,9 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     variation = cache.index["identity"]["variation"]
     if type(budget) is not int or budget < 1:
         raise ValueError("Training budget must be a positive integer")
-    cut = max(1, budget // 4)
+    if phase not in ("screen", "fit"):
+        raise ValueError("Training phase must be screen or fit")
+    cut = screen_step(budget)
     end = cut if phase == "screen" else budget
     milestones = {max(1, end * part // 4) for part in range(1, 5)}
     if any(type(n) is not int or not 0 < n <= end for n in observation_steps):
@@ -194,7 +234,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     milestones = set(milestones).union(observation_steps)
 
     intent = dest / "pending-update.json"
-    previous, recovered = recover_pending(dest, previous)
+    previous, needs_commit = recover_pending(dest, previous, through_step=end)
     observations = dest / ("previews" if preview is not None else phase)
 
     def preview_pending(result):
@@ -223,12 +263,13 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                     print(f"Checkpoint preview unavailable at update {step}: {type(error).__name__}", flush=True)
                 atomic_json(result_path, result)
             return result
-        if result is None or result.get("integrity_only") and not intermediate:
+        if result is None or panel_needs_reading(result) or result.get("integrity_only") and not intermediate:
             cases = panels["rates" if phase == "screen" else "steps"]
-            result = outputs.compare(
+            measured = outputs.compare(
                 cases, variation, raw, 1.0, "constant", owner=inference, integrity_only=intermediate
             )
-            atomic_json(result_path, result)
+            save_panel(result_path, result, measured)
+            result = measured
             print(
                 json.dumps(
                     dict(
@@ -297,26 +338,35 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             if update.is_file() and "raw" in (row := read(update)):
                 observe_saved(step, Checkpoint(**row["raw"]))
     last_result = observations / f"{end}.json"
-    if previous and not recovered and previous["step"] >= end and last_result.exists():
-        result = read(last_result)
-        if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
-            raise ValueError(f"Retained RAW differs at {last_result}")
+    if previous and not needs_commit and previous["step"] >= end:
+        # Completed requests use the retained RAW. A resumed or borrowed cursor
+        # can itself be the only update record for this exact step.
         update = dest / "updates" / f"{end:06d}.json"
-        pins = [previous] if previous["step"] == end else []
+        records = [previous] if previous["step"] == end else []
         if update.is_file():
-            pins.append(read(update))
-        if result.get("step", end) != end or any(
-            row["step"] != end or ("raw" in row and row["raw"]["sha256"] != result["raw"]["sha256"])
-            for row in pins
-        ):
-            raise ValueError(f"Observation differs from the committed update at {last_result}")
-        if not result.get("integrity_only") and (preview is None or not preview_pending(result)):
-            return result
-    if previous and not recovered and previous["step"] >= end and (previous["step"] > end or "raw" in previous):
-        row = read(dest / "updates" / f"{end:06d}.json")
-        if "raw" not in row:
+            records.append(read(update))
+        if any(row["step"] != end for row in records):
+            raise ValueError(f"Update record differs from the requested step {end}")
+        raws = [row["raw"] for row in records if "raw" in row]
+        if last_result.exists():
+            result = read(last_result)
+            if file_pin(result["raw"]["path"]) != Checkpoint(**result["raw"]):
+                raise ValueError(f"Retained RAW differs at {last_result}")
+            if result.get("step", end) != end or any(raw["sha256"] != result["raw"]["sha256"] for raw in raws):
+                raise ValueError(f"Observation differs from the committed update at {last_result}")
+            if preview is not None:
+                if not preview_pending(result):
+                    return result
+            elif not result.get("integrity_only") and not panel_needs_reading(result):
+                return result
+        if raws:
+            if any(raw != raws[0] for raw in raws):
+                raise ValueError(f"Committed RAW records differ at update {end}")
+            return observe_saved(end, Checkpoint(**raws[0]))
+        if previous["step"] > end:
             raise Unmeasured(f"No retained RAW at historical update {end}")
-        return observe_saved(end, Checkpoint(**row["raw"]))
+        # Exactly at the requested step with only a FULL: restore it once to
+        # materialize the newly requested milestone RAW, without an update.
     directory = dest / "attempts" / uuid4().hex
     owner = open_training(
         rt,
@@ -363,10 +413,10 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         new_milestone = owner.step in milestones and "raw" not in previous
         if new_milestone:
             previous["raw"] = asdict(owner.entry_RAW)
-        if recovered or new_milestone:
+        if needs_commit or new_milestone:
             atomic_json(dest / "updates" / f"{owner.step:06d}.json", previous)
             atomic_json(cursor, previous)
-            if recovered:
+            if needs_commit:
                 intent.unlink()
         if owner.step in milestones:
             observe(owner.step, Checkpoint(**previous["raw"]))
@@ -416,13 +466,13 @@ def rate_candidates(reference):
 
 
 def score_rate_panel(arm, receipt, step, raw, measure):
-    if receipt.is_file():
-        result = read(receipt)
-        if result["raw"] != asdict(raw) or file_pin(raw.path) != raw:
-            raise ValueError("Screening scene check differs from its saved RAW")
-    else:
-        result = measure()
-        atomic_json(receipt, result)
+    result = read(receipt) if receipt.is_file() else None
+    if result is not None and (result["raw"] != asdict(raw) or file_pin(raw.path) != raw):
+        raise ValueError("Screening scene check differs from its saved RAW")
+    if result is None or panel_needs_reading(result):
+        measured = measure()
+        save_panel(receipt, result, measured)
+        result = measured
     if result["status"] == "fail":
         atomic_json(
             arm / "failure.json", dict(step=step, phase="fit-rate-panel", result=result)
@@ -438,7 +488,7 @@ def recheck_screened_cases(
 ):
     """Check the original screening scenes at the full training budget."""
     arm = arm_path(outputs.root, rates)
-    if not required and not (arm / "screen" / f"{horizon // 4}.json").is_file():
+    if not required and not (arm / "screen" / f"{screen_step(horizon)}.json").is_file():
         return
     raw = Checkpoint(**fit["raw"])
 
@@ -473,6 +523,7 @@ def recheck_screened_cases(
 def select_checkpoint(root, rates, horizon, *, outputs=None):
     """Use the final budgeted RAW for calibration once its integrity is measured."""
     arm = arm_path(root, rates)
+    check_failed_arm(arm)
     path = arm / "fit" / f"{horizon}.json"
     if not path.is_file():
         raise Unmeasured(f"Missing final checkpoint at update {horizon}")

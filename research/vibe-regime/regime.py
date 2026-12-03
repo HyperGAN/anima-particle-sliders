@@ -35,7 +35,7 @@ from retained import checkpoint
 from slider_export import export_slider, expose_targets, recover_publication
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
-    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, select_teachers, unmeasured_attempt,
+    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers, unmeasured_attempt,
 )
 
 VERSION = "matched-scene-v2"
@@ -109,11 +109,22 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     legacy = bool(prior) and prior.get("selection") != selection
     if legacy and prior.get("selection", {}).get("protocol") == VERSION:
         raise ValueError("The teaching specification changed under this run")
+    # Earlier mixed batches stored unanswered OFF images among rejected starts.
+    # Recover those images before asking for replacement prompts or seeds.
+    awaiting += [row for row in rounds if not row["options"] and row.get("starting_status") == "unmeasured"]
+    rounds = [row for row in rounds if row["options"] or row.get("starting_status") != "unmeasured"]
     pending = [row for row in rounds if row["options"] and (legacy or any(
         o.get("reading_status") == "unmeasured" for o in row["options"]))]
-    if pending:
-        measure_rows(pending, retry=not legacy)
-    kept = selected()
+    if pending and admission is not None and not legacy:
+        kept = selected()
+        for row in pending:
+            first_measurement = unmeasured_attempt(row)
+            measure_rows([row], retry=True)
+            kept = admit_reading(admission, rounds, row, scenes, kept, LIMIT, first_measurement=first_measurement)
+    else:
+        if pending:
+            measure_rows(pending, retry=not legacy)
+        kept = selected()
     if attempts is None and admission is None:
         admission = dict(batch_size=batch_size, attempts=0, admitted=0, minimum_score=round(MIN_VIBE_SCORE * 100),
                          changes=[])
@@ -134,22 +145,36 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         else:
             kept = adaptive_selection(admission, rounds, rows, scenes, kept, LIMIT)
 
-    def admit_starts(rows, readings):
-        nonlocal awaiting
+    def admit_starts(rows, readings, *, pause_on_outage=True):
         for row, reading in zip(rows, readings, strict=True):
             row["baseline"] = reading.result()
             row["starting_status"] = starting_status(row["baseline"])
-        if all(unmeasured_attempt(row) for row in rows):
-            awaiting = rows
-            atomic_json(progress, receipt(kept))
-            raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
-        awaiting = []
-        starts.extend(row for row in rows if row["starting_status"] == "accepted")
-        admit([row for row in rows if row["starting_status"] != "accepted"])
+        # Accepted, rejected and unanswered starts can occur in the same batch.
+        awaiting.extend(row for row in rows if row["starting_status"] == "unmeasured")
+        staged = set(kept) | {row["scene"] for row in starts}
+        for row in rows:
+            if row["starting_status"] == "accepted":
+                if row["scene"] in staged:
+                    rounds.append(row)  # Another seed already filled this slot. Keep the OFF reading.
+                else:
+                    starts.append(row)
+                    staged.add(row["scene"])
+        admit([row for row in rows if row["starting_status"] == "rejected"])
         atomic_json(progress, receipt(kept))
+        if pause_on_outage and len(starts) < LIMIT - len(kept) and all(unmeasured_attempt(row) for row in rows):
+            raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
 
     if awaiting and len(kept) < LIMIT:
-        admit_starts(awaiting, [pool.submit(reader.single, row["neutral"]) for row in awaiting])
+        staged = set(kept) | {row["scene"] for row in starts}
+        retry_starts = [row for row in awaiting if row["scene"] not in staged]
+        awaiting = [row for row in awaiting if row["scene"] in staged]
+        if retry_starts:
+            # One persistently unanswered image in an otherwise measured batch
+            # can still be replaced. A whole unanswered batch pauses on its saved images.
+            last_attempt = max(row.get("attempt", 0) for row in retry_starts)
+            whole_batch = all(row.get("attempt", 0) != last_attempt for row in (*rounds, *starts))
+            readings = [pool.submit(reader.single, row["neutral"]) for row in retry_starts]
+            admit_starts(retry_starts, readings, pause_on_outage=whole_batch)
     while len(kept) < LIMIT:
         needed = LIMIT - len(kept)
         if len(starts) >= needed:
@@ -172,7 +197,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         staged = {row["scene"] for row in starts}
         unavailable = set(kept) | staged
         if attempts is None:
-            unavailable.update(row["scene"] for row in rounds)
+            unavailable.update(row["scene"] for row in (*rounds, *awaiting))
         gap = needed - len(starts)
         candidates = [scene for scene in spec["teaching"] if scene["id"] not in unavailable][:gap]
         if not candidates:

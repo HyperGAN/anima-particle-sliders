@@ -190,19 +190,33 @@ def test_final_rate_panel_is_checked_against_the_final_raw(tmp_path):
         select_checkpoint(tmp_path, rates, 64)
 
 
-def test_screen_reuses_finished_fits_quarter_raw(tmp_path, monkeypatch):
+@pytest.mark.parametrize("cursor_step", [64, 256])
+@pytest.mark.parametrize("pending_fit", [False, True])
+def test_screen_reuses_committed_fit_raw(tmp_path, monkeypatch, cursor_step, pending_fit):
     from dataclasses import asdict
     from lumen_studio.study import training
 
     rates = {"g": 0.001, "d": 0.002, "particle": 0.003}
     arm = arm_path(tmp_path, rates)
-    raw = {
-        "path": str(tmp_path / "quarter.safetensors"),
-        "bytes": 0,
-        "sha256": "0" * 64,
-    }
-    atomic_json(arm / "cursor.json", {"step": 256})
-    atomic_json(arm / "updates/000064.json", {"step": 64, "raw": raw})
+    attempt = arm / "attempts" / "fit"
+    attempt.mkdir(parents=True)
+    def pin(name):
+        path = attempt / name
+        path.write_text(name)
+        return asdict(training.file_pin(path))
+    raw = pin("RAW000064.safetensors")
+    cursor = dict(step=cursor_step, full=pin(f"FULL{cursor_step:06d}.pt"), rates=rates)
+    if cursor_step == 64:
+        # An imported cursor may be the only receipt at the requested step.
+        cursor["raw"] = raw
+    else:
+        atomic_json(arm / "updates/000064.json", {"step": 64, "raw": raw})
+    atomic_json(arm / "cursor.json", cursor)
+    next_step = cursor_step + 1
+    next_full = pin(f"FULL{next_step:06d}.pt")
+    pending = dict(step=next_step, base=cursor["full"], output=next_full["path"])
+    if pending_fit:
+        atomic_json(arm / "pending-update.json", pending)
     observed = []
     inference = SimpleNamespace(close=lambda: observed.append("closed"))
     monkeypatch.setattr(
@@ -222,6 +236,11 @@ def test_screen_reuses_finished_fits_quarter_raw(tmp_path, monkeypatch):
     result = training.train(outputs, cache, {"rates": ["rates"]}, rates, 256, "screen")
     assert result["mean_gain"] == 0.2 and observed == ["closed"]
     assert read(arm / "screen/64.json") == result
+    assert read(arm / "cursor.json") == cursor
+    if pending_fit:
+        assert read(arm / "pending-update.json") == pending
+        recovered, needs_commit = training.recover_pending(arm, cursor, through_step=next_step)
+        assert needs_commit and recovered["full"] == next_full
 
 
 def test_unattended_search_measures_critic_and_bank_at_viable_generator(
@@ -249,6 +268,55 @@ def test_unattended_search_measures_critic_and_bank_at_viable_generator(
     assert len(calls) <= 31
     assert (0.002, 0.04, 0.1) in calls
     assert (0.002, 0.01, 0.05) in calls and (0.002, 0.01, 0.2) in calls
+
+
+@pytest.mark.parametrize("check", ["milestone", "original-scenes"])
+@pytest.mark.parametrize("unanswered", [False, True])
+def test_retry_missing_panel_readings_on_the_committed_raw(tmp_path, monkeypatch, check, unanswered):
+    from dataclasses import asdict
+    from lumen_studio.study import training
+
+    rates = dict(g=.001, d=.002, particle=.003)
+    arm = arm_path(tmp_path, rates)
+    path = tmp_path / "RAW000004.safetensors"
+    path.write_bytes(b"retained RAW")
+    raw = training.file_pin(path)
+    atomic_json(arm / "cursor.json", dict(step=4, raw=asdict(raw), rates=rates))
+    receipt = arm / ("fit/4.json" if check == "milestone" else "fit-rate-panel.json")
+    integrity = dict(status="unmeasured", checks={"broken": None if unanswered else .6})
+    saved = dict(raw=asdict(raw), step=4, status="unmeasured", mean_gain=.2,
+                 pairs=[dict(gain=.2, on=dict(integrity=integrity))])
+    atomic_json(receipt, saved)
+    calls = []
+
+    def compare(*args, **kwargs):
+        calls.append(args[2])
+        return dict(saved, status="fail")
+
+    monkeypatch.setattr(training, "open_inference", lambda *a, **k: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(training, "open_training", lambda *a, **k: pytest.fail("replayed optimizer"))
+    outputs = SimpleNamespace(root=tmp_path, runtime=None, compare=compare)
+    cache = SimpleNamespace(index={"identity": {"variation": "demo"}})
+    if check == "milestone":
+        def retry():
+            return training.train(outputs, cache, {"steps": []}, rates, 4, "fit")
+    else:
+        def retry():
+            return training.recheck_screened_cases(outputs, cache, {"rates": []}, rates, 4, saved, required=True)
+
+    if unanswered:
+        with pytest.raises(training.Catastrophe):
+            retry()
+        assert calls == [raw]
+        assert read(arm / "failure.json")["step"] == 4
+        assert read(next((receipt.parent / "history").glob("*.json"))) == saved
+    else:
+        if check == "milestone":
+            assert retry() == saved
+        else:
+            with pytest.raises(Unmeasured):
+                retry()
+        assert calls == [] and read(receipt) == saved
 
 
 def test_extending_teacher_attempts_preserves_validation_membership(tmp_path):
@@ -296,26 +364,27 @@ def test_confirmed_raw_can_move_with_its_outcome(tmp_path):
         locate_raw(record, copied)
 
 
-def test_late_split_on_a_previously_screened_case_stops_promotion(tmp_path):
+@pytest.mark.parametrize(("budget", "screened"), [(3, 1), (256, 64)])
+def test_late_split_on_a_previously_screened_case_stops_promotion(tmp_path, budget, screened):
     from dataclasses import asdict
     from lumen_studio_scoped.training import file_pin
     from lumen_studio.study.training import Catastrophe, recheck_screened_cases
 
     rates = {"g": 0.1, "d": 0.2, "particle": 0.3}
     arm = arm_path(tmp_path, rates)
-    path = tmp_path / "RAW000256.safetensors"
+    path = tmp_path / f"RAW{budget:06d}.safetensors"
     path.write_bytes(b"full-budget adapter")
     raw = asdict(file_pin(path))
-    atomic_json(arm / "screen/64.json", dict(status="pass"))
+    atomic_json(arm / f"screen/{screened}.json", dict(status="pass"))
     atomic_json(
         arm / "fit-rate-panel.json", dict(raw=raw, status="fail", mean_gain=0.44)
     )
     with pytest.raises(Catastrophe, match="screened case"):
         recheck_screened_cases(
-            SimpleNamespace(root=tmp_path), None, None, rates, 256, dict(raw=raw)
+            SimpleNamespace(root=tmp_path), None, None, rates, budget, dict(raw=raw)
         )
     stop = read(arm / "failure.json")
-    assert stop["step"] == 256 and stop["phase"] == "fit-rate-panel"
+    assert stop["step"] == budget and stop["phase"] == "fit-rate-panel"
 
 
 def test_measured_defaults_are_scoped_and_existing_runs_keep_their_rates(tmp_path):
@@ -1000,15 +1069,17 @@ def test_lr_search_follows_rising_critic_and_particle_edges_at_fixed_g(tmp_path,
     assert len(attempts) == len({tuple(r["rates"].values()) for r in attempts})
 
 
-def test_lr_search_reports_untested_edge_at_the_arm_budget(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("budget", "screen_updates"), [(3, 1), (64, 16)])
+def test_lr_search_reports_untested_edge_at_the_arm_budget(tmp_path, monkeypatch, budget, screen_updates):
     from types import SimpleNamespace
     from lumen_studio.study import cli
     reference = dict(g=.001,d=.01,particle=.03)
     def screen(outputs, cache, panels, rates, *args, **kwargs):
         return dict(status="pass", mean_gain=rates["d"])
     monkeypatch.setattr(cli,"train",screen)
-    assert next(cli.screened_rates(SimpleNamespace(root=tmp_path),None,None,reference,64,arm_budget=7))["d"]==.02
+    assert next(cli.screened_rates(SimpleNamespace(root=tmp_path),None,None,reference,budget,arm_budget=7))["d"]==.02
     coverage=read(tmp_path/"rate-search-coverage.json")
+    assert coverage["screen_updates"] == screen_updates
     assert coverage["status"]=="arm-budget" and dict(reference,d=.04) in coverage["untested"]
 
 
@@ -1048,3 +1119,55 @@ def test_interrupted_transaction_resumes_only_from_verified_checkpoints(tmp_path
     base.write_bytes(b"wrong base")
     with pytest.raises(ValueError, match="before recovery"):
         recover_pending(tmp_path, previous)
+
+
+@pytest.mark.parametrize("receipt", ["training-selection.json", "confirmation-selection.json", "outcome.json"])
+def test_stop_decision_precedes_calibration_and_reserved_confirmation(tmp_path, receipt):
+    from lumen_studio.study import cli
+
+    rates = dict(g=.001, d=.002, particle=.03)
+    arm = arm_path(tmp_path, rates)
+    atomic_json(arm / "fit/64.json", dict(status="pass", mean_gain=.8))
+    atomic_json(arm / "failure.json", dict(step=48))
+    atomic_json(tmp_path / receipt, dict(rates=rates, selected_step=64))
+    with pytest.raises(cli.Catastrophe, match="failure.json"):
+        select_checkpoint(tmp_path, rates, 64)
+    with pytest.raises(cli.Catastrophe, match="failure.json"):
+        cli.choose_for_confirmation(SimpleNamespace(root=tmp_path), None, {}, {"budget": 64}, None)
+
+
+@pytest.mark.parametrize("objective,initial", [
+    ("matched_intended_effect", dict(status="unmeasured", mean_gain=None)),
+    ("working_boss_score", dict(status="pass", objective="working_boss_score", objective_score=None)),
+])
+@pytest.mark.parametrize("final_status,final_score", [("pass", .5), ("pass", -.1), ("fail", None)])
+def test_confirmation_resumes_unanswered_panel_and_reuses_its_decision(
+        tmp_path, monkeypatch, objective, initial, final_status, final_score):
+    from dataclasses import asdict
+    from lumen_studio.study import cli
+    from lumen_studio_scoped.training import file_pin
+
+    path = tmp_path / "RAW.safetensors"
+    path.write_bytes(b"selected fixture")
+    raw = asdict(file_pin(path))
+    strength = dict(raw=raw, alpha=.5, profile="constant", sigmas=[1, 0], gains=[.5])
+    selection = dict(strength=strength, selected_step=64, rates=dict(g=.001, d=.002, particle=.03))
+    saved = dict(confirmation=dict(strength, **initial), **selection)
+    atomic_json(tmp_path / "outcome.json", saved)
+    outputs = SimpleNamespace(root=tmp_path, objective=objective)
+    final = dict(strength, status=final_status, mean_gain=final_score, objective=objective, objective_score=final_score)
+    calls = []
+    def measure(outputs_, cache, panels, chosen):
+        assert chosen == strength
+        calls.append(chosen)
+        return final
+    monkeypatch.setattr(cli, "confirm", measure)
+    for _ in range(2):
+        assert cli.confirm_reserved(outputs, None, {}, selection) == dict(saved, confirmation=final)
+    history, = (tmp_path / "confirmation-history").glob("*.json")
+    assert read(history) == saved
+    assert calls == [strength]
+    # The trainer and renderer must agree which setting passed, including on a cache hit.
+    atomic_json(tmp_path / "outcome.json", dict(saved, confirmation=dict(final, alpha=2)))
+    with pytest.raises(ValueError, match="confirmation differs"):
+        cli.confirm_reserved(outputs, None, {}, selection)

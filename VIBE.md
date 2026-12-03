@@ -428,6 +428,15 @@ continues from the strongest qualified saved FULL. It rechecks the original rate
 A confirmed split or other catastrophic defect stops the candidate before the
 next update. A checkpoint with an unresolved recheck is ineligible for selection.
 The full-budget check also applies when resuming a screened run from an older version.
+
+Each rate setting has its own `cursor.json` naming the last committed FULL.
+During an update, `pending-update.json` names the next FULL. A continuation
+recovers that FULL if it was published, or starts from the committed cursor if
+publication was interrupted. A request to measure an earlier step reads that
+step's retained RAW and leaves any later update for its continuation.
+An unanswered panel reading can be retried on the same RAW. A fully answered
+but ambiguous integrity verdict stays unmeasured.
+
 Fresh Final Boss fits include the exact watch-repair-shop prompt and seed that
 revealed a duplicated figure in training. Both fixed-rate and searched fits
 recheck those screening scenes. Previously frozen panels keep their original cases. It also checks
@@ -440,7 +449,7 @@ measurement is interrupted, a rerun checks the same selection. To reserve
 the selection while keeping held-out ON images unseen, use `--select-only`.
 Run the same command without that flag to confirm it.
 `outcome.json` records the resolved interval gains, cases and
-original RAW path. `status.json` records the result and an incomplete run's
+original RAW path. A retry fills missing held-out readings on the reserved RAW and strength. A changed confirmation preserves the previous receipt in `confirmation-history/`. A measured weak effect, a fully answered ambiguous structure check, or a failed panel keeps its recorded verdict. A rate arm with a recorded structural failure is ineligible at each later selection stage. `status.json` records the result and an incomplete run's
 exit reason. Rerun with the same directory and arguments to reuse recorded work.
 
 Open `leaderboard.md` in the run directory to compare matched images. Render a new prompt with the recorded RAW and confirmed strength.

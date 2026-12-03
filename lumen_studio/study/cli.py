@@ -13,13 +13,18 @@ from .outputs import Outputs, Unmeasured, read
 from .leaderboard import gallery
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, default_objective, selection_score
 from .reference import REFERENCES, compare_reference
+from .replay import check_confirmation_setting
 from .teachers import collect, validation_panels
 from .rate_search import DEFAULT_ARM_BUDGET, explore
 from .training import (
     Catastrophe,
+    arm_path,
+    check_failed_arm,
     confirm,
+    panel_needs_reading,
     rate_candidates,
     recheck_screened_cases,
+    screen_step,
     select_checkpoint,
     train,
     tune,
@@ -178,7 +183,7 @@ def screened_rates(outputs, cache, panels, reference, steps, schedule_horizon=No
     def coverage(status, best, factor, missing, unavailable, count):
         atomic_json(outputs.root / "rate-search-coverage.json", dict(
             algorithm="coordinate-log-v1", status=status, reference=reference, objective=objective,
-            screen_updates=steps//4, schedule_horizon=schedule_horizon or steps, alpha=1.0,
+            screen_updates=screen_step(steps), schedule_horizon=schedule_horizon or steps, alpha=1.0,
             panels=digest(panels["rates"]) if panels else None, arm_budget=arm_budget,
             measured_or_attempted=count, best=best, factor=factor, untested=missing, unmeasured=unavailable))
 
@@ -209,12 +214,14 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
     reservation = root / "confirmation-selection.json"
     if reservation.exists():
         reserved = read(reservation)
+        check_failed_arm(arm_path(root, reserved["rates"]))
         if not (root / "outcome.json").exists() and reserved["selected_step"] != plan["budget"]:
             raise ValueError("Earlier checkpoint already reserved for confirmation; start a fresh run")
         return reserved
     # Completed runs from earlier versions already bound their held-out selection.
     if (root / "outcome.json").exists():
         previous = read(root / "outcome.json")
+        check_failed_arm(arm_path(root, previous["rates"]))
         selection = {
             key: previous[key] for key in ("rates", "strength", "selected_step")
         }
@@ -225,6 +232,7 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
     training_selection = root / "training-selection.json"
     if training_selection.exists():
         frozen = read(training_selection)
+        check_failed_arm(arm_path(root, frozen["rates"]))
     else:
         steps = plan["budget"]
         failures = []
@@ -272,6 +280,37 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
     )
     atomic_json(reservation, selection)
     return selection
+
+
+def confirm_reserved(outputs, cache, panels, selection):
+    """Retry a missing held-out reading on its reserved setting. Measured decisions are final."""
+    from particle_sliders.candidate_failure import FileRecord
+
+    outcome = outputs.root / "outcome.json"
+    previous = None
+    if outcome.is_file():
+        previous = read(outcome)
+        raw = selection["strength"]["raw"]
+        if (any(previous[key] != value for key, value in selection.items())
+                or FileRecord.from_path(raw["path"]).sha256 != raw["sha256"]):
+            raise ValueError("Saved confirmation differs from its reserved selection")
+        panel = previous["confirmation"]
+        check_confirmation_setting(selection["strength"], panel)
+        missing_score = panel["status"] == "pass" and selection_score(panel, outputs.objective) is None
+        if not (missing_score or panel_needs_reading(panel)):
+            return previous
+    confirmation = confirm(outputs, cache, panels, selection["strength"])
+    check_confirmation_setting(selection["strength"], confirmation)
+    if previous is None:
+        measured = dict(vibe=outputs.concept, particlegan="0.12.0", selection="raw", ema_decay=None,
+                        teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)
+    else:
+        measured = dict(previous, confirmation=confirmation)
+        if previous == measured:
+            return previous
+        atomic_json(outputs.root / "confirmation-history" / f"{digest(previous)}.json", previous)
+    atomic_json(outcome, measured)
+    return measured
 
 
 def study_panels(spec, concept, root):
@@ -521,7 +560,6 @@ def run(args):
         selection = choose_for_confirmation(outputs, cache, panels, plan, args)
         if policy.exists():
             validate_calibration(root, selection["strength"], panels["steps"], outputs)
-        outcome = root / "outcome.json"
         if args.select_only:
             return dict(
                 status="selected",
@@ -534,28 +572,7 @@ def run(args):
                 integrity=selection["strength"]["status"],
                 alpha=selection["strength"]["alpha"],
             )
-        if outcome.exists():
-            measured = read(outcome)
-            if (
-                any(measured[key] != value for key, value in selection.items())
-                or FileRecord.from_path(selection["strength"]["raw"]["path"]).sha256
-                != selection["strength"]["raw"]["sha256"]
-            ):
-                raise ValueError(
-                    "Saved confirmation differs from its reserved selection"
-                )
-        else:
-            confirmation = confirm(outputs, cache, panels, selection["strength"])
-            measured = dict(
-                vibe=concept,
-                particlegan="0.12.0",
-                selection="raw",
-                ema_decay=None,
-                teacher_cache=cache.index["fingerprint"],
-                confirmation=confirmation,
-                **selection,
-            )
-            atomic_json(outcome, measured)
+        measured = confirm_reserved(outputs, cache, panels, selection)
         reference = None
         if profile.mode == "turbo" and concept.casefold() in REFERENCES:
             reference = compare_reference(concept, measured["confirmation"], config["effect"],
