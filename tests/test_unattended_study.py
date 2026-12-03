@@ -1152,10 +1152,15 @@ def test_confirmation_resumes_unanswered_panel_and_reuses_its_decision(
     raw = asdict(file_pin(path))
     strength = dict(raw=raw, alpha=.5, profile="constant", sigmas=[1, 0], gains=[.5])
     selection = dict(strength=strength, selected_step=64, rates=dict(g=.001, d=.002, particle=.03))
-    saved = dict(confirmation=dict(strength, **initial), **selection)
+    cases = [dict(prompt="held-out shore", seed=7), dict(prompt="held-out forest", seed=9)]
+    panels = dict(confirm=cases)
+    pairs = [dict(case=case, on=dict(integrity=dict(status="unmeasured")), gain=None) for case in cases]
+    saved = dict(confirmation=dict(strength, pairs=pairs, **initial), **selection)
     atomic_json(tmp_path / "outcome.json", saved)
     outputs = SimpleNamespace(root=tmp_path, objective=objective)
-    final = dict(strength, status=final_status, mean_gain=final_score, objective=objective, objective_score=final_score)
+    pairs = [dict(case=case, on=dict(integrity=dict(status=final_status)), gain=final_score) for case in cases]
+    final = dict(strength, pairs=pairs, status=final_status, mean_gain=final_score,
+                 objective=objective, objective_score=final_score)
     calls = []
     def measure(outputs_, cache, panels, chosen):
         assert chosen == strength
@@ -1163,11 +1168,39 @@ def test_confirmation_resumes_unanswered_panel_and_reuses_its_decision(
         return final
     monkeypatch.setattr(cli, "confirm", measure)
     for _ in range(2):
-        assert cli.confirm_reserved(outputs, None, {}, selection) == dict(saved, confirmation=final)
+        assert cli.confirm_reserved(outputs, None, panels, selection) == dict(saved, confirmation=final)
     history, = (tmp_path / "confirmation-history").glob("*.json")
     assert read(history) == saved
     assert calls == [strength]
     # The trainer and renderer must agree which setting passed, including on a cache hit.
     atomic_json(tmp_path / "outcome.json", dict(saved, confirmation=dict(final, alpha=2)))
     with pytest.raises(ValueError, match="confirmation differs"):
-        cli.confirm_reserved(outputs, None, {}, selection)
+        cli.confirm_reserved(outputs, None, panels, selection)
+
+
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("mismatch", ["calibration", "order", "off", "missing"])
+def test_confirmation_requires_the_frozen_holdout(cached, mismatch, tmp_path, monkeypatch):
+    from dataclasses import asdict
+    from lumen_studio.study import cli
+    from lumen_studio_scoped.training import file_pin
+
+    cases = [dict(prompt="beach", seed=7, off={"hash": "a"}), dict(prompt="forest", seed=9, off={"hash": "b"})]
+    wrong = {
+        "calibration": [dict(cases[0], prompt="alpha search"), cases[1]],
+        "order": cases[::-1],
+        "off": [dict(cases[0], off={"hash": "different"}), cases[1]],
+        "missing": cases[:1],
+    }[mismatch]
+    path = tmp_path / "weights"
+    path.write_bytes(b"fixture")
+    setting = dict(raw=asdict(file_pin(path)), alpha=1., profile="constant", gains=[1.], sigmas=[1., 0.])
+    selection = dict(strength=setting, selected_step=64)
+    panel = dict(setting, pairs=[dict(case=case) for case in wrong], status="pass", mean_gain=.9)
+    outcome = tmp_path / "outcome.json"
+    if cached:
+        atomic_json(outcome, dict(selection, confirmation=panel))
+    monkeypatch.setattr(cli, "confirm", lambda *_: panel)
+    with pytest.raises(ValueError, match="frozen confirmation cases"):
+        cli.confirm_reserved(SimpleNamespace(root=tmp_path), None, {"confirm": cases}, selection)
+    assert outcome.exists() == cached

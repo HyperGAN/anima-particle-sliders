@@ -295,12 +295,12 @@ def confirm_reserved(outputs, cache, panels, selection):
                 or FileRecord.from_path(raw["path"]).sha256 != raw["sha256"]):
             raise ValueError("Saved confirmation differs from its reserved selection")
         panel = previous["confirmation"]
-        check_confirmation_setting(selection["strength"], panel)
+        check_confirmation_setting(selection["strength"], panel, cases=panels["confirm"])
         missing_score = panel["status"] == "pass" and selection_score(panel, outputs.objective) is None
         if not (missing_score or panel_needs_reading(panel)):
             return previous
     confirmation = confirm(outputs, cache, panels, selection["strength"])
-    check_confirmation_setting(selection["strength"], confirmation)
+    check_confirmation_setting(selection["strength"], confirmation, cases=panels["confirm"])
     if previous is None:
         measured = dict(vibe=outputs.concept, particlegan="0.12.0", selection="raw", ema_decay=None,
                         teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)

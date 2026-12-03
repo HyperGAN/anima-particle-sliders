@@ -15,10 +15,12 @@ from .objectives import MATCHED_GAIN, selection_score
 from .outputs import read, sample_adapter
 
 
-def check_confirmation_setting(setting, confirmation):
-    """Study completion and rendering use the same RAW and sampler settings."""
+def check_confirmation_setting(setting, confirmation, *, cases=None):
+    """Match the reserved setting and, when verifying a study, its frozen held-out cases."""
     if any(confirmation[key] != setting[key] for key in ("raw", "alpha", "profile", "gains", "sigmas")):
         raise ValueError("Held-out confirmation differs from the reserved RAW or sampler settings")
+    if cases is not None and [pair.get("case") for pair in confirmation.get("pairs", [])] != cases:
+        raise ValueError("Held-out confirmation differs from the frozen confirmation cases")
 
 
 def qualified_strength(outcome):
