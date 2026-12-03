@@ -12,7 +12,7 @@ from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
 from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
-from .boss_targets import SCENE_LAYOUT
+from .boss_targets import BLENDED_SCENE_LAYOUT, SCENE_LAYOUT
 from .outputs import Unmeasured, read
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, selection_score
 from .scalar_search import search_constant, verify_search
@@ -42,7 +42,7 @@ def check_native_cache(runtime, cache, request):
                 prediction = runtime.predict(latent, row["timestep"], embedding)
                 if side == "neutral":
                     neutral = prediction
-                elif cache.index["identity"].get("layout") in ("final-boss/late-cues-v1", SCENE_LAYOUT):
+                elif cache.index["identity"].get("layout") in ("final-boss/late-cues-v1", BLENDED_SCENE_LAYOUT, SCENE_LAYOUT):
                     from .boss_targets import field_context, target_field
                     context = field_context(runtime, cache.index["identity"]["field_recipe"], cache.directory,
                                             row["row"], latent.shape[-2:])

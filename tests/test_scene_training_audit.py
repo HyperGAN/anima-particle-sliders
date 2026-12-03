@@ -20,12 +20,12 @@ def regime(monkeypatch):
     return regime
 
 
-def test_full_field_includes_explicit_cue_at_every_position():
-    from lumen_studio.study.boss_targets import field_context, target_field, SCENE_METHOD
+def test_legacy_full_field_includes_explicit_cue_at_every_position():
+    from lumen_studio.study.boss_targets import field_context, target_field, BLENDED_SCENE_METHOD
     runtime = SimpleNamespace(device="cpu", encode=lambda prompt: {"evening": 4.}[prompt],
                               predict=lambda latent, timestep, embedding: torch.full_like(latent, embedding))
     row = dict(selection={k: dict(output=dict(sha256=k)) for k in ("positive", "neutral")})
-    recipe = dict(method=SCENE_METHOD, rows={"positive": dict(neutral_sha256="neutral", explicit="evening")})
+    recipe = dict(method=BLENDED_SCENE_METHOD, rows={"positive": dict(neutral_sha256="neutral", explicit="evening")})
     context = field_context(runtime, recipe, None, row, (2, 2))
     before = torch.zeros(2, 2)
     after = torch.tensor([[.5, 1.], [1.5, 2.]])
@@ -38,6 +38,61 @@ def test_full_field_includes_explicit_cue_at_every_position():
     for position in (0, 9):
         result = target_field(runtime, dict(position=position, timestep=position, latent=before), before, after, context)
         torch.testing.assert_close(result, before, rtol=0, atol=1e-6)
+
+
+def test_resume_uses_the_target_recipe_that_produced_the_checkpoint(tmp_path, regime):
+    def freeze(where, layout):
+        atomic_json(where / "targets/index.json", {"identity": {"layout": layout}})
+    assert regime.training_targets(tmp_path) == (tmp_path, regime.SCENE_METHOD)
+    freeze(tmp_path, regime.BLENDED_SCENE_LAYOUT)
+    assert regime.training_targets(tmp_path) == (tmp_path, regime.BLENDED_SCENE_METHOD)
+    freeze(tmp_path, "final-boss/late-cues-v1")
+    migrated = tmp_path / regime.VERSION
+    assert regime.training_targets(tmp_path) == (migrated, regime.SCENE_METHOD)
+    freeze(migrated, regime.BLENDED_SCENE_LAYOUT)
+    assert regime.training_targets(tmp_path) == (migrated, regime.BLENDED_SCENE_METHOD)
+    freeze(migrated, regime.SCENE_LAYOUT)
+    assert regime.training_targets(tmp_path) == (migrated, regime.SCENE_METHOD)
+
+
+@pytest.mark.parametrize("edit_scale", [None, 4.5])
+def test_winning_image_prompt_and_seed_build_both_teaching_paths(tmp_path, edit_scale):
+    from contextlib import nullcontext
+    from lumen_studio.study.boss_targets import SCENE_METHOD, add_boss_scenes
+    from lumen_studio.model_profiles import TURBO
+    seed = 70001 + 104729
+    prompts = {"empty shop": 1.0, "marbles on the shop floor": 3.0}
+    def noise(actual_seed, width, height):
+        assert (actual_seed, width, height) == (seed, 512, 512)
+        return torch.zeros((2, 2))
+    runtime = SimpleNamespace(identity={"model": "fixture"}, device="cpu", sampling=TURBO,
+        mixer=SimpleNamespace(scales=lambda _: nullcontext()), noise=noise,
+        scheduler=lambda n: SimpleNamespace(timesteps=range(n)),
+        encode=lambda text: torch.tensor(prompts[text]),
+        predict=lambda latent, step, embedding: latent + step + embedding,
+        step=lambda scheduler, velocity, timestep, latent: latent + velocity)
+    def image(side):
+        path = tmp_path / side
+        path.write_bytes(side.encode())
+        return {"path": str(path), "sha256": file_hash(path)}
+    scene = dict(neutral="empty shop", positive="marbles on the shop floor",
+                 explicit="an unjudged cue from an older prompt plan", seed=seed,
+                 neutral_image=image("off"), positive_image=image("winner"))
+    cache = add_boss_scenes(runtime, None, tmp_path / "targets", {"shop": scene},
+                            whole_scene=True, variation="marbles", edit_scale=edit_scale)
+    recipe = cache.index["identity"]["field_recipe"]
+    assert recipe["method"] == SCENE_METHOD and "explicit" not in next(iter(recipe["rows"].values()))
+    assert len(cache) == 2 * TURBO.steps
+    assert training.check_native_cache(runtime, cache, {
+        "model_identity": runtime.identity, "cache_fingerprint": cache.index["fingerprint"], "response_shape": [2, 2],
+    })
+    for record in cache:
+        assert record["row"]["selection"]["positive"]["output"] == dict(
+            scene["positive_image"], prompt=scene["positive"], seed=seed)
+        off = runtime.predict(record["latent"], record["timestep"], prompts[scene["neutral"]])
+        winner = runtime.predict(record["latent"], record["timestep"], prompts[scene["positive"]])
+        assert torch.equal(record["neutral"], off)
+        assert torch.equal(record["positive"], off + (winner - off) * (edit_scale or 1))
 
 
 def test_unmeasured_off_never_scores_and_requested_lighting_is_allowed(regime, tmp_path):
@@ -414,7 +469,9 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
         return dict(on=on, original=.1, boss=.9, candidate_structure="fail" if group in failed else "pass",
                     baseline_structure="pass", quality=1., matched=1., case=0. if group in failed else 1.)
     monkeypatch.setattr(regime.SceneReader, "measure", measure)
-    def targets(runtime, parent, destination, teachers, *, variation, whole_scene, edit_scale):
+    def targets(runtime, parent, destination, teachers, *, variation, whole_scene, edit_scale, scene_method):
+        assert scene_method == regime.SCENE_METHOD and teachers["kitchen"]["positive"] == "evening kitchen"
+        assert teachers["kitchen"]["seed"] == base["seed"]
         assert whole_scene and list(teachers) == ["kitchen"] and edit_scale == profile.cfg
         return "scene targets"
     monkeypatch.setattr(regime, "add_boss_scenes", targets)

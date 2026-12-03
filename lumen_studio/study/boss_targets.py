@@ -14,7 +14,9 @@ from ..model_profiles import sampling
 from ..contracts import atomic_json, digest, file_hash
 
 
-SCENE_METHOD = "whole-scene-all-cues-v1"
+BLENDED_SCENE_METHOD = "whole-scene-all-cues-v1"
+BLENDED_SCENE_LAYOUT = "vibe/" + BLENDED_SCENE_METHOD
+SCENE_METHOD = "winning-prompt-v1"
 SCENE_LAYOUT = "vibe/" + SCENE_METHOD
 
 
@@ -48,10 +50,10 @@ def field_context(runtime, recipe, directory, row, shape):
         entry is None
         or entry["neutral_sha256"] != selected["neutral"]["output"]["sha256"]
     ):
-        raise ValueError(
-            "This Final Boss field recipe has no matte and explicit cue for the selected image pair"
-        )
+        raise ValueError("The target recipe does not match the selected image pair")
     if recipe.get("method") == SCENE_METHOD:
+        return None, None, None, recipe.get("edit_scale")
+    if recipe.get("method") == BLENDED_SCENE_METHOD:
         return None, runtime.encode(entry["explicit"]), None, recipe.get("edit_scale")
     path = directory / entry["matte"]
     if (
@@ -74,12 +76,14 @@ def field_context(runtime, recipe, directory, row, shape):
 def target_field(runtime, record, neutral, positive, context):
     weight, embedding, reference, edit_scale = context
     cue = None
-    if weight is None or record.get("step_index", record["position"]) * 10 >= 7 * sampling(runtime).steps:
+    if embedding is not None and (
+        weight is None or record.get("step_index", record["position"]) * 10 >= 7 * sampling(runtime).steps
+    ):
         cue = runtime.predict(
             record["latent"].to(runtime.device), record["timestep"], embedding
         )
     if weight is None:
-        target = positive.lerp(cue, 0.35)
+        target = positive if cue is None else positive.lerp(cue, 0.35)
         if edit_scale is None:
             return target
         # Guidance multiplies the conditional edit by CFG when the path is sampled, so the raw
@@ -423,20 +427,25 @@ def quiet_boss_background(runtime, parent, destination, floor, dose=1.0):
 
 @torch.no_grad()
 def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, whole_scene=False,
-                    edit_scale=None):
-    """Derive a late-cues cache that teaches further scenes beside the parent's.
+                    edit_scale=None, scene_method=SCENE_METHOD):
+    """Build a cache from selected image pairs or extend the parent's frozen recipe.
 
     With no parent, ``scenes`` are the whole teaching set of a new ``variation``.
 
     ``edit_scale`` multiplies the taught edit of a new whole-scene set. A guided sampler uses its CFG.
 
     ``scenes`` maps a new scene id to its ``neutral`` and ``positive`` prompts, its
-    ``explicit`` cue prompt, ``seed``, the rendered ``neutral_image`` and
-    ``positive_image`` records and the ``matte`` file of the neutral character. The
-    field recipe is the parent's. Every parent scene is regenerated through the
+    ``seed``, and the rendered ``neutral_image`` and ``positive_image`` records.
+    Blended recipes also require the archived ``explicit`` prompt, and masked
+    recipes require the neutral character's ``matte``. When extending a parent,
+    its field recipe is inherited. Every parent scene is regenerated through the
     same code and must equal the parent tensors before anything is written.
     """
-    layout = SCENE_LAYOUT if whole_scene else "final-boss/late-cues-v1"
+    if whole_scene and parent is not None:
+        scene_method = parent.index["identity"]["field_recipe"]["method"]
+    if whole_scene and scene_method not in (SCENE_METHOD, BLENDED_SCENE_METHOD):
+        raise ValueError(f"Unknown whole-scene teacher target: {scene_method}")
+    layout = "vibe/" + scene_method if whole_scene else "final-boss/late-cues-v1"
     if parent is None:
         if not variation:
             raise ValueError("A new teaching set names its variation")
@@ -449,7 +458,7 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
             steps=sampling(runtime).steps,
             cfg=sampling(runtime).cfg,
             layout=layout,
-            field_recipe=dict(method=SCENE_METHOD if whole_scene else "late-cues-v1", rows={}),
+            field_recipe=dict(method=scene_method if whole_scene else "late-cues-v1", rows={}),
         )
         if edit_scale is not None:
             if not whole_scene or not math.isfinite(edit_scale) or edit_scale <= 0:
@@ -476,10 +485,10 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
                 raise ValueError(f"The {side} image of {name} differs from its record")
         if scene["positive_image"]["sha256"] in recipe["rows"] or Path(name).name != name:
             raise ValueError(f"Scene {name} repeats a teacher image or is not a plain name")
-        recipe["rows"][scene["positive_image"]["sha256"]] = dict(
-            neutral_sha256=scene["neutral_image"]["sha256"],
-            explicit=scene["explicit"],
-        )
+        entry = dict(neutral_sha256=scene["neutral_image"]["sha256"])
+        if recipe["method"] != SCENE_METHOD:
+            entry["explicit"] = scene["explicit"]
+        recipe["rows"][scene["positive_image"]["sha256"]] = entry
         if not whole_scene:
             matte = Path(scene["matte"])
             mattes[name] = matte.read_bytes()
@@ -488,7 +497,7 @@ def add_boss_scenes(runtime, parent, destination, scenes, *, variation=None, who
         identity,
         field_recipe=recipe,
         added_scenes=dict(
-            schema=SCENE_METHOD if whole_scene else "final-boss-added-scenes-v1",
+            schema=scene_method if whole_scene else "final-boss-added-scenes-v1",
             parent_cache=parent and parent.index["fingerprint"],
             rows=sorted(scenes),
         ),

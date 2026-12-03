@@ -27,7 +27,7 @@ change depends on it. Read the neutral caption on its own and remove any hints o
 
 STYLE_GUIDANCE = """The supplied training_style describes the image medium this checkpoint renders well.
 Put explicit visual cues for that medium near the start of each standalone caption. Keep the same
-medium cues in the neutral, positive and explicit prompts of a matched scene unless the idea itself
+medium cues in the neutral and positive prompts of a matched scene unless the idea itself
 changes them. Prefer a compatible medium that does not show the idea when the preferred style would
 already express it in the neutral. In that case apply only the requested style change in the treatments.
 Use the training_style only as visual direction for the images."""
@@ -49,19 +49,18 @@ Then art-direct three genuinely different ways the idea could manifest in that s
 Keep the same shot across each matched pair. Use the same words in the same order for the
 camera, composition, subject identity and count, geometry, props and their positions, unless
 the requested idea changes one of those features. Copy those concrete anchors from the
-neutral prompt into each positive and explicit caption. Vary the requested effect itself.
+neutral prompt into each candidate caption. Vary the requested effect itself.
 For a role, replace the ordinary outfit, props or action in the same caption. Depict one
 version of the same person in the same shot.
 For lighting edits keep the room, camera and objects fixed and replace the illumination.
 Choose varied locations and compositions across independent scenes. Vary the visual
 idea itself across candidates; mere synonyms make bad training data. Write every prompt in
 full as a standalone image caption. Be concise enough for the native text encoder, roughly
-25–65 words per prompt. Each candidate also needs a standalone explicit cue for training:
-intensify its defining visual details while retaining that same interpretation and scene.
+25–65 words per prompt. If a candidate wins, its exact render caption and seed are used for training.
 
 Return a JSON object with a scenes array. Each scene has id, neutral, and treatments.
-Echo each supplied id once. Each treatments array has exactly three objects with positive
-(the complete render prompt) and explicit (the complete stronger training cue) strings."""
+Echo each supplied id once. Each treatments array has exactly three objects, each with one
+positive string containing the complete render prompt."""
 
 
 def request_batch(writer, inputs, *, provider=None):
@@ -99,7 +98,7 @@ def request_batch(writer, inputs, *, provider=None):
     return model if isinstance(model, str) and model else writer["model"], json.loads(content)
 
 
-def validate_rows(reply, anchors, *, teaching=True):
+def validate_rows(reply, anchors, *, teaching=True, legacy_cues=False):
     rows = reply.get("scenes") if isinstance(reply, dict) else None
     if not isinstance(rows, list) or len(rows) != len(anchors):
         raise ValueError("The writer must return one scene for every supplied ID")
@@ -123,7 +122,10 @@ def validate_rows(reply, anchors, *, teaching=True):
         treatments = row.get("treatments")
         if not isinstance(treatments, list) or len(treatments) != 3:
             raise ValueError("Each scene needs three treatments")
-        options = [dict(positive=prompt(t, "positive"), explicit=prompt(t, "explicit")) for t in treatments]
+        options = [dict(positive=prompt(t, "positive")) for t in treatments]
+        if legacy_cues:
+            for option, treatment in zip(options, treatments):
+                option["explicit"] = prompt(treatment, "explicit")
         captions = [neutral, *(t["positive"] for t in options)]
         if len({" ".join(s.casefold().split()) for s in captions}) != len(captions):
             raise ValueError("A scene repeated a render prompt")
@@ -156,13 +158,13 @@ def distinct_baselines(rows, used):
     return rows
 
 
-def generate_batch(writer, inputs, ask, *, used=()):
+def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False):
     request = inputs
     for attempt in range(3):
         reply = None
         try:
             model, reply = ask(writer, request)
-            rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching")
+            rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching", legacy_cues=legacy_cues)
             return dict(model=model, scenes=check_new_captions(distinct_baselines(rows, used), inputs["idea"], used))
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
@@ -221,7 +223,7 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
             grid = library.spec(vibe, version=version)
             if version == library.LEGACY_WRITER_VERSION:
                 # Reuse the exact authored text, including when Studio copies a run to a new job.
-                validate_rows({"scenes": saved["teaching"]}, grid["teaching"])
+                validate_rows({"scenes": saved["teaching"]}, grid["teaching"], legacy_cues=True)
                 for base, row in zip(grid["teaching"], saved["teaching"], strict=True):
                     base.update(neutral=row["neutral"], treatments=row["treatments"])
                 grid["prompt_writer"] = saved["prompt_writer"]
@@ -229,7 +231,7 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
             elif version in library.SCENE_WRITER_VERSIONS:
                 for group in ("teaching", "search", "ranking", "watched", "confirmation"):
                     for anchor, row in zip(grid[group], validate_rows({"scenes": saved[group]}, grid[group],
-                                            teaching=group == "teaching"), strict=True):
+                                            teaching=group == "teaching", legacy_cues=version != library.WRITER_VERSION), strict=True):
                         anchor.update(row)
                 grid["prompt_writer"] = saved["prompt_writer"]
                 grid["teaching_sha256"] = digest(grid["teaching"])
@@ -342,9 +344,9 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
             if receipt.is_file():
                 batch = json.loads(receipt.read_bytes())
             else:
-                batch = generate_batch(settings, inputs, ask, used=used)
+                batch = generate_batch(settings, inputs, ask, used=used, legacy_cues=version != library.WRITER_VERSION)
                 atomic_json(receipt, batch)
-            rows = distinct_baselines(validate_rows(batch, anchors, teaching=teaching), used)
+            rows = distinct_baselines(validate_rows(batch, anchors, teaching=teaching, legacy_cues=version != library.WRITER_VERSION), used)
             for scene, written in zip(group, rows, strict=True):
                 scene.update(written)
                 previous_neutrals.append(written["neutral"])
