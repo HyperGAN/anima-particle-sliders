@@ -52,6 +52,7 @@ def test_writes_all_prompts_and_continues_from_last_good_batch(writer, tmp_path,
     assert grid["prompt_writer"]["served_models"] == ["served-model"]
     assert len(grid["teaching"]) == 24 and len(grid["confirmation"]) == 16
     for s in grid["teaching"]:
+        assert all(set(t) == {"positive"} for t in s["treatments"])
         assert s["neutral"] == f"an empty vessel at {s['id']}"
         assert [t["positive"] for t in s["treatments"]] == [f"{s['id']} concept {n}" for n in range(3)]
     copied = tmp_path / "continued-job"
@@ -215,7 +216,7 @@ def test_injected_provider_supplies_writer_and_image_judges(writer, tmp_path, mo
 
 
 @pytest.mark.parametrize("field,value", [
-    ("explicit", "a neutral scene"), ("explicit", "I cannot help with that."),
+    ("positive", "a neutral scene"), ("positive", "I cannot help with that."),
     ("neutral", "a street in impossible moonlight"),
 ])
 def test_writer_rejects_leaking_refused_and_repeated_captions(writer, field, value):

@@ -27,8 +27,8 @@ def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE
         row["chosen"] = None
         prior = retained.get(row["scene"])
         eligible = [o for o in row["options"] if qualifies(o, minimum_score) and (
-            prior is None or (prior["seed"], prior["positive"], prior["explicit"])
-            == (row["seed"], o["positive"], o["explicit"])
+            prior is None or (prior["seed"], prior["positive"], prior.get("explicit"))
+            == (row["seed"], o["positive"], o.get("explicit"))
         )]
         if eligible:
             ranked.append((row, max(eligible, key=lambda o: o["boss"])))
@@ -41,10 +41,13 @@ def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE
         neutral = row["neutral"]
         row["chosen"] = option["positive"]
         kept[name] = dict(
-            neutral=scenes[name]["neutral"], positive=option["positive"], explicit=option["explicit"],
+            neutral=scenes[name]["neutral"], positive=option["positive"],
             seed=row["seed"], framing=row["framing"], boss=option["boss"], case=option.get("case"),
             neutral_image={k: neutral[k] for k in ("path", "sha256")},
             positive_image={k: option["image"][k] for k in ("path", "sha256")})
+        if "explicit" in option:
+            # Preserve exact historical receipts for frozen caches.
+            kept[name]["explicit"] = option["explicit"]
         if len(kept) == limit:
             break
     if any(kept.get(name) != pair for name, pair in retained.items()):

@@ -16,7 +16,9 @@ sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.model_profiles import sampling
 from lumen_studio.particles import ParticleAdapter
-from lumen_studio.study.boss_targets import SCENE_LAYOUT, add_boss_scenes
+from lumen_studio.study.boss_targets import (
+    BLENDED_SCENE_LAYOUT, BLENDED_SCENE_METHOD, SCENE_LAYOUT, SCENE_METHOD, add_boss_scenes,
+)
 from lumen_studio.study.judge import StudyJudge, provider_identity
 from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
@@ -556,6 +558,21 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                                          damaged_strengths=found["damaged_strengths"]), unit=unit)
 
 
+def training_targets(root):
+    """Resume the recipe bound to frozen weights; a run without targets uses its winners."""
+    migrated = root / VERSION
+    directory = migrated if (migrated / "targets/index.json").is_file() else root
+    index = directory / "targets/index.json"
+    if index.is_file():
+        layout = read(index)["identity"]["layout"]
+        if layout == BLENDED_SCENE_LAYOUT:
+            return directory, BLENDED_SCENE_METHOD
+        if layout != SCENE_LAYOUT:
+            # Preserve the original masked cache beside the newer whole-scene fit.
+            directory = migrated
+    return directory, SCENE_METHOD
+
+
 def run(root, vibe, provider=None, *, verify_saved=False):
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
@@ -591,6 +608,9 @@ def run(root, vibe, provider=None, *, verify_saved=False):
         raise ValueError("Choose a fresh run directory for the non-Turbo model")
     if not model_receipt.exists():
         atomic_json(model_receipt, model)
+    training_root, scene_method = training_targets(root)
+    built = training_root / "targets/index.json"
+    atomic_json(root / "teacher-target.json", {"method": scene_method})
     spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
@@ -618,13 +638,6 @@ def run(root, vibe, provider=None, *, verify_saved=False):
 
         reader = SceneReader(out, asked, rewrite_off=rewrite_off)
         with ThreadPoolExecutor(24) as pool:
-            # A legacy FULL cannot resume on changed target tensors. Keep the old arm available for replay.
-            training_root = root
-            target_index = root / "targets" / "index.json"
-            if ((root / VERSION / "targets/index.json").is_file()
-                    or target_index.exists() and read(target_index)["identity"]["layout"] != SCENE_LAYOUT):
-                training_root = root / VERSION
-            built = training_root / "targets" / "index.json"
             if verify_saved:
                 saved = read(root / "result.json")
                 step, rates = saved["updates"], saved["rates"]
@@ -675,7 +688,7 @@ def run(root, vibe, provider=None, *, verify_saved=False):
                 edit_scale = profile.cfg if (profile.cfg != 1 and os.environ.get("ANIMA_REGIME_GUIDED_TARGETS") != "0") else None
             cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
                                     variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
-                                    whole_scene=True, **({} if edit_scale is None else {"edit_scale": edit_scale}))
+                                    whole_scene=True, scene_method=scene_method, **({} if edit_scale is None else {"edit_scale": edit_scale}))
             # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
             unit = 1 / (edit_scale or 1)
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,

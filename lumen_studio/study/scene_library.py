@@ -76,8 +76,8 @@ CHARACTER_VERSION = "literal-v1"
 PHRASE_VERSION = "literal-scene-v2"
 LEGACY_WRITER_VERSION = "anima-writer-v1"
 SCENE_WRITER_V2 = "anima-scene-writer-v2"
-WRITER_VERSION = "anima-scene-writer-v3"
-SCENE_WRITER_VERSIONS = (SCENE_WRITER_V2, WRITER_VERSION)
+WRITER_VERSION = "anima-scene-writer-v4"
+SCENE_WRITER_VERSIONS = (SCENE_WRITER_V2, "anima-scene-writer-v3", WRITER_VERSION)
 CHARACTER_PROFILE_FRAMINGS = (
     "three-quarter waist-up portrait", "half-body portrait", "side-profile chest-up portrait",
     "full-length portrait", "seated medium portrait",
