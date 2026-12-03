@@ -110,5 +110,5 @@ def test_candidate_native_dependencies_preserve_the_current_model_cohort():
                        if Requirement(dep).name == 'particle-sliders-core']
     assert candidate_core != core
     assert core in (ROOT / 'requirements-comfy.txt').read_text().splitlines()
-    assert default['project']['version'] == '0.4.1'
+    assert default['project']['version'] == '0.5.0'
     assert candidate['project']['version'] == '0.4.0a1'

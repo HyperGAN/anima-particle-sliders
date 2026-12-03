@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/HyperGAN/particle-sliders",
-  "commit": "f9418834c71c65f85ccddfd9ba501d3741882cbb",
+  "commit": "317e0c1c1a234db5d440ab3fad97f50b62e0a04b",
   "subdirectory": "packages/particle-sliders-core",
   "package": "particle-sliders-core",
-  "version": "0.15.3",
+  "version": "0.16.0",
   "import": "particle_sliders",
   "entry_point": "winning_formulation",
   "architecture_id": "gmix"

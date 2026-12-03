@@ -76,7 +76,7 @@ def main():
     assert core['package']=='particle-sliders-core' and core['import']=='particle_sliders'
     from lumen_studio.core_source import COMMIT, verify_core
     verify_core()
-    assert core['commit'] == COMMIT and core['version'] == '0.15.3'
+    assert core['commit'] == COMMIT and core['version'] == '0.16.0'
     import particle_sliders
     assert particle_sliders.winning_formulation().architecture_id==core['architecture_id']
     # Released gmix weights retain the original training source. The release

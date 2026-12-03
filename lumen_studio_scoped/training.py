@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 
 import torch
+from particlegan.recipes import DEFAULT_RECIPE
 from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
@@ -38,7 +39,7 @@ def source_record(path):
 
 
 def source_identity():
-    # The old full core closure is independently enforced by verify_core().
+    # verify_core() independently checks the complete installed core.
     from lumen_studio import particles, engine_training, response_binding
     from particle_sliders import backends, engine, lifecycle
     return {name: source_record(module.__file__) for name, module in (
@@ -272,7 +273,7 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset="bispf_optimized"):
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -288,7 +289,7 @@ class FreshTrainer(EngineTrainer):
                 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                        or not math.isfinite(x) or x <= 0 for x in (response_scale, sigma))):
             raise ValueError('invalid explicit new-profile construction options')
-        if preset not in ("empf", "bispf_optimized"):
+        if preset not in (DEFAULT_RECIPE, "empf", "bispf_optimized"):
             raise ValueError("unsupported Anima training preset")
         self.directory = Path(directory).absolute()
         if self.directory.exists():
@@ -300,7 +301,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        verify_core()  # Exact original core guard; no release/source-profile relaxation.
+        verify_core()
         self.sources = source_identity()
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
@@ -366,7 +367,7 @@ class FreshTrainer(EngineTrainer):
             # This is the first optimizer construction, after fresh scoped init.
             self.game = ConditionalParticleGAN(self.backend, self.responses, critic,
                 particles=self.adapter.particles, preset=preset,
-                optimizer_dense_profile='recipe' if preset == 'empf' else 'auto',
+                optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
                 sampling='balanced', recipe_overrides=learning_rates)

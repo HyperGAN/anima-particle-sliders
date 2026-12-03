@@ -1,4 +1,4 @@
-"""Explicit ParticleGAN 0.12.0 learning rates shared by the API and configured sessions."""
+"""Explicit ParticleGAN learning rates shared by the API and configured sessions."""
 import math
 
 
