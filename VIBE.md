@@ -1,6 +1,6 @@
 # Learn a vibe from successful image contexts
 
-To train a slider end to end on ParticleGAN 0.12.0, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
+To train a slider end to end on ParticleGAN 0.16.0, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
 
 The opt-in `anima-vibe --vibe` path collects training data using frozen
 Anima and an image-capable Jev judge. Each round retains successful scenes
@@ -304,7 +304,7 @@ The audited weights remain local.
 ## Unattended native training
 
 The `anima-vibe-train` command collects matched teacher images, prepares frozen
-targets, trains a stock EMPF adapter and confirms a saved RAW on held-out
+targets, trains with the stock Unified v17 recipe and confirms a saved RAW on held-out
 prompts. The bundled scene file contains Final Boss, 1990s anime and Visually
 appealing character. For another phrase, the default command authors teaching prompts and
 independent validation panels in the run's `phrase/` directory. An explicitly supplied
@@ -367,15 +367,14 @@ validation score leaves the matched mean unmeasured, and the script still acts
 on confirmed structural defects. Decisions and rejected images are saved with
 the run.
 
-For a bundled concept with a confirmed recipe, the ordinary command uses its
-measured G, D and particle rates and its selected update count first. Fresh Final Boss fits start at the released RAW192 rates and 192-update schedule. The failed RAW128 recipe remains available in the registry for replay. Other shorter
-runs keep the 256-update optimizer schedule used in qualification. Set
-`--steps 256` to compare the four original checkpoints again. If the default
-fit fails during training selection,
-the ordinary command searches alternative rates automatically. Explicit rates
-request a fixed fit unless `--search-rates` is supplied. A resumed run keeps the rates recorded with
-its existing checkpoints. `--g-lr`, `--d-lr` and `--particle-lr` override
-the corresponding rate. [Measured native recipes](configs/anima/study-recipes.json).
+Fresh runs start with Unified v17's upstream generator, critic, and particle
+rates. The bundled study keeps its update budgets and held-out cases. If the
+initial fit fails during training selection, the command searches alternative
+rates automatically. Override a rate with `--g-lr`, `--d-lr` or `--particle-lr`.
+Explicit rates request a fixed fit unless you also pass `--search-rates`. A
+resume uses the recorded rates and matching runtime. Start a fresh output
+directory when switching formulations.
+[Measured native recipes from earlier runs](configs/anima/study-recipes.json).
 
 ### Original measured settings on ParticleGAN 0.12.0
 

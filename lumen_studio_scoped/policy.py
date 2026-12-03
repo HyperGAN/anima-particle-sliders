@@ -1,6 +1,6 @@
-"""Explicit opt-in fresh-components policy; Source-only, not executed.
+"""Explicit opt-in fresh-components policy for current Anima training.
 
-Use the already admitted public ParticleGAN 0.12.0 API, not a runtime/core upgrade.
+Use the admitted public ParticleGAN 0.16.0 initializer.
 Only down matrices receive host-scale QR; declared banks receive R2Normal.
 Every other owned parameter is explicitly KEEP.  Original model modules,
 Parameter objects, forward methods and optimizer ownership remain untouched.
@@ -18,9 +18,9 @@ import torch
 from torch import nn
 from particlegan import init as pg_init
 
-INIT_SHA256 = "3534ff23efa413cdf8b4125b91e0d30671d873b3e2958547d4e744b750454b9b"
-SCHEMA = "product-owned-ParticleGAN 0.12.0-downQR-bankR2-KEEP-fresh-initialization-v1"
-MARKER = "_fresh_ParticleGAN 0.12.0_initialization_receipt_sha256"
+INIT_SHA256 = "251dd041951c579a82bcaa5f8c83ba1e465e89abb99a939a153f753c314dddfc"
+SCHEMA = "product-owned-ParticleGAN 0.16.0-downQR-bankR2-KEEP-fresh-initialization-v1"
+MARKER = "_fresh_ParticleGAN 0.16.0_initialization_receipt_sha256"
 POLICIES = {"anima": "anima-fresh-downQR-sqrt5-bankR2std1-otherKEEP-v1"}
 
 
@@ -132,8 +132,8 @@ def initialize(product, adapter, critic, *, construction, options, seed, source_
             or not isinstance(optimizers, (tuple, list)) or len(optimizers) != 0 or type(seed) is not int or not 0 <= seed < 2**63
             or not isinstance(source_identity, dict) or not source_identity):
         raise ValueError("truthful fresh construction before optimizers required; resume/inference never initialize")
-    if metadata.version("particlegan") != "0.12.0" or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
-        raise ValueError("exact already admitted ParticleGAN 0.12.0 initializer Source required")
+    if metadata.version("particlegan") != "0.16.0" or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
+        raise ValueError("exact ParticleGAN 0.16.0 initializer source required")
     rows = policies(product, adapter, critic, particles=particles, iris_profile=iris_profile)
     policy = POLICIES[product]
     before = [tensor_sha(row["parameter"]) for row in rows]

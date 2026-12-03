@@ -1,18 +1,18 @@
 # Anima image sessions
 
-Anima 0.4.1 installs core 0.15.3 and ParticleGAN 0.12.0. The registered
+Anima 0.5.0 installs core 0.16.0 and ParticleGAN 0.16.0. The registered
 `anima` backend is CPU-only and supports training and numerical response.
 The separately admitted native training API is
 `lumen_studio.engine_training.EngineTrainer`.
 
 Both entry points accept positive `lr`, `d_lr_mult` and `prior_lr_mult`.
-Omitted rates use the existing explicit `bispf_optimized` recipe. The
+Omitted rates use the upstream Unified v17 recipe. The
 resolved recipe and runtime source are included in checkpoint identity.
 Use `ema_decay=None` in common session options and select RAW for inference.
 
-The shared core also exposes EMPF as an explicit preset for clients such as
-Nova. For exact replay of packets created before that core update, use the
-[initial ParticleGAN 0.11.1 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/5ab590b30d17423652ff851fd1d8246cc364df89).
+For exact continuation of older packets, use their original source and dependency
+pins. See the [ParticleGAN 0.12.0 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/c927dfb3cb0ce6bfcf8e3c707ae8eaebf8fd0630)
+and [initial ParticleGAN 0.11.1 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/5ab590b30d17423652ff851fd1d8246cc364df89).
 
 See [scoped initialization](docs/explicit-fresh-initialization.md) for fresh
 runs and exact resume. Earlier artifacts use their original checkout and

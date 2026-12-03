@@ -387,7 +387,7 @@ def test_late_split_on_a_previously_screened_case_stops_promotion(tmp_path, budg
     assert stop["step"] == budget and stop["phase"] == "fit-rate-panel"
 
 
-def test_measured_defaults_are_scoped_and_existing_runs_keep_their_rates(tmp_path):
+def test_stock_defaults_and_existing_run_rates(tmp_path):
     from lumen_studio.study.cli import arguments, training_plan, REFERENCE
 
     args = arguments(
@@ -396,7 +396,7 @@ def test_measured_defaults_are_scoped_and_existing_runs_keep_their_rates(tmp_pat
     config = json.loads(args.spec.read_text())["concepts"]["1990s anime"]
     plan = training_plan(args, tmp_path, "1990s anime", config)
     chosen = dict(g=0.000375, d=0.018, particle=0.03)
-    assert plan == dict(rates=chosen, budget=192, horizon=256)
+    assert plan == dict(rates=REFERENCE, budget=192, horizon=256)
     assert training_plan(
         args, tmp_path, "1990s anime", config | {"different": True}
     ) == dict(rates=REFERENCE, budget=256, horizon=256)
@@ -414,6 +414,20 @@ def test_measured_defaults_are_scoped_and_existing_runs_keep_their_rates(tmp_pat
     )
     args.steps = 64
     assert training_plan(args, tmp_path, "1990s anime", config)["budget"] == 64
+
+
+def test_study_keeps_previous_runtime_state_when_reopened(tmp_path, capsys):
+    from lumen_studio.study.cli import main
+
+    old_config = tmp_path / "data-config.json"
+    old_status = tmp_path / "status.json"
+    old_config.write_text('{"schema":"anima-stock-empf-study-v2"}\n')
+    old_status.write_text('{"status":"confirmed"}\n')
+    before = old_config.read_bytes(), old_status.read_bytes()
+    result = main(["--vibe", "Final Boss", "--model-dir", ".", "--out", str(tmp_path)])
+    assert result == 2
+    assert "original runtime" in json.loads(capsys.readouterr().out)["reason"]
+    assert (old_config.read_bytes(), old_status.read_bytes()) == before
 
 
 def test_default_falls_back_lazily_and_explicit_rate_remains_fixed(monkeypatch):
@@ -705,8 +719,11 @@ def test_selection_only_keeps_heldout_unconsumed_and_preserves_existing_status(
 
 
 def test_bundled_recipes_bind_the_confirmed_budgets_and_holdouts(tmp_path):
+    from particlegan import get_recipe
     from lumen_studio.study.cli import arguments, study_panels, training_plan
 
+    recipe = get_recipe()
+    stock = dict(g=recipe.lr, d=recipe.lr * recipe.d_lr_mult, particle=recipe.lr * recipe.prior_lr_mult)
     for title, budget in (
         ("Final Boss", 192),
         ("1990s anime", 192),
@@ -717,9 +734,8 @@ def test_bundled_recipes_bind_the_confirmed_budgets_and_holdouts(tmp_path):
         measured = read(args.spec.with_name("study-recipes.json"))["concepts"][title]
         plan = training_plan(args, tmp_path, title, spec["concepts"][title])
         start = measured.get("fresh_training", measured)
-        assert plan == {"rates": start["rates"], "budget": budget, "horizon": start.get("horizon", 256)}
+        assert plan == {"rates": stock, "budget": budget, "horizon": start.get("horizon", 256)}
         if title == "Final Boss":
-            assert plan == dict(rates={"g": 0.00075, "d": 0.009, "particle": 0.03}, budget=192, horizon=192)
             old = tmp_path / "failed"
             atomic_json(old / "training-config.json", dict(rates=measured["rates"], max_updates=128, horizon=256))
             assert training_plan(args, old, title, spec["concepts"][title]) == dict(

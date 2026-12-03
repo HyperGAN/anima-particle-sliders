@@ -4,8 +4,9 @@
 
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
-Install Anima 0.4.1 from this checkout to use Particle Sliders core 0.15.3
-and ParticleGAN 0.12.0. New sessions use `ema_decay=None` and RAW
+Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.16.0
+and ParticleGAN 0.16.0. Fresh training uses stock Unified v17. Sessions use
+`ema_decay=None` and RAW
 training, evaluation, export and inference.
 
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.

@@ -6,13 +6,13 @@ The policy uses the actual existing adapter Parameters. Down matrices receive th
 
 ## Installation and ownership
 
-The namespace is part of the normal Anima package discovery (`lumen_studio*`), alongside `lumen_studio`. It adds no dependency, extra, CLI, common-backend registration, or core overlay. Install this source in an isolated product environment with the exact current [core 0.15.2 / ParticleGAN 0.11.1 cohort](../LIFECYCLE.md). The original core commit/source guards remain active. The new helper calls the public ParticleGAN initializer directly after checking its Source; it does not import a later core initialization helper.
+The namespace is part of the normal Anima package discovery (`lumen_studio*`), alongside `lumen_studio`. It adds no dependency, extra, CLI, common-backend registration, or core overlay. Install this source in an isolated product environment with the exact current [core 0.16.0 / ParticleGAN 0.16.0 cohort](../LIFECYCLE.md). The core verifies the installed source hashes. The new helper calls the public ParticleGAN initializer directly after checking its Source; it does not import a later core initialization helper.
 
 The application supplies an already-loaded runtime, completed matching teacher cache, and its resource/admission owner. These APIs neither load a pretrained model nor collect teachers, schedule a job, or issue admission. For native accelerators, `native_admission` retains the original model/cache teacher-parity admission contract. The application also owns and serializes use of the borrowed runtime. See the existing [explicit native training interface](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/PG09_TRAINING.md) for its runtime/cache boundary.
 
 ## Fresh training
 
-Choose a new output directory and explicit cohort ID. `mode="fresh"` refuses a resume packet. The existing seeded bank→branches→critic constructors run first, followed by scoped initialization and then the unchanged shared game. The receipt is bound into the game signature before optimizers exist. FULL0, native RAW0 and the initialization receipt are durable before the entry returns.
+Choose a new output directory and explicit cohort ID. `mode="fresh"` refuses a resume packet. The existing seeded bank→branches→critic constructors run first, followed by scoped initialization and then the shared Unified v17 game. The receipt is bound into the game signature before optimizers exist. FULL0, native RAW0 and the initialization receipt are durable before the entry returns.
 
 ```python
 from lumen_studio_scoped import open_training
@@ -31,7 +31,7 @@ finally:
     trainer.close()
 ```
 
-Optional `lr`, `d_lr_mult` and `prior_lr_mult` have the same meaning as the existing trainer: G=lr, D=lr×d_lr_mult and bank=lr×prior_lr_mult. Retain the same values on resume. Omitting them preserves the official preset; it does not select a measured scoped optimum. The existing Candlelit C2 RAW960 result belongs to its original cohort and is not transferred to this policy.
+Optional `lr`, `d_lr_mult` and `prior_lr_mult` have the same meaning as the existing trainer: G=lr, D=lr×d_lr_mult and bank=lr×prior_lr_mult. Retain the same values on resume. Omitting them uses the upstream Unified v17 rates. The upgraded software has no new measured optimum. The existing Candlelit C2 RAW960 result belongs to its original cohort and is not transferred to this policy.
 
 No weight EMA path is enabled. Entries reject every non-None `ema_decay`; updates, exports and inference use raw current weights. ParticleGAN's scalar optimizer statistics remain unchanged.
 

@@ -76,7 +76,8 @@ def equal(a, b):
     return a == b
 
 
-def test_native_bank_shared_pg09_exact_resume_and_inference_export(tmp_path):
+def test_native_bank_stock_recipe_exact_resume_and_inference_export(tmp_path):
+    from particlegan import get_recipe
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION
     from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
     runtime = runtime_fixture()
@@ -85,13 +86,10 @@ def test_native_bank_shared_pg09_exact_resume_and_inference_export(tmp_path):
     trainer = EngineTrainer(runtime, cache, tmp_path / 'run', 'finalform', total_steps=4, critic_width=8)
     assert type(trainer.game) is ConditionalParticleGAN
     assert type(trainer.backend) is AnimaRuntimeResponseAdapter
-    assert PG_VERSION == '0.12.0'
-    assert trainer.game.recipe.loss == 'non_saturating'
-    assert trainer.game.recipe.critic_formulation == 'bispf'
-    assert trainer.game.recipe.prior_regularizer == 'sbnp'
-    assert trainer.game.recipe.optimizer_family == 'dualnorm'
-    assert trainer.game.recipe.optimizer_momentum == 0
-    assert trainer.game.recipe.lr_floor == trainer.game.recipe.network_lr_floor == 1
+    assert PG_VERSION == '0.16.0'
+    assert trainer.game.recipe == get_recipe(batch_size=2, total_steps=4, num_particles=128, z_dim=4)
+    assert trainer.game.recipe.critic_formulation == 'unified_v17'
+    assert trainer.game.recipe.ema_decay == 0.0
     assert trainer.game.prior.z is trainer.adapter.particles
     assert trainer.responses.response_shape == (1, 4, 1, 2, 2)
     bank_before = trainer.adapter.particles.detach().clone()

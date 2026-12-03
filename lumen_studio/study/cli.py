@@ -8,6 +8,10 @@ from pathlib import Path
 import shlex
 import sys
 
+from particlegan import get_recipe
+from particlegan.recipes import DEFAULT_RECIPE
+from particle_sliders.engine import PG_VERSION
+
 from ..contracts import atomic_json, digest
 from .outputs import Outputs, Unmeasured, read
 from .leaderboard import gallery
@@ -31,7 +35,17 @@ from .training import (
     validate_calibration,
 )
 
-REFERENCE = {"g": 0.00075, "d": 0.009, "particle": 0.03}
+_STOCK_RECIPE = get_recipe()
+REFERENCE = {
+    "g": _STOCK_RECIPE.lr,
+    "d": _STOCK_RECIPE.lr * _STOCK_RECIPE.d_lr_mult,
+    "particle": _STOCK_RECIPE.lr * _STOCK_RECIPE.prior_lr_mult,
+}
+STUDY_SCHEMA = "anima-study-v3"
+
+
+class IncompatibleStudy(RuntimeError):
+    pass
 
 
 def arguments(argv):
@@ -122,11 +136,11 @@ def training_plan(args, root, concept, config, *, mode="turbo"):
         measured and measured["applies_to_plan_sha256"] != digest(config)
     ):
         measured = None
-    # A retained failure is replay evidence. Fresh bundled Boss runs start
-    # at the published training recipe and must qualify on the current data.
+    # Keep the bounded bundled study budgets. Earlier rate measurements belong
+    # to their recorded formulation.
     if measured and not saved:
         measured = measured.get("fresh_training", measured)
-    baseline = saved["rates"] if saved else measured["rates"] if measured else REFERENCE
+    baseline = saved["rates"] if saved else REFERENCE
     rates = dict(baseline)
     for role in rates:
         explicit = getattr(args, f"{role}_lr")
@@ -137,14 +151,14 @@ def training_plan(args, root, concept, config, *, mode="turbo"):
     else:
         default_budget = (
             measured["update"]
-            if measured and rates == measured["rates"]
+            if measured and rates == baseline
             else recipes["horizon"]
         )
     budget = args.steps or default_budget
     # Selecting a shorter RAW must preserve the optimizer schedule that produced it.
     starting_horizon = (
         measured.get("horizon", recipes["horizon"])
-        if measured and rates == measured["rates"]
+        if measured and rates == baseline
         else recipes["horizon"]
     )
     horizon = saved["horizon"] if saved else max(budget, starting_horizon)
@@ -198,7 +212,7 @@ def fit_candidates(outputs, cache, panels, plan, args):
         )
         return
     yield rates
-    # The default command first uses the measured recipe. If it fails before
+    # The default command first uses the stock rates. If it fails before
     # confirmation, expand the search in the same run and reuse its checkpoints.
     if all(getattr(args, f"{role}_lr") is None for role in REFERENCE):
         for candidate in screened_rates(
@@ -302,7 +316,8 @@ def confirm_reserved(outputs, cache, panels, selection):
     confirmation = confirm(outputs, cache, panels, selection["strength"])
     check_confirmation_setting(selection["strength"], confirmation, cases=panels["confirm"])
     if previous is None:
-        measured = dict(vibe=outputs.concept, particlegan="0.12.0", selection="raw", ema_decay=None,
+        measured = dict(vibe=outputs.concept, particlegan=PG_VERSION, preset=DEFAULT_RECIPE,
+                        selection="raw", ema_decay=None,
                         teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)
     else:
         measured = dict(previous, confirmation=confirmation)
@@ -379,6 +394,10 @@ def run(args):
     from particle_sliders.candidate_failure import FileRecord
 
     root = args.out.resolve()
+    bound = root / "data-config.json"
+    original = read(bound) if bound.is_file() else None
+    if original is not None and original.get("schema") != STUDY_SCHEMA:
+        raise IncompatibleStudy("Resume this study in its original runtime or choose a fresh output directory")
     profile = model_profile(args.model_dir)
     if args.model_mode and args.model_mode != profile.mode:
         raise ValueError(f"Requested {args.model_mode} but the prepared model is {profile.mode}")
@@ -407,7 +426,9 @@ def run(args):
     )
     try:
         opts = dict(
-            schema="anima-stock-empf-study-v2",
+            schema=STUDY_SCHEMA,
+            particlegan=PG_VERSION,
+            preset=DEFAULT_RECIPE,
             model=rt.identity,
             core=verify_core(),
             spec=digest(dict(teachers=config, validation=groups)),
@@ -420,23 +441,7 @@ def run(args):
             if concept.casefold() != "final boss":
                 raise ValueError("--boss-targets requires the Final Boss concept")
             opts["field_recipe_sha256"] = digest(read(args.boss_targets))
-        bound = root / "data-config.json"
-        if bound.exists():
-            original = read(bound)
-            if original["schema"] == "anima-stock-empf-study-v1" and original[
-                "spec"
-            ] in (
-                digest(spec),
-                digest(
-                    {
-                        k: v
-                        for k, v in spec.items()
-                        if k not in ("screen_cases", "confirmation_cases")
-                    }
-                ),
-            ):
-                atomic_json(root / "data-config-v1.json", original)
-                original = original | {"schema": opts["schema"], "spec": opts["spec"]}
+        if original is not None:
             if original | {"attempts": args.collection_attempts} != opts:
                 raise ValueError("The existing run has a different study configuration")
             if (
@@ -605,6 +610,9 @@ def main(argv=None):
             return 75
         try:
             result = run(args)
+        except IncompatibleStudy as error:
+            print(json.dumps(dict(status="incomplete", reason=str(error))))
+            return 2
         except (RuntimeError, ValueError, OSError) as error:
             status = dict(
                 status="incomplete",

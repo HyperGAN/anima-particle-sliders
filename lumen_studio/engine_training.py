@@ -12,6 +12,7 @@ from pathlib import Path
 
 import torch
 from torch import nn
+from particlegan.recipes import DEFAULT_RECIPE
 
 from particle_sliders.engine import ConditionalParticleGAN
 from particle_sliders.backends import PreparedResponse, ResponseRow
@@ -227,8 +228,8 @@ class NativeFieldCritic(nn.Module):
     """Conditional local-patch critic with official ParticleGAN-compatible weights.
 
     Anima has one time plane. Unfolding only inside the critic retains native
-    fields at the PG penalty boundary; the public DualNorm optimizer sees
-    supported rank-two Linear parameters rather than unsupported Conv3d ones.
+    fields at the ParticleGAN penalty boundary. The critic uses rank-two
+    Linear parameters.
     """
 
     def __init__(self, channels, condition_width, width=32):
@@ -278,7 +279,7 @@ class EngineTrainer:
         try:
             self.backend = AnimaRuntimeResponseAdapter(runtime, self.adapter, variation)
             self.game = ConditionalParticleGAN(self.backend, self.responses, critic,
-                particles=self.adapter.particles, preset='bispf_optimized',
+                particles=self.adapter.particles, preset=DEFAULT_RECIPE, optimizer_dense_profile='recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
                 sampling='balanced', recipe_overrides=learning_rates)
