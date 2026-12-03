@@ -1145,3 +1145,82 @@ def test_interruption_after_failed_panel_cannot_reopen_training_or_promote(tmp_p
             training.train(SimpleNamespace(root=tmp_path, runtime=None), None, {}, rates, budget, "fit",
                            preview=lambda *args: pytest.fail("used quarantined arm"))
     assert read(arm / "failure.json") == dict(step=48, phase="fit", result=failed)
+
+
+@pytest.mark.parametrize("legacy_record", [False, True])
+@pytest.mark.parametrize("needs_new_seed", [False, True])
+def test_mixed_start_batch_retries_only_the_unanswered_saved_image(regime, tmp_path, monkeypatch, legacy_record,
+                                                                   needs_new_seed):
+    monkeypatch.setattr(regime, "LIMIT", 2)
+    spec = dict(vibe="fixture", teaching=[
+        dict(id=name, neutral=name, seed=i, framing="wide", treatments=[dict(positive=f"{name} on")])
+        for i, name in enumerate(("lamp", "desk"))
+    ])
+    renders, reads = [], []
+    def render(prompt, seed):
+        renders.append((prompt, seed))
+        path = tmp_path / prompt
+        path.write_text(prompt)
+        return file_pin(path)
+    def baseline(ref):
+        name = Path(ref["path"]).name
+        reads.append(name)
+        unanswered = name == "desk" and reads.count(name) <= (2 if needs_new_seed else 1)
+        return dict(effect=None if unanswered else .1, structure="pass", broken=.05)
+    reader = SimpleNamespace(single=baseline, measure=lambda *_: dict(
+        original=.1, boss=.9, matched=.8, quality=1, case=.8, baseline_structure="pass", candidate_structure="pass"))
+    out = SimpleNamespace(root=tmp_path, image=render)
+    with ThreadPoolExecutor(1) as pool:
+        with pytest.raises(RuntimeError, match="after 1 teacher rounds"):
+            regime.collect(out, spec, pool, reader, 1)
+        progress = tmp_path / "teacher-rounds.json"
+        saved = read(progress)
+        assert [row["scene"] for row in saved["unmeasured_starts"]] == ["desk"]
+        if legacy_record:
+            saved["record"].extend(saved["unmeasured_starts"])
+            saved["unmeasured_starts"] = []
+            atomic_json(progress, saved)
+        result = regime.collect(out, spec, pool, reader, 2 if needs_new_seed else 1)
+    assert list(result["kept"]) == ["lamp", "desk"]
+    if needs_new_seed:
+        assert [row["seed"] for row in result["unmeasured_starts"]] == [1]
+        assert reads == ["lamp", "desk", "desk", "desk"]
+        assert renders == [("lamp", 0), ("desk", 1), ("desk", 104730), ("lamp on", 0), ("desk on", 104730)]
+    else:
+        assert result["unmeasured_starts"] == []
+        assert reads == ["lamp", "desk", "desk"]
+        assert renders == [("lamp", 0), ("desk", 1), ("lamp on", 0), ("desk on", 1)]
+
+
+@pytest.mark.parametrize("outage", [False, True])
+def test_recovered_treatments_count_once_toward_cutoff(regime, tmp_path, monkeypatch, outage):
+    monkeypatch.setattr(regime, "LIMIT", 2)
+    monkeypatch.setattr(regime, "next_scenes", lambda *_: pytest.fail("Saved measured teachers fill both slots"))
+    spec = dict(vibe="fixture", teaching=[
+        dict(id=name, neutral=name, seed=i, framing="wide", treatments=[dict(positive=f"{name} on")])
+        for i, name in enumerate(("lamp", "desk"))
+    ])
+    renders = []
+    def render(prompt, seed):
+        renders.append(prompt)
+        path = tmp_path / prompt
+        path.write_text(prompt)
+        return file_pin(path)
+    def measure(*_):
+        return dict(original=.1, boss=.72, matched=.9, quality=1., case=None if outage else .6,
+                    baseline_structure="pass", candidate_structure="pass")
+    out = SimpleNamespace(root=tmp_path, image=render)
+    reader = SimpleNamespace(single=lambda _: dict(effect=.1, structure="pass", broken=.05), measure=measure)
+    with ThreadPoolExecutor(1) as pool:
+        if outage:
+            with pytest.raises(Unmeasured):
+                regime.collect(out, spec, pool, reader, batch_size=2)
+            assert read(tmp_path / "teacher-rounds.json")["admission"]["attempts"] == 0
+            outage = False
+        result = regime.collect(out, spec, pool, reader, batch_size=2)
+        assert regime.collect(out, spec, pool, reader, batch_size=2) == result
+    assert list(result["kept"]) == ["lamp", "desk"]
+    assert result["admission"] == dict(batch_size=2, attempts=0, admitted=0, minimum_score=70,
+                                       changes=[dict(after=2, previous=75, current=70)])
+    assert len(result["record"]) == 2
+    assert renders == ["lamp", "desk", "lamp on", "desk on"]

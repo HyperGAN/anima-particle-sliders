@@ -61,24 +61,31 @@ def unmeasured_attempt(row):
     )
 
 
+def admit_reading(state, rounds, row, scenes, kept, limit, *, first_measurement):
+    """An attempt enters the batch once. A later reading may still qualify its scene."""
+    if len(kept) == limit or unmeasured_attempt(row):
+        return kept
+    if row["scene"] not in kept:
+        added = select_teachers([row], scenes, limit - len(kept), minimum_score=state["minimum_score"] / 100)
+        state["admitted"] += len(added)
+        kept.update(added)
+    if not first_measurement:
+        return kept
+    state["attempts"] += 1
+    if state["attempts"] == state["batch_size"]:
+        if state["admitted"] == 0 and state["minimum_score"] > 0:
+            old = state["minimum_score"]
+            state["minimum_score"] = max(0, old - 5)
+            state["changes"].append(dict(after=len(rounds), previous=old, current=state["minimum_score"]))
+            kept = select_teachers(rounds, scenes, limit, minimum_score=state["minimum_score"] / 100, retained=kept)
+        state.update(attempts=0, admitted=0)
+    return kept
+
+
 def adaptive_selection(state, prior_rounds, new_rows, scenes, kept, limit):
-    """Consume measured scene attempts and relax only a batch with zero new admissions."""
+    """Record new scene attempts in order, including any that still await a reading."""
     for row in new_rows:
         row["chosen"] = None
         prior_rounds.append(row)
-        if len(kept) == limit or unmeasured_attempt(row):
-            continue
-        state["attempts"] += 1
-        updated = select_teachers([row], scenes, limit - len(kept),
-                                  minimum_score=state["minimum_score"] / 100) if row["scene"] not in kept else {}
-        state["admitted"] += len(updated)
-        kept.update(updated)
-        if state["attempts"] == state["batch_size"]:
-            if state["admitted"] == 0 and state["minimum_score"] > 0:
-                old = state["minimum_score"]
-                state["minimum_score"] = max(0, old - 5)
-                state["changes"].append(dict(after=len(prior_rounds), previous=old, current=state["minimum_score"]))
-                kept = select_teachers(prior_rounds, scenes, limit, minimum_score=state["minimum_score"] / 100,
-                                       retained=kept)
-            state.update(attempts=0, admitted=0)
+        kept = admit_reading(state, prior_rounds, row, scenes, kept, limit, first_measurement=True)
     return kept
