@@ -48,9 +48,20 @@ def publish(owner, dest, result):
         stage = Path(tmp)/'weights'
         stage.mkdir()
         raw = stage/'raw.safetensors'
-        pin = owner.export(raw)
+        if result['training_method'] == 'supervised-diagnostic':
+            # The independent diagnostic optimizer does not advance the GAN.
+            identity = owner.responses.identity()['index']
+            sha = owner.adapter.export(raw, model_identity=owner.runtime.identity,
+                    normalization=dict(method='supervised-training-field-diagnostic', response_scale=1.),
+                    manifest_hash=identity['identity']['manifest_sha256'], step=result['steps'])
+            atomic_json(stage/'diagnostic.json',dict(optimizer='AdamW', lr=.001, completed_steps=result['steps'],
+                        training_method=result['training_method'], cache_fingerprint=identity['fingerprint']))
+        else:
+            if owner.step != result['steps']:
+                raise ValueError('Unexpected adversarial step')
+            sha = owner.export(raw).sha256
         result['archive'] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(stage.iterdir())}
-        if result['archive'][raw.name] != pin.sha256 or owner.step != result['steps']:
+        if result['archive'][raw.name] != sha:
             raise ValueError('Unexpected RAW identity or training step')
         atomic_json(stage/'result.json',result)
         stage.rename(folder)

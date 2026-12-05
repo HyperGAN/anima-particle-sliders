@@ -14,3 +14,12 @@ Run the sham suite before the candidate comparison. It checks the exact teacher,
     python research/paired-transfer/located_screen.py /path/to/study /path/to/validation.json
 
 The study saves each native RAW adapter and readings under both scoring protocols. Each finished run has a sibling weights directory containing the adapter, engine and scoped sidecars, and the result with their SHA-256 hashes. Repeating an old seed produces a new fit. The earlier temporary training directories cannot supply the original weights.
+
+## Dual-field toy study
+
+A second candidate learns two quantities from the flattened neutral caption. A 64-wide MLP edits the caption. Another 64-wide MLP returns sixteen mixing logits. A softplus scalar scales the sigmoid of these logits. The candidate blends the frozen field evaluated on the original caption with the field evaluated on the learned caption edit. The dial scales the caption edit before the second evaluation. Dial zero takes the exact frozen path. The implementation gives the stock routed particle bank one live rank-16 residual on the caption edit. This preserves the stock particle prior and removes internal attention hooks. Neither network takes a target caption, prescribed token index or target mask.
+
+The control averages the same sixteen logits before the sigmoid. It has the same learned parameter count and can vary the overall mixing coefficient by scene. The comparison also trains the original W128 and a separately labeled 512-step supervised diagnostic. Only adversarial fits can qualify. One development seed screens for a 90-point three-effect average, an 85-point quadrant score and a 15-point localization advantage over the global control. The toy confirmation uses five additional seeds and the frozen 95-point solution criterion.
+
+    python research/paired-transfer/located_shams.py /path/to/dual-audit.json
+    python research/paired-transfer/dual_field_screen.py /path/to/dual-study /path/to/dual-audit.json

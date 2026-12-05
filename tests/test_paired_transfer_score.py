@@ -184,3 +184,43 @@ def test_caption_input_is_zero_initialized_trainable_masked_and_reloadable(monke
     loaded=ParticleAdapter.for_export(rt.transformer,raw)
     loaded.load_export(raw,model_identity=rt.identity)
     torch.testing.assert_close(loaded.caption_residual(text),model.caption_residual(text))
+
+
+def test_dual_field_uses_live_editor_and_gate_with_an_exact_neutral_off_path(monkeypatch,tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from toy import runtime,scenes,VARIATION
+    from lumen_studio.particles import ParticleAdapter
+    rt=runtime(701,'cpu')
+    x,text,_,_=scenes(702,3,rt.device)
+    original=rt.predict(x,650.,text)
+    torch.manual_seed(56)
+    adapter=ParticleAdapter(rt.transformer,winner=True,generator_variant='dual-spatial')
+    rt.mixer.add(VARIATION,adapter)
+    assert len(rt.mixer.handles)==1
+    with rt.mixer.scales({VARIATION:1.}):
+        field=rt.predict(x,650.,text)
+        assert not torch.equal(field,original)
+        field.square().mean().backward()
+        assert all(layer.weight.grad.norm()>0 for layer in (adapter.field_blend.edit[-1],adapter.field_blend.mask[-1],adapter.branches[0].up))
+    torch.testing.assert_close(original,rt.predict(x,650.,text),rtol=0,atol=0)
+    rt.mixer.close()
+    caption=text.to(rt.dtype)
+    edit,mask=adapter.field_blend(caption,adapter.branches[0],adapter.particles)
+    edited=rt.predict(x,650.,(caption.float()+edit).to(caption.dtype))
+    expected=(original+mask*(edited-original)).to(rt.dtype).float()
+    torch.testing.assert_close(field,expected,rtol=0,atol=0)
+    with torch.no_grad():
+        adapter.field_blend.mask[-1].weight.normal_()
+        adapter.branches[0].up.weight.normal_(std=.1)
+    raw=tmp_path/'blend.safetensors'
+    adapter.export(raw,model_identity=rt.identity,normalization={'scale':1.},manifest_hash='e'*64,step=2)
+    reloaded=ParticleAdapter.for_export(rt.transformer,raw)
+    reloaded.load_export(raw,model_identity=rt.identity)
+    same_edit,mask=reloaded.field_blend(text,reloaded.branches[0],reloaded.particles)
+    same_edit.square().mean().backward()
+    assert reloaded.particles.grad.norm()>0 and mask.flatten(1).std(1).min()>0
+    control=ParticleAdapter(rt.transformer,winner=True,generator_variant='dual-global')
+    control.load_state_dict(adapter.state_dict())
+    control_edit,global_mask=control.field_blend(text,control.branches[0],control.particles)
+    torch.testing.assert_close(same_edit,control_edit)
+    assert global_mask.shape==(len(x),1,1,1,1)
