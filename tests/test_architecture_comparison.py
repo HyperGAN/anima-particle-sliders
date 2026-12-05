@@ -1,5 +1,6 @@
 """CPU software checks. No model download, teacher generation or optimizer updates."""
 import json
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from lumen_studio_scoped import open_training, open_inference
 from test_explicit_scoped import arguments, cache_fixture, runtime_fixture
 
 
+@pytest.mark.skipif(version("particlegan") != "0.16.2", reason="paired trainer uses the cycle28 installation")
 @pytest.mark.parametrize("architecture", [BASE, V2])
 def test_fresh_resume_and_raw_load(tmp_path, architecture):
     runtime = runtime_fixture()
