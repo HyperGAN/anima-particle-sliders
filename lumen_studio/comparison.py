@@ -72,3 +72,27 @@ class ComparisonCritic(nn.Module):
         tokens = self.block(tokens + self.pos.view(1, self.arch.critic_tokens, self.arch.critic_width), key_padding_mask=None)
         pooled = torch.cat((self.norm(tokens.mean(1)), self.norm(tokens.amax(1))), dim=-1)
         return self.head(pooled).reshape(response.shape[0], -1).mean(1)
+
+
+class PairedFormCritic(nn.Module):
+    """Shared per-site encoder for the two pairs under the engine's common noise."""
+    score_bound = 0
+    width = 128
+
+    def __init__(self, channels, response_scale, *, spectral_norm):
+        super().__init__()
+        self.response_scale = response_scale
+        def linear(inputs, outputs):
+            layer = nn.Linear(inputs, outputs)
+            return nn.utils.spectral_norm(layer) if spectral_norm else layer
+        self.enc = nn.Sequential(linear(2 * channels, self.width), nn.GELU(),
+                                 linear(self.width, self.width), nn.GELU(), linear(self.width, 1))
+
+    def psi(self, candidate, neutral):
+        pair = torch.cat((candidate, neutral), dim=1).movedim(1, -1)
+        return self.enc(pair).flatten(1).mean(1)
+
+    def forward(self, response, condition):
+        reference, neutral = (part.reshape_as(response) for part in condition.chunk(2, dim=1))
+        candidate = reference + self.response_scale * response
+        return self.psi(candidate, neutral) - self.psi(reference, neutral)

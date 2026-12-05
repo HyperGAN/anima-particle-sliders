@@ -463,15 +463,15 @@ To move a confirmed slider, copy its RAW safetensors file, its adjacent
 `.scoped.json` and `.engine.json` sidecars, and `outcome.json` into one directory.
 The render command verifies the local RAW hash against the recorded selection.
 
-### Compare the cycle28 architectures in Studio
+### Compare the paired cycle28 generator with the gmix baseline in Studio
 
 Studio can select `gmix-base` or `anima-v2` for the same Turbo v1.1 vibe fit. The ordinary Studio target uses its field critic. The comparison baseline uses the original Anima-form gmix critic. Both comparison targets use the stock unified_v17 recipe with ParticleGAN 0.16.2, a fresh RAW fit and the same Studio budget.
 
 | Architecture | Adapter rank | Shared bank | Branch width | Critic |
 | --- | ---: | ---: | ---: | --- |
 | gmix-base | 8 | 128 × 4 | 48 | One global mix with 8 tokens of width 48 |
-| anima-v2 | 16 | 256 × 4 | 96 | 4 tokens of width 32 per spatial position, then mean of scores |
+| anima-v2 | 16 | 256 × 4 | 96 | Shared per-position pair encoder, two hidden layers of width 128 |
 
-The cycle28 result recorded `d_tokens=16`. Its `PerPositionCritic` constructor fixed the effective shape at 4 × 32. The v2 target reproduces that implementation. Both arms keep alpha 8, router width 16, dense routing and all attention Q/K/V/O projections.
+The v2 challenger uses the paired-form campaign’s critic. Each native spatial position supplies a channel vector. The critic scores candidate and target against the same frozen neutral field using the same MLP, then subtracts their mean scores. All three linear layers use spectral normalization. The stock engine supplies common noise with sigma 0.15 and response scale 1. The baseline uses its original sigma of 1. Both arms keep alpha 8, router width 16, dense routing, Q/K/V/O placement and Studio’s learning-rate screen.
 
 For the phrase **Bad Intent**, the preparation reads the checked-in `uncanny` train and dev manifests, applies Studio's teacher admission rules once, and freezes the targets and evaluation scenes for both arms. Other phrases use the Studio prompt writer. The jobs keep separate optimizers, checkpoints and exports. Their comparison receipts identify the shared inputs and report the held-out ranking when Studio obtains one.

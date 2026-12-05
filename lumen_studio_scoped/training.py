@@ -16,7 +16,7 @@ from safetensors.torch import load_file
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
-from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic
+from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.core_source import verify_core, verify_comparison_core
 from lumen_studio.learning_rates import recipe_learning_rates
 from lumen_studio.particles import ParticleAdapter
@@ -208,7 +208,8 @@ class ReceiptBackend:
 
 class ImageFieldRows:
     """Expose one-frame Anima velocity fields as NCHW at the ParticleGAN boundary."""
-    def __init__(self, native):
+    def __init__(self, native, *, paired=False):
+        self.paired = paired
         self.native = native
         batch, channels, frames, height, width = native.response_shape
         if frames != 1:
@@ -223,6 +224,9 @@ class ImageFieldRows:
         return replace(prepared, target=prepared.target.squeeze(2), neutral=prepared.neutral.squeeze(2))
 
     def conditions(self, indices):
+        if self.paired:
+            rows = [self.native[i] for i in indices.tolist()]
+            return torch.cat([torch.cat((r.target.flatten(1), r.neutral.flatten(1)), dim=1) for r in rows])
         return self.native.conditions(indices)
 
     def identity(self):
@@ -309,7 +313,8 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None):
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
+                 paired_spectral_norm=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -338,6 +343,8 @@ class FreshTrainer(EngineTrainer):
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
         self.sources = source_identity(architecture)
+        if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
+            raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
         if architecture is None:
             verify_core()
         else:
@@ -346,6 +353,11 @@ class FreshTrainer(EngineTrainer):
             spec = ARCHITECTURES[architecture]
             self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
                                 response_layout="single-frame-NCHW")
+            if paired_spectral_norm is not None:
+                geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
+                                critic_width=PairedFormCritic.width, per_position=True, hidden_layers=2,
+                                critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
+                self.options.update(geometry=geometry, critic_width=PairedFormCritic.width)
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -377,7 +389,10 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
-                if architecture:
+                if paired_spectral_norm is not None:
+                    critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
+                                              spectral_norm=paired_spectral_norm)
+                elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
                 else:
                     critic = NativeFieldCritic(self.responses.response_shape[1], self.responses.embedding_width + 4, critic_width)
@@ -411,7 +426,7 @@ class FreshTrainer(EngineTrainer):
             original = self._attachment.attach(self.adapter)
             backend_type = ImageFieldBackend if architecture else ReceiptBackend
             self.backend = backend_type(original, self.initialization, self.sources)
-            rows = ImageFieldRows(self.responses) if architecture else self.responses
+            rows = ImageFieldRows(self.responses, paired=paired_spectral_norm is not None) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
             self.game = ConditionalParticleGAN(self.backend, rows, critic,
                 particles=self.adapter.particles, preset=preset,

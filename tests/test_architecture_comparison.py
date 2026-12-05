@@ -6,19 +6,21 @@ from pathlib import Path
 import pytest
 import torch
 
-from lumen_studio.comparison import ARCHITECTURES, BASE, V2, ComparisonCritic
+from lumen_studio.comparison import ARCHITECTURES, BASE, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio_scoped import open_training, open_inference
 from test_explicit_scoped import arguments, cache_fixture, runtime_fixture
 
 
 @pytest.mark.skipif(version("particlegan") != "0.16.2", reason="paired trainer uses the cycle28 installation")
-@pytest.mark.parametrize("architecture", [BASE, V2])
-def test_fresh_resume_and_raw_load(tmp_path, architecture):
+@pytest.mark.parametrize(("architecture", "sn"), [(BASE, None), (V2, None), (V2, True), (V2, False)])
+def test_fresh_resume_and_raw_load(tmp_path, architecture, sn):
     runtime = runtime_fixture()
     cache = cache_fixture(tmp_path / "cache", runtime)
     args = arguments(runtime, cache, tmp_path / "fresh")
     args.update(architecture=architecture, preset="unified_v17")
+    if sn is not None:
+        args.update(paired_spectral_norm=sn, sigma=0.15)
     owner = open_training(**args)
     try:
         spec = ARCHITECTURES[architecture]
@@ -28,7 +30,15 @@ def test_fresh_resume_and_raw_load(tmp_path, architecture):
         for branch in owner.adapter.branches:
             assert branch.down.out_features == spec.rank and branch.routed.net[0].out_features == spec.branch_width
             assert torch.count_nonzero(branch.up.weight) == 0
-        assert owner.game.critic.mix.out_features == spec.critic_tokens * spec.critic_width
+        if sn is None:
+            assert owner.game.critic.mix.out_features == spec.critic_tokens * spec.critic_width
+        else:
+            assert owner.options["geometry"]["spectral_norm"] is sn and owner.game.sigma == .15
+            assert all(hasattr(layer, "weight_orig") == sn for layer in owner.game.critic.enc[::2])
+            indices = torch.tensor([1, 0, 1])
+            expected = [torch.cat([r.target.flatten(), r.neutral.flatten()]) for r in
+                        (owner.responses[i] for i in indices.tolist())]
+            torch.testing.assert_close(owner.game.rows.conditions(indices), torch.stack(expected))
         prepared = owner.game.rows[0]
         native = owner.responses[0]
         torch.testing.assert_close(prepared.target.unsqueeze(2), native.target)
@@ -45,7 +55,7 @@ def test_fresh_resume_and_raw_load(tmp_path, architecture):
     owner.close()
     with pytest.raises(ValueError, match="FULL options"):
         open_training(**(args | dict(mode="resume", directory=tmp_path / "wrong", resume=full,
-                                     architecture=V2 if architecture == BASE else BASE)))
+                                     architecture=V2 if architecture == BASE else BASE, paired_spectral_norm=None)))
     owner = open_inference(runtime, "finalform", raw=raw)
     owner.close()
     adapter = ParticleAdapter.for_export(runtime.transformer, raw.path)
@@ -118,3 +128,28 @@ def test_large_image_penalty_sees_the_single_native_frame():
     torch.testing.assert_close(target.unsqueeze(2), field)
     probe, = _orthogonal_unit_probes(target, .5, salt=1, k_probes=1)
     assert probe.shape == target.shape and torch.isfinite(probe).all()
+
+
+@pytest.mark.parametrize("sn", [True, False])
+def test_pair_encoder_common_noise_at_each_site(sn):
+    torch.manual_seed(3)
+    critic = PairedFormCritic(3, 2., spectral_norm=sn).double()
+    target, neutral, generated, noise = torch.randn(4, 2, 3, 4, 5, dtype=torch.float64)
+    generated.requires_grad_()
+    cond = torch.cat([target.flatten(1), neutral.flatten(1)], dim=1)
+    with torch.no_grad():
+        critic(noise, cond)  # Initialize the SN power vectors before freezing them for parity.
+    critic.eval()
+
+    def reference(pair):
+        # Toy ordering groups the channels of each position before scoring the pair.
+        sites = [critic.enc(torch.cat((pair[:, :, y, x], neutral[:, :, y, x]), dim=-1))
+                 for y in range(4) for x in range(5)]
+        return torch.stack(sites).mean(0).squeeze(1)
+    real = noise * .15
+    expected = reference(target + 2 * real) - reference(target)
+    torch.testing.assert_close(critic(real, cond), expected)
+    fake = real + (generated - target) / 2
+    score = critic(fake, cond)
+    torch.testing.assert_close(score, reference(generated + 2 * real) - reference(target))
+    assert torch.autograd.grad(score.sum(), generated)[0].abs().sum() > 0

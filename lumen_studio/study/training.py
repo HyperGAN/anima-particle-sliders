@@ -12,6 +12,7 @@ from particlegan.recipes import DEFAULT_RECIPE
 from particle_sliders.engine import PG_VERSION
 from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
+from ..comparison import V2
 from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
 from ..vibe_integrity import complete_ambiguity
@@ -371,6 +372,9 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         # Exactly at the requested step with only a FULL: restore it once to
         # materialize the newly requested milestone RAW, without an update.
     directory = dest / "attempts" / uuid4().hex
+    comparison = dict(architecture=architecture) if architecture else {}
+    if architecture == V2:
+        comparison.update(paired_spectral_norm=True, sigma=0.15)
     owner = open_training(
         rt,
         cache,
@@ -380,11 +384,11 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
                       particlegan="0.16.2" if architecture else PG_VERSION, preset=DEFAULT_RECIPE,
-                      **(dict(architecture=architecture) if architecture else {}),
+                      **comparison,
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),
                       **(dict(critic=parent_full.sha256) if parent_full else {}))),
-        **(dict(architecture=architecture) if architecture else {}),
+        **comparison,
         resume=Checkpoint(**previous["full"]) if previous else None,
         fork=None if previous else parent,
         **(dict(critic_from=parent_full) if parent_full and not previous else {}),
