@@ -314,7 +314,7 @@ class FreshTrainer(EngineTrainer):
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
                  prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
-                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute"):
+                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute", pair_trial="baseline"):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -342,6 +342,8 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+            raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
@@ -362,6 +364,8 @@ class FreshTrainer(EngineTrainer):
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
+                if pair_trial != "baseline":
+                    geometry["pair_trial"] = pair_trial
                 self.options.update(geometry=geometry, critic_width=pair_width)
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
@@ -393,11 +397,13 @@ class FreshTrainer(EngineTrainer):
             # Original bank→branches→critic constructor order and host laws stay.
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
-                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
+                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
+                                               stabilized=pair_trial == "stabilized").to(runtime.device)
                 if paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,
-                                              coordinates=pair_coordinates)
+                                              coordinates=pair_coordinates, spatial=pair_trial == "spatial",
+                                              shuffle_neutral=pair_trial == "shuffle")
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
                 else:

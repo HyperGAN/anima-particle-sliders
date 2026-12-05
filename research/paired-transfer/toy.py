@@ -68,29 +68,31 @@ def scenes(seed, count, device):
 
 
 @torch.no_grad()
-def trajectory(rt, latent, tokens):
+def trajectory(rt, latent, tokens, *, predict=None):
     x = latent.to(rt.dtype)
     states = []
     for t in TIMES:
-        field = rt.predict(x, t, tokens)
+        field = (predict or rt.predict)(x, t, tokens)
         states.append((x, field))
         x = (x.float() - .25 * field.to(rt.dtype).float()).to(rt.dtype)
     return states, x.float()
 
 
 @torch.no_grad()
-def training_cache(root, rt, seed):
+def training_cache(root, rt, seed, *, scene_batch=None, teacher_id=None, teacher_field=None):
     root.mkdir()
-    x, tokens, positive, _ = scenes(seed, 64, rt.device)
+    x, tokens, positive, _ = scenes(seed, 64, rt.device) if scene_batch is None else scene_batch
     neutral_path, _ = trajectory(rt, x, tokens)
-    positive_path, _ = trajectory(rt, x, positive)
+    positive_path, _ = trajectory(rt, x, positive, predict=teacher_field)
     identity = dict(model=rt.identity, split="train", variation=VARIATION, manifest_sha256=digest([seed, 64]))
+    if teacher_id is not None:
+        identity["teacher"] = teacher_id
     fingerprint = digest(identity)
     records = [[] for _ in range(len(x))]
     for path_name, path in (("neutral", neutral_path), ("positive", positive_path)):
         for pos, (latent, _) in enumerate(path):
             field = rt.predict(latent, TIMES[pos], tokens)
-            teacher = rt.predict(latent, TIMES[pos], positive)
+            teacher = (teacher_field or rt.predict)(latent, TIMES[pos], positive)
             for i, row in enumerate(records):
                 row.append(dict(latent=latent[i:i+1].cpu().clone(), neutral=field[i:i+1].cpu().clone(),
                                 positive=teacher[i:i+1].cpu().clone(), timestep=TIMES[pos], position=pos,

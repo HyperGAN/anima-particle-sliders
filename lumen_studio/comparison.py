@@ -27,18 +27,20 @@ ARCHITECTURES = {
 
 
 class WinnerBranch(nn.Module):
-    def __init__(self, inputs, outputs):
+    def __init__(self, inputs, outputs, *, stabilized=False):
         super().__init__()
         arch = ARCHITECTURES[V2]
         self.down = nn.Linear(inputs, arch.rank, bias=False)
         self.routed = RoutedMLP(arch.rank, arch.rank, z_dim=4, width=arch.branch_width, router_width=16)
+        self.alpha = 16 if stabilized else 8
+        if stabilized:
+            self.routed.router = nn.Sequential(nn.LayerNorm(arch.rank, elementwise_affine=False), self.routed.router)
         self.up = nn.Linear(arch.rank, outputs, bias=False)
         nn.init.kaiming_uniform_(self.down.weight, a=5 ** .5)
         nn.init.zeros_(self.up.weight)
 
     def forward(self, x, particles):
-        # The toy holds alpha at 8 for both ranks.
-        return self.up(self.routed(self.down(x.float()), particles)) * (8 / self.down.out_features)
+        return self.up(self.routed(self.down(x.float()), particles)) * (self.alpha / self.down.out_features)
 
 
 class ComparisonCritic(nn.Module):
@@ -79,25 +81,36 @@ class PairedFormCritic(nn.Module):
     score_bound = 0
     width = 128
 
-    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute"):
+    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute", spatial=False, shuffle_neutral=False):
         if coordinates not in ("absolute", "edit") or not 1 <= width <= 512:
             raise ValueError("Invalid paired encoder configuration")
         super().__init__()
         self.width, self.coordinates = width, coordinates
+        self.spatial, self.shuffle_neutral = spatial, shuffle_neutral
         self.response_scale = response_scale
         def linear(inputs, outputs):
             layer = nn.Linear(inputs, outputs)
             return nn.utils.spectral_norm(layer) if spectral_norm else layer
         self.enc = nn.Sequential(linear(2 * channels, self.width), nn.GELU(),
-                                 linear(self.width, self.width), nn.GELU(), linear(self.width, 1))
+                                 linear(self.width * (2 if spatial else 1), self.width), nn.GELU(), linear(self.width, 1))
 
     def psi(self, candidate, neutral):
         if self.coordinates == "edit":
             candidate = candidate - neutral
         pair = torch.cat((candidate, neutral), dim=1).movedim(1, -1)
+        if self.spatial:
+            hidden = self.enc[1](self.enc[0](pair))
+            tiles = torch.nn.functional.avg_pool2d(hidden.movedim(-1, 1), 2, stride=2, ceil_mode=True)
+            pooled = tiles.repeat_interleave(2, -2).repeat_interleave(2, -1)
+            pooled = pooled[:, :, :hidden.shape[1], :hidden.shape[2]].movedim(1, -1)
+            # A nonlinear readout lets neighborhood and site features interact before averaging.
+            merged = torch.cat((hidden, pooled), dim=-1)
+            return self.enc[4](self.enc[3](self.enc[2](merged))).flatten(1).mean(1)
         return self.enc(pair).flatten(1).mean(1)
 
     def forward(self, response, condition):
         reference, neutral = (part.reshape_as(response) for part in condition.chunk(2, dim=1))
+        if self.shuffle_neutral:
+            neutral = neutral.roll(1, dims=0)
         candidate = reference + self.response_scale * response
         return self.psi(candidate, neutral) - self.psi(reference, neutral)
