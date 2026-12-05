@@ -101,6 +101,31 @@ def test_prepare_once_and_bind_disjoint_runs(tmp_path, monkeypatch):
 
 
 
+
+def test_cross_volume_materializer_reuses_only_an_exact_prepared_receipt(tmp_path, monkeypatch):
+    product = Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(product / "research/vibe-regime"))
+    import comparison_inputs as inputs
+    current = inputs.file_hash(Path(inputs.__file__))
+    previous = inputs.previous_materializer(current)
+    assert previous and inputs.previous_materializer("other-revision") is None
+    original = dict(panels=previous, vibe="light changes")
+    def prepare(root):
+        for f in inputs.FILES:
+            p = root / f
+            p.parent.mkdir(exist_ok=True)
+            inputs.atomic_json(p, {})
+    directory, identity = inputs.shared_inputs(tmp_path, original, prepare)
+    def forbidden(_):
+        pytest.fail("Repeated teacher or target preparation")
+    assert inputs.shared_inputs(tmp_path, dict(original, panels=current), forbidden) == (directory, identity)
+    other, _ = inputs.shared_inputs(tmp_path, dict(panels=current, vibe="gravity"), prepare)
+    assert other != directory
+    (directory / "teachers.json").write_text('{"changed": true}')
+    with pytest.raises(ValueError, match="original receipt"):
+        inputs.shared_inputs(tmp_path, dict(original, panels=current), forbidden)
+
+
 def test_frozen_render_can_be_bound_across_filesystems(tmp_path, monkeypatch):
     import errno
     product = Path(__file__).resolve().parents[1]

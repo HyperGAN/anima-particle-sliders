@@ -1,6 +1,6 @@
 """Freeze admitted teachers, targets and evaluation cases for a Studio comparison."""
-import fcntl
 import errno
+import fcntl
 import os
 import shutil
 import tempfile
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.study.outputs import read
+from comparison_input_versions import previous_materializer
 
 FILES = ("spec.json", "teachers.json", "targets/index.json", "comparison-panels.json",
          "training-model.json", "decision-provider.json", "scene-questions.json")
@@ -41,6 +42,19 @@ def catalog_spec(product):
 
 def shared_inputs(parent, binding, prepare):
     parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # A materialization-only change can read a completed input set produced by the older code.
+    # Every other binding field, including the trainer, model, provider and prompt, must match.
+    if previous := previous_materializer(binding.get("panels")):
+        prior_binding = dict(binding, panels=previous)
+        prior = parent / digest(prior_binding)
+        if (prior / "prepare.lock").exists():
+            with (prior / "prepare.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH)
+                if (prior / "prepared.json").is_file():
+                    saved = read(prior / "prepared.json")
+                    if saved != dict(binding=prior_binding, files={f: file_hash(prior / f) for f in FILES}):
+                        raise ValueError("Frozen comparison inputs differ from their original receipt")
+                    return prior, digest(saved)
     directory = parent / digest(binding)
     directory.mkdir(mode=0o700, exist_ok=True)
     with (directory / "prepare.lock").open("a") as lock:
