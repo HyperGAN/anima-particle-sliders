@@ -1,4 +1,4 @@
-"""CPU software checks. No model download, teacher generation or optimizer updates."""
+"""CPU software checks on a small random denoiser and synthetic teachers."""
 import json
 from importlib.metadata import version
 from pathlib import Path
@@ -29,10 +29,19 @@ def test_fresh_resume_and_raw_load(tmp_path, architecture):
             assert branch.down.out_features == spec.rank and branch.routed.net[0].out_features == spec.branch_width
             assert torch.count_nonzero(branch.up.weight) == 0
         assert owner.game.critic.mix.out_features == spec.critic_tokens * spec.critic_width
-        full, raw = owner.entry_FULL, owner.entry_RAW
+        prepared = owner.game.rows[0]
+        native = owner.responses[0]
+        torch.testing.assert_close(prepared.target.unsqueeze(2), native.target)
+        torch.testing.assert_close(prepared.neutral.unsqueeze(2), native.neutral)
+        assert native.row.latent.shape == prepared.row.latent.shape and native.row.latent.ndim == 5
+        assert owner.game.response_shape == prepared.target.shape and prepared.target.ndim == 4
+        metrics = owner.update()
+        assert metrics["step"] == 1 and all(torch.isfinite(torch.tensor(metrics[k])) for k in ("g_loss", "d_pen"))
+        full, raw = owner.save(), owner.export(tmp_path / "updated.safetensors")
     finally:
         owner.close()
     owner = open_training(**(args | dict(mode="resume", directory=tmp_path / "resume", resume=full)))
+    assert owner.update()["step"] == 2
     owner.close()
     with pytest.raises(ValueError, match="FULL options"):
         open_training(**(args | dict(mode="resume", directory=tmp_path / "wrong", resume=full,
@@ -89,3 +98,23 @@ def test_exported_rank8_retains_top_singular_directions_and_native_gain():
     expected[8:] = 0
     assert left.shape == (16, 8) and right.shape == (8, 16)
     torch.testing.assert_close(left @ right, expected)
+
+
+@pytest.mark.skipif(version("particlegan") != "0.16.2", reason="paired trainer uses the cycle28 installation")
+def test_large_image_penalty_sees_the_single_native_frame():
+    from particle_sliders.backends import PreparedResponse
+    from particlegan._unified_v17.penalty import _orthogonal_unit_probes
+    from lumen_studio_scoped.training import ImageFieldRows
+
+    # The release selects a separable 4D probe only above 8192 elements per image.
+    field = torch.randn(1, 16, 1, 32, 32)
+
+    class Rows(list):
+        response_shape = field.shape
+
+    images = ImageFieldRows(Rows([PreparedResponse(None, field, -field)]))
+    target = images[0].target
+    assert target.shape == images.response_shape == (1, 16, 32, 32)
+    torch.testing.assert_close(target.unsqueeze(2), field)
+    probe, = _orthogonal_unit_probes(target, .5, salt=1, k_probes=1)
+    assert probe.shape == target.shape and torch.isfinite(probe).all()

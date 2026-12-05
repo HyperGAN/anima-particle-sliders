@@ -1,7 +1,7 @@
 """Explicit fresh/resume/fork integration; no loader, runner or optimizer math here."""
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
@@ -206,6 +206,36 @@ class ReceiptBackend:
             profile=PROFILE, receipt=deepcopy(self._initialization), sources=deepcopy(self._sources)))
 
 
+class ImageFieldRows:
+    """Expose one-frame Anima velocity fields as NCHW at the ParticleGAN boundary."""
+    def __init__(self, native):
+        self.native = native
+        batch, channels, frames, height, width = native.response_shape
+        if frames != 1:
+            raise ValueError("Anima image comparison requires a single frame")
+        self.response_shape = (batch, channels, height, width)
+
+    def __len__(self):
+        return len(self.native)
+
+    def __getitem__(self, index):
+        prepared = self.native[index]
+        return replace(prepared, target=prepared.target.squeeze(2), neutral=prepared.neutral.squeeze(2))
+
+    def conditions(self, indices):
+        return self.native.conditions(indices)
+
+    def identity(self):
+        return self.native.identity()
+
+
+class ImageFieldBackend(ReceiptBackend):
+    def generated(self, prepared):
+        # The denoiser and its shape validation still receive a native 5D row.
+        native = replace(prepared, target=prepared.target.unsqueeze(2), neutral=prepared.neutral.unsqueeze(2))
+        return self.backend.generated(native).squeeze(2)
+
+
 class Attachment:
     """Borrow an admitted runtime; restore callbacks and only our attachment."""
     def __init__(self, runtime, variation):
@@ -314,7 +344,8 @@ class FreshTrainer(EngineTrainer):
             if architecture not in ARCHITECTURES or preset != "unified_v17" or fork is not None:
                 raise ValueError("Comparison requires a named architecture and fresh or resumed unified_v17")
             spec = ARCHITECTURES[architecture]
-            self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec))
+            self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
+                                response_layout="single-frame-NCHW")
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -378,9 +409,11 @@ class FreshTrainer(EngineTrainer):
             # Resume does not call initialize. Reuse the saved receipt unchanged.
             self.initialization = deepcopy(receipt)
             original = self._attachment.attach(self.adapter)
-            self.backend = ReceiptBackend(original, self.initialization, self.sources)
+            backend_type = ImageFieldBackend if architecture else ReceiptBackend
+            self.backend = backend_type(original, self.initialization, self.sources)
+            rows = ImageFieldRows(self.responses) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
-            self.game = ConditionalParticleGAN(self.backend, self.responses, critic,
+            self.game = ConditionalParticleGAN(self.backend, rows, critic,
                 particles=self.adapter.particles, preset=preset,
                 optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
