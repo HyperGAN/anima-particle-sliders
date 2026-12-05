@@ -224,3 +224,33 @@ def test_dual_field_uses_live_editor_and_gate_with_an_exact_neutral_off_path(mon
     control_edit,global_mask=control.field_blend(text,control.branches[0],control.particles)
     torch.testing.assert_close(same_edit,control_edit)
     assert global_mask.shape==(len(x),1,1,1,1)
+
+
+def test_bilinear_pair_critic_can_rotate_gradient_and_preserves_exact_reference_zero():
+    from lumen_studio.comparison import PairedFormCritic
+    torch.manual_seed(703)
+    candidate,reference,neutral=torch.randn(3,3,8,4,4)
+    changed=reference.roll(2,dims=-1)
+    def gradient(critic,ref):
+        x=candidate.clone().requires_grad_()
+        condition=torch.cat((ref.flatten(1),neutral.flatten(1)),1)
+        zero=critic(torch.zeros_like(x),condition)
+        assert zero.abs().max()<1e-6
+        return torch.autograd.grad(critic(x-ref,condition).sum(),x)[0]
+    base=PairedFormCritic(8,1.,spectral_norm=True)
+    aligned=PairedFormCritic(8,1.,spectral_norm=True,reference_head='aligned')
+    mismatch=PairedFormCritic(8,1.,spectral_norm=True,reference_head='shuffled')
+    for model in (base,aligned):
+        with torch.no_grad():
+            for _ in range(5):
+                model(candidate-reference,torch.cat((reference.flatten(1),neutral.flatten(1)),1))
+        model.eval()
+    mismatch.load_state_dict(aligned.state_dict())
+    mismatch.eval()
+    torch.testing.assert_close(gradient(base,reference),gradient(base,changed),rtol=1e-5,atol=1e-7)
+    ga=gradient(aligned,reference)
+    assert (ga-gradient(aligned,changed)).abs().max()>1e-5
+    assert (ga-gradient(mismatch,reference)).abs().max()>1e-5
+    cond=torch.cat((reference.flatten(1),neutral.flatten(1)),1)
+    aligned(candidate-reference,cond).square().mean().backward()
+    assert aligned.reference_projection.weight_orig.grad.norm()>0

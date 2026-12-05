@@ -60,6 +60,11 @@ def publish(owner, dest, result):
             if owner.step != result['steps']:
                 raise ValueError('Unexpected adversarial step')
             sha = owner.export(raw).sha256
+        if 'reference_gradient' in result:
+            from safetensors.torch import save_file
+            state = {name:v.detach().cpu().contiguous() for name,v in owner.game.critic.state_dict().items()}
+            save_file(state,str(stage/'critic.safetensors'),
+                      metadata={'recipe':result['recipe'],'steps':str(result['steps']),'purpose':'held-out gradient replay'})
         result['archive'] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(stage.iterdir())}
         if result['archive'][raw.name] != sha:
             raise ValueError('Unexpected RAW identity or training step')

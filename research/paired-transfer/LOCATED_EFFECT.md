@@ -23,3 +23,12 @@ The control averages the same sixteen logits before the sigmoid. It has the same
 
     python research/paired-transfer/located_shams.py /path/to/dual-audit.json
     python research/paired-transfer/dual_field_screen.py /path/to/dual-study /path/to/dual-audit.json
+
+## Target-conditioned score gradients
+
+For the separable critic, holding the generated field and neutral fixed also fixes the score gradient over the generated field. Changing the reference can change the score, its weight in the adversarial loss, and later discriminator learning. The new critic couples a learned representation of each candidate–neutral pair to its reference–neutral pair at the same site. It preserves the scalar shared-encoder term and adds a spectrally normalized bilinear projection. A learned bounded gain gives that projection initial spectral magnitude 0.1. A matched control applies a fixed derangement to the sixteen reference site features. All three arms use the learned spatial dual-field generator.
+
+The probe moves a target edit by two columns while holding the candidate, neutral, noise realization and critic weights fixed. It measures the rotation of the candidate score gradient and the alignment of that gradient change with the target displacement. The public GAN loss can additionally reweight examples. Trained effect and probe readings on held-out scenes determine admission to fresh-seed toy confirmation.
+
+    python research/paired-transfer/located_shams.py /path/to/reference-audit.json
+    python research/paired-transfer/reference_screen.py /path/to/reference-study /path/to/reference-audit.json

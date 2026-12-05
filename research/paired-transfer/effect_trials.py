@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null")
 
 @dataclass
 class Scenes:
@@ -144,7 +144,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle"):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null"):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -219,6 +219,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                               legacy_at_v1_dial=legacy_held, legacy_calibration=legacy_curve)
                 if effect == 'quadrant':
                     result['trained_permutation'] = permutation_response(rt,test,scale,alpha)
+                    if recipe in ('dual-spatial','dual-bilinear','dual-bilinear-null'):
+                        from reference_gradient import probe
+                        result['reference_gradient'] = probe(rt,owner,test,scale,seed)
                 publish(owner,dest,result)
             else:
                 atomic_json(dest,result)
