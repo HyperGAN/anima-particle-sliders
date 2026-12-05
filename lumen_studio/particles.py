@@ -11,6 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
+from .shared_displacement import SharedCaptionDisplacement
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -34,11 +35,15 @@ TOKEN_NULL_FORMAT = "anima-turbo-cycle28-constant-token-gate-v1"
 CAPTION_FORMAT = "anima-turbo-cycle28-pos-seq-neutral-caption-input-v1"
 DUAL_SPATIAL_FORMAT = "anima-toy-dual-field-spatial-v1"
 DUAL_GLOBAL_FORMAT = "anima-toy-dual-field-global-v1"
+SHARED_FORMAT = "anima-toy-shared-caption-precast-v1"
+DONOR_FORMAT = "anima-toy-shared-caption-precast-donor-v1"
+PRECAST_FORMAT = "anima-toy-dual-mlp-precast-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
-                     "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT}
+                     "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT,
+                     "dual-precast":PRECAST_FORMAT, "shared-disp-g":SHARED_FORMAT, "shared-disp-donor":DONOR_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -47,6 +52,9 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
                       SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
                       TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      PRECAST_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="spatial", caption_tokens=4, field_size=4, edit_before_cast=True),
+                      SHARED_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared", caption_tokens=4, field_size=4, edit_before_cast=True),
+                      DONOR_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared-donor", caption_tokens=4, field_size=4, edit_before_cast=True),
                       DUAL_SPATIAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="spatial", caption_tokens=4, field_size=4),
                       DUAL_GLOBAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="global", caption_tokens=4, field_size=4),
                       CAPTION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4", caption_residual_width=32),
@@ -84,7 +92,11 @@ class ParticleAdapter(nn.Module):
                 raise ValueError("The dual-field experiment requires the four-token toy runtime")
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
-            self.field_blend = ToyFieldBlend(spatial=self.architecture["field_blend"] == "spatial")
+            mode=self.architecture["field_blend"]
+            if mode in ("shared","shared-donor"):
+                self.field_blend = SharedCaptionDisplacement(donor=mode=="shared-donor")
+            else:
+                self.field_blend = ToyFieldBlend(spatial=mode=="spatial")
             self.velocity_text = self.caption_residual = None
             return
         self.names = [name for name, mod in transformer.named_modules()
@@ -149,6 +161,8 @@ class ParticleAdapter(nn.Module):
 class Mixer(RoutedMixer):
     def add(self, name, adapter):
         super().add(name, adapter)
+        if getattr(adapter,"architecture",{}).get("edit_before_cast"):
+            self.uses_input_field = True
         if getattr(adapter,"field_blend",None) is not None and getattr(self,"_blend_hook",None) not in self.handles:
             self._blend_hook = self.transformer.register_forward_hook(self._blend_fields,with_kwargs=True)
             self.handles.append(self._blend_hook)
@@ -159,11 +173,34 @@ class Mixer(RoutedMixer):
             self._velocity_hook = self.transformer.register_forward_hook(self._modulate_velocity, with_kwargs=True)
             self.handles.append(self._velocity_hook)
 
+    def input_field(self, caption, model_dtype, predict):
+        """Mix dual fields from the caller's original neutral caption before model precision conversion."""
+        active = [(self.adapters[k],self.strengths[k]) for k in sorted(self.adapters) if self.strengths.get(k,0.)]
+        if not any(getattr(a,"architecture",{}).get("edit_before_cast") for a,_ in active):
+            return predict(caption)
+        # The shared mixer requires compatible projection targets. Dual field
+        # formats all have empty target lists and can be composed additively.
+        if any(getattr(a,"field_blend",None) is None for a,_ in active):
+            raise ValueError("Incompatible generator attached with a toy dual-field adapter")
+        with self.scales({}):
+            base = predict(caption).detach()
+            if base.shape[-3:]!=(1,4,4):
+                raise ValueError("This spatial comparison requires a 4x4 toy field")
+            mixed=base
+            for adapter,strength in active:
+                source=caption.float() if adapter.architecture.get("edit_before_cast") else caption.to(model_dtype)
+                edit,mask=adapter.field_blend(source,adapter.branches[0],adapter.particles)
+                edited=source.float()+strength*edit
+                mixed=mixed+mask*(predict(edited)-base)
+            return mixed.to(model_dtype).float()
+
     def _blend_fields(self, module, args, kwargs, output):
         active = [(self.adapters[k],self.strengths[k]) for k in sorted(self.adapters)
                   if self.strengths.get(k,0.) and getattr(self.adapters[k],"field_blend",None) is not None]
         if not active:
             return output
+        if any(a.architecture.get("edit_before_cast") for a,_ in active):
+            raise ValueError("Use runtime.predict to supply the original neutral caption before casting")
         original = output[0] if isinstance(output,tuple) else output.sample
         if original.shape[-3:] != (1,4,4):
             raise ValueError("This spatial field blend is calibrated for a single 4x4 toy field")

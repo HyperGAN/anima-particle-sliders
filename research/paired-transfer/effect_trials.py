@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor")
 
 @dataclass
 class Scenes:
@@ -138,13 +138,16 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
+    if recipe=="shared-disp-donor":
+        # Independent placebo captions only; no additional teacher observations.
+        _,rt.toy_neutral_donors,_,_=scenes(seed+910000,64,rt.device)
     train,cal,test=(Scenes.make(seed+offset,n,rt.device,effect) for offset,n in ((10000,64),(20000,64),(30000,128)))
     scale,reference,actual=train_scale(rt,train,effect)
     # Materialize both held-out target panels before the first optimizer step.
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null"):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor"):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -219,6 +222,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                               legacy_at_v1_dial=legacy_held, legacy_calibration=legacy_curve)
                 if effect == 'quadrant':
                     result['trained_permutation'] = permutation_response(rt,test,scale,alpha)
+                    if recipe in ('shared-disp-g','shared-disp-donor'):
+                        from shared_displacement_probe import mask_swap
+                        result['mask_swap'] = mask_swap(rt,test,test_panel,references[1],owner,scored,seed)
                     if recipe in ('dual-spatial','dual-bilinear','dual-bilinear-null'):
                         from reference_gradient import probe
                         result['reference_gradient'] = probe(rt,owner,test,scale,seed)

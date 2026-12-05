@@ -32,3 +32,14 @@ The probe moves a target edit by two columns while holding the candidate, neutra
 
     python research/paired-transfer/located_shams.py /path/to/reference-audit.json
     python research/paired-transfer/reference_screen.py /path/to/reference-study /path/to/reference-audit.json
+
+## Shared displacement before model precision conversion
+
+The teacher adds its edit to the original neutral FP32 caption, then casts the result for the frozen BF16 transformer. An adapter operating solely on already-rounded caption tokens can acquire a measurable numerical error, even when supplied with the exact edit and location in an evaluation-only diagnostic. The precision witness runs both casting orders through the native prediction entry point. All measured training and held-out targets retain their original definitions.
+
+The shared-displacement generator learns one token-by-channel edit and a positive scene-dependent magnitude. Its particle bank has one routed branch on a constant query, so its contribution to the edit is shared by every scene. A rank-four spatial mask and a positive learned scalar set where and how much of the edited field appears. The original neutral caption always drives the frozen model. A matched null routes the magnitude and mask from a deterministic, unrelated synthetic neutral caption. Its 64-label-free-caption bank comes from a separate fixed seed and supplies no additional target examples. A third arm keeps the unrestricted caption editor and uses the same pre-cast path. All three use the existing W128 paired critic and stock adversarial updates.
+
+The mask-only evaluation permutes masks among held-out scenes while preserving each caption, its displacement magnitude and its selected dial. Exact teacher coefficients are confined to the separate precision audit.
+
+    python research/paired-transfer/precision_reach.py native-precision.json
+    python research/paired-transfer/shared_displacement_screen.py study validation.json native-precision.json
