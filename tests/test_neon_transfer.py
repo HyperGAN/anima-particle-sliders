@@ -47,3 +47,14 @@ def test_scale_and_router_can_be_varied_independently():
     torch.testing.assert_close(scale(x,z),2*base(x,z))
     torch.testing.assert_close(combined(x,z),2*router(x,z))
     assert not torch.allclose(router(x,z),base(x,z))
+
+def test_studio_recipe_opens_isolated_router_without_changing_legacy_baseline():
+    import pytest
+    from lumen_studio.paired_profile import options
+    receipt=dict(schema="anima-paired-challenger-v2", toy_decision_sha256="c"*64,
+                 recipe=dict(sigma=.15,width=128,coordinates="absolute",trial="router"))
+    assert options(receipt)==dict(paired_spectral_norm=True,sigma=.15,pair_width=128,
+                                  pair_coordinates="absolute",pair_trial="router")
+    assert 'pair_trial' not in options()
+    with pytest.raises(ValueError):
+        options(dict(receipt,recipe=dict(receipt['recipe'],trial='shuffle')))
