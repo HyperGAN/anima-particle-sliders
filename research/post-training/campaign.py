@@ -22,7 +22,14 @@ def open_runtime(**options):
     import torch
     from lumen_studio.model_profiles import load_runtime
 
-    if version("particlegan") != POLICY["pg"]:
+    comparison = os.environ.get("ANIMA_COMPARISON_ARCHITECTURE")
+    if comparison:
+        from lumen_studio.comparison import ARCHITECTURES
+        from lumen_studio.core_source import verify_comparison_core
+        if comparison not in ARCHITECTURES:
+            raise ValueError("Unknown Anima comparison architecture")
+        verify_comparison_core()
+    elif version("particlegan") != POLICY["pg"]:
         raise RuntimeError(f"Expected ParticleGAN {POLICY['pg']} for this campaign")
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.cuda.set_per_process_memory_fraction(

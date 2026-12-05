@@ -84,7 +84,8 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
         raise ValueError("this explicit versioned entry is Anima only")
     from lumen_studio.particles import ParticleAdapter
     from lumen_studio.engine_training import NativeFieldCritic
-    if type(adapter) is not ParticleAdapter or type(critic) is not NativeFieldCritic:
+    from lumen_studio.comparison import ComparisonCritic
+    if type(adapter) is not ParticleAdapter or type(critic) not in (NativeFieldCritic, ComparisonCritic):
         raise ValueError("exact original Anima adapter and critic classes required")
     rows, by_id, storages = [], {}, set()
     for prefix, root in (("adapter", adapter), ("critic", critic)):
@@ -97,9 +98,9 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
                        distribution=pg_init.KEEP, role="constructor-law-KEEP")
             rows.append(row)
             by_id[id(parameter)] = row
-    if (type(particles) is not nn.Parameter or tuple(particles.shape) != (128, 4)
+    if (type(particles) is not nn.Parameter or tuple(particles.shape) != (adapter.architecture["particles"], 4)
             or adapter.particles is not particles or id(particles) not in by_id):
-        raise ValueError("the existing actual 128x4 bank Parameter is required")
+        raise ValueError("the existing actual adapter bank Parameter is required")
     by_id[id(particles)].update(distribution=pg_init.R2Normal(0., 1.), role="declared-bank-R2")
     if not list(adapter.branches):
         raise ValueError("empty adapter cannot receive a receipt")
@@ -132,8 +133,8 @@ def initialize(product, adapter, critic, *, construction, options, seed, source_
             or not isinstance(optimizers, (tuple, list)) or len(optimizers) != 0 or type(seed) is not int or not 0 <= seed < 2**63
             or not isinstance(source_identity, dict) or not source_identity):
         raise ValueError("truthful fresh construction before optimizers required; resume/inference never initialize")
-    if metadata.version("particlegan") != "0.16.0" or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
-        raise ValueError("exact ParticleGAN 0.16.0 initializer source required")
+    if metadata.version("particlegan") != ("0.16.2" if options.get("architecture") else "0.16.0") or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
+        raise ValueError("admitted ParticleGAN release and initializer source required")
     rows = policies(product, adapter, critic, particles=particles, iris_profile=iris_profile)
     policy = POLICIES[product]
     before = [tensor_sha(row["parameter"]) for row in rows]

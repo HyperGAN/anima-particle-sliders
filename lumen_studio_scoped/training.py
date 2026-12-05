@@ -16,7 +16,8 @@ from safetensors.torch import load_file
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
-from lumen_studio.core_source import verify_core
+from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic
+from lumen_studio.core_source import verify_core, verify_comparison_core
 from lumen_studio.learning_rates import recipe_learning_rates
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.engine_training import EngineTrainer, CachedResponses, NativeFieldCritic
@@ -38,15 +39,20 @@ def source_record(path):
     return dict(file=path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 
 
-def source_identity():
+def source_identity(architecture=None):
     # verify_core() independently checks the complete installed core.
     from lumen_studio import particles, engine_training, response_binding
     from particle_sliders import backends, engine, lifecycle
-    return {name: source_record(module.__file__) for name, module in (
+    sources = {name: source_record(module.__file__) for name, module in (
         ('fresh_training', __import__(__name__, fromlist=['__file__'])),
         ('fresh_policy', policy), ('particles', particles), ('engine_training', engine_training),
         ('backends', backends), ('engine', engine), ('lifecycle', lifecycle),
         ('response_binding', response_binding))}
+    if architecture is not None:
+        from lumen_studio import comparison
+        sources["comparison_core"] = verify_comparison_core()
+        sources["comparison"] = source_record(comparison.__file__)
+    return sources
 
 
 @dataclass(frozen=True)
@@ -273,7 +279,7 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE):
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -301,8 +307,14 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        verify_core()
-        self.sources = source_identity()
+        self.sources = source_identity(architecture)
+        if architecture is None:
+            verify_core()
+        else:
+            if architecture not in ARCHITECTURES or preset != "unified_v17" or fork is not None:
+                raise ValueError("Comparison requires a named architecture and fresh or resumed unified_v17")
+            spec = ARCHITECTURES[architecture]
+            self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec))
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -333,9 +345,12 @@ class FreshTrainer(EngineTrainer):
             # Original bank→branches→critic constructor order and host laws stay.
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
-                self.adapter = ParticleAdapter(runtime.transformer).to(runtime.device)
-                critic = NativeFieldCritic(self.responses.response_shape[1],
-                    self.responses.embedding_width + 4, critic_width).to(runtime.device)
+                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
+                if architecture:
+                    critic = ComparisonCritic(architecture, self.responses.response_shape)
+                else:
+                    critic = NativeFieldCritic(self.responses.response_shape[1], self.responses.embedding_width + 4, critic_width)
+                critic = critic.to(runtime.device)
             if mode == 'fresh':
                 receipt = policy.initialize('anima', self.adapter, critic,
                     construction=policy.Construction('fresh', cohort_id,
@@ -370,7 +385,8 @@ class FreshTrainer(EngineTrainer):
                 optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
-                sampling='balanced', recipe_overrides=learning_rates)
+                sampling='balanced', recipe_overrides=learning_rates,
+                **({"pg_source_profile": "release-0.16.2"} if architecture else {}))
             if mode == 'resume':
                 self.game.load_state_dict(packet['game'])
                 if not equal_state(self.game.state_dict(), packet['game']):

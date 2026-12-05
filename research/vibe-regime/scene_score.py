@@ -18,6 +18,7 @@ class SceneReader:
     def __init__(self, outputs, questions, *, rewrite_off=None):
         self.out, self.questions = outputs, questions
         self.rewrite_off = rewrite_off
+        self.frozen_cases = None
 
     def answer(self, images, key, field):
         question = self.questions[key]
@@ -57,6 +58,12 @@ class SceneReader:
                     quality=quality, case=case)
 
     def baseline_cases(self, scenes):
+        if self.frozen_cases is not None:
+            cases = {scene["id"]: self.frozen_cases[scene["id"]] for scene in scenes}
+            for case in cases.values():
+                if FileRecord.from_path(Path(case["off"]["path"])).sha256 != case["off"]["sha256"]:
+                    raise ValueError("Frozen comparison baseline changed")
+            return cases
         attempts = int(os.environ.get("ANIMA_REGIME_BASELINE_SEEDS", 4))
         if attempts < 1:
             raise ValueError("The OFF baseline seed budget must be positive")

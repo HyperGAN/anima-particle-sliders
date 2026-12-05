@@ -8,6 +8,33 @@ LOCK = Path(__file__).with_name('engine-source.json')
 COMMIT = '317e0c1c1a234db5d440ab3fad97f50b62e0a04b'
 
 
+def verify_comparison_core():
+    """Admit the same public sources used by cycle28, including the pin-removed core."""
+    import particle_sliders
+    import particlegan
+    core = distribution('particle-sliders-core')
+    pg = distribution('particlegan')
+    origin = json.loads(core.read_text('direct_url.json') or '{}')
+    commit = '53bb63a263b1b568dcb318c621a8693f8852ce19'
+    if (core.version != '0.16.0' or pg.version != '0.16.2'
+            or origin.get('vcs_info', {}).get('commit_id') != commit):
+        raise ValueError('Anima comparison requires ParticleGAN 0.16.2 and core ' + commit)
+    for dist, module, namespaces, expected in (
+            (core, particle_sliders, ('particle_sliders', 'concept_slider_core'),
+             'b05d97cedf71c4bb92f7d1d6373cbfcd2bb88aec926c72965a980cafb9584b9e'),
+            (pg, particlegan, ('particlegan',),
+             'b286c2987eb0312ac3c6ae4ec7718543a77544269449c4beaf5b24e9cdd0e7b5')):
+        root = Path(dist.locate_file('')).resolve()
+        if Path(module.__file__).resolve() != root / namespaces[0] / '__init__.py':
+            raise ValueError('Comparison module is shadowed')
+        files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                 for ns in namespaces for p in (root / ns).rglob('*')
+                 if p.is_file() and '__pycache__' not in p.parts}
+        if hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest() != expected:
+            raise ValueError('Comparison source closure differs for ' + module.__name__)
+    return dict(core=commit, particlegan='0.16.2')
+
+
 def verify_core():
     import particle_sliders
     from particle_sliders.engine import PG_VERSION, PG_SOURCE_PROFILE, PG_SOURCE_COMMIT, PG_WHEEL_SHA256
