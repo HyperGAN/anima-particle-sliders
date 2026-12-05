@@ -30,3 +30,34 @@ def test_measured_recipe_and_incumbent_settings():
     for invalid in (dict(toy_decision_sha256=""), dict(recipe=dict(receipt["recipe"], sigma=float("nan")))):
         with pytest.raises(ValueError):
             options(receipt | invalid)
+
+
+def test_position_router_is_neutral_at_init_and_can_distinguish_identical_sites():
+    from copy import deepcopy
+    from lumen_studio.comparison import SequenceRouter
+    torch.manual_seed(41)
+    original = torch.nn.Sequential(torch.nn.Linear(16, 8))
+    position = SequenceRouter(deepcopy(original), position_code=True)
+    for shape in ((12,16), (2,5,16)):
+        repeated = torch.ones(shape)
+        torch.testing.assert_close(position(repeated), original(repeated))
+    with torch.no_grad():
+        position.network[0].weight[0,-4] = 1
+    v = position(torch.ones(2,5,16))
+    torch.testing.assert_close(v[:, -1, 0] - v[:, 0, 0], torch.tensor([2.,2.]))
+
+
+def test_direction_and_oracle_scaling_are_evaluation_only(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from effect_trials import response_diagnostics
+    off = torch.zeros(2,1,1,1,2)
+    target = off.clone()
+    target[...,0] = 1
+    on = target.clone()
+    on[0] *= 2
+    on[1] *= -1
+    stats = response_diagnostics(off,target,on,target)
+    assert stats['mean_cosine'] == 0 and stats['nonpositive_fraction'] == .5
+    assert stats['norm_ratio_std'] == .5
+    assert stats['per_scene_oracle_gain_score'] == 50.
+    assert stats['output_energy_in_region'] == 1.

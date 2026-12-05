@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2")
 
 @dataclass
 class Scenes:
@@ -65,6 +65,59 @@ def rms(delta):
     return delta.double().square().mean().sqrt().item()
 
 
+def response_diagnostics(off, target, output, mask):
+    """Separate direction, amplitude and localization at the chosen dose after evaluation."""
+    desired = (target - off).double()
+    actual = (output - off).double()
+    intended_energy = desired.flatten(1).square().sum(1)
+    produced_energy = actual.flatten(1).square().sum(1)
+    dot = (desired * actual).flatten(1).sum(1)
+    assert torch.all(intended_energy > 1e-8)
+    cosine = dot / (intended_energy * produced_energy).sqrt().clamp_min(1e-12)
+    norm_ratio = (produced_energy / intended_energy).sqrt()
+    # Positive per-scene rescaling makes projected gain one when dot > 0.
+    # At that optimum the original collateral-match term equals cosine squared.
+    optimum = torch.where(dot > 0, 90 + 10*cosine.square(), 0.)
+    return dict(mean_cosine=cosine.mean().item(),
+                median_projected_gain=(dot / intended_energy).median().item(),
+                median_norm_ratio=norm_ratio.median().item(),
+                norm_ratio_std=norm_ratio.std(unbiased=False).item(),
+                norm_ratio_cv=(norm_ratio.std(unbiased=False) / norm_ratio.mean().clamp_min(1e-12)).item(),
+                per_scene_oracle_gain_score=optimum.mean().item(),
+                nonpositive_fraction=(dot <= 0).double().mean().item(),
+                target_energy_in_region=((mask * desired.square()).flatten(1).sum(1) / intended_energy).mean().item(),
+                output_energy_in_region=((mask * actual.square()).flatten(1).sum(1) /
+                                         produced_energy.clamp_min(1e-12)).mean().item())
+
+
+def train_l2_diagnostic(rt, owner, cache, seed, steps):
+    """Fit only the same initialized adapter on training fields to probe achievable performance."""
+    rows = [cache[i] for i in range(len(cache))]
+    inputs, context, target = (torch.cat([r[key] for r in rows]).to(rt.device)
+                               for key in ('latent', 'embedding', 'positive'))
+    timesteps = torch.tensor([r['timestep'] for r in rows], device=rt.device)
+    generator = torch.Generator().manual_seed(seed + 718)
+    optimizer = torch.optim.AdamW(owner.adapter.parameters(), lr=.001)
+    values = []
+    with rt.mixer.scales({VARIATION: 1.}):
+        for step in range(steps):
+            if step % (len(rows)//2) == 0:
+                order = torch.randperm(len(rows), generator=generator).to(rt.device)
+            offset = (2*step) % len(rows)
+            ix = order[offset:offset+2]
+            prediction = rt.predict(inputs[ix], timesteps[ix], context[ix])
+            loss = (prediction.float() - target[ix].float()).square().mean()
+            if not torch.isfinite(loss):
+                raise ValueError("Non-finite supervised diagnostic loss")
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            optimizer.step()
+            if step % 64 == 0 or step + 1 == steps:
+                values.append([step + 1, loss.item()])
+                print('oracle step', step + 1, 'training field MSE', values[-1][1], flush=True)
+    return values
+
+
 @torch.no_grad()
 def train_scale(rt, data, effect):
     # Match teacher endpoint RMS to the constant edit on training scenes only.
@@ -113,12 +166,17 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
             return True
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial='baseline' if recipe=='edit' else recipe,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
-               total_steps=1024,lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
+               pair_trial='baseline' if recipe in ('edit','oracle-l2') else recipe,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
+               total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
         try:
-            for tick in range(1,steps+1):
-                metrics=owner.update()
-                if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
+            if recipe == 'oracle-l2':
+                oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
+            else:
+                for tick in range(1,steps+1):
+                    metrics=owner.update()
+                    if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
+                        raise ValueError(f'Non-finite adversarial update at step {tick}')
+                    if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             predictions={}
             gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
             curve=[measure(rt,calibration,a,predictions) for a in gains]
@@ -126,10 +184,18 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
             cache_preds={}
             scored=measure(rt,test_panel,alpha,cache_preds)
             unit=measure(rt,test_panel,1.,cache_preds)
+            diagnostics = {
+                label: response_diagnostics(test_panel[3], test_panel[target_idx], cache_preds[dose], test.mask)
+                for label, target_idx, dose in (('half_selected', 4, alpha/2), ('selected', 5, alpha), ('unit', 5, 1.))
+            }
             result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
-                        score=scored['score'],selected=scored,unit=unit,calibration=curve,
+                        score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],seconds=time.monotonic()-start)
+            result['training_method'] = 'supervised-diagnostic' if recipe == 'oracle-l2' else 'stock-unified_v17'
+            result['schedule_horizon'] = owner.options['total_steps']
+            if recipe == 'oracle-l2':
+                result['training_field_mse_trace'] = oracle_trace
             atomic_json(dest,result)
             print('done',recipe,effect,seed,result['score'],flush=True)
         finally:
