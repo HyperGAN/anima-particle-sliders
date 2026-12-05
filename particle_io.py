@@ -37,7 +37,8 @@ class ParticleNetwork(nn.Module):
         winner = metadata['format'] in GENERATOR_GEOMETRY
         arch = GENERATOR_GEOMETRY.get(metadata['format'], ARCHITECTURE)
         branch_class = WinnerBranch if winner else Branch
-        options = dict(alpha=arch['alpha'],normalize_router='router_input_norm' in arch) if winner else {}
+        options = dict(alpha=arch['alpha'],normalize_router='router_input_norm' in arch,
+                       sequence_mean=arch.get('router_sequence_mean',False)) if winner else {}
         self.particles = nn.Parameter(torch.empty(1 if single else arch['particles'], 4), requires_grad=False)
         self.branches = nn.ModuleList()
         for i,name in enumerate(self.names):

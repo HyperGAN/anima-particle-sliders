@@ -52,7 +52,7 @@ class InferenceOwner(Attachment):
                 torch.manual_seed(sidecar['options']['seed'])
                 trial = sidecar['options'].get('geometry', {}).get('pair_trial')
                 adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                          generator_variant=trial if trial in ("stabilized","scale","router") else "baseline").to(runtime.device)
+                                          generator_variant=trial if trial in ("stabilized","scale","router","sequence") else "baseline").to(runtime.device)
             # Product RAW format remains paired with its exact native loader.
             # No policy.initialize, game, teacher or optimizer on this route.
             self.native_metadata = adapter.load_export(raw.path, model_identity=runtime.identity)

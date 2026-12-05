@@ -208,8 +208,9 @@ class ReceiptBackend:
 
 class ImageFieldRows:
     """Expose one-frame Anima velocity fields as NCHW at the ParticleGAN boundary."""
-    def __init__(self, native, *, paired=False):
+    def __init__(self, native, *, paired=False, include_timestep=False):
         self.paired = paired
+        self.include_timestep = include_timestep
         self.native = native
         batch, channels, frames, height, width = native.response_shape
         if frames != 1:
@@ -226,7 +227,11 @@ class ImageFieldRows:
     def conditions(self, indices):
         if self.paired:
             rows = [self.native[i] for i in indices.tolist()]
-            return torch.cat([torch.cat((r.target.flatten(1), r.neutral.flatten(1)), dim=1) for r in rows])
+            pairs = torch.cat([torch.cat((r.target.flatten(1), r.neutral.flatten(1)), dim=1) for r in rows])
+            if self.include_timestep:
+                time = torch.stack([r.row.timestep.reshape(()) for r in rows]) / self.native._time_scale()
+                pairs = torch.cat((pairs,time[:,None].to(pairs)),dim=1)
+            return pairs
         return self.native.conditions(indices)
 
     def identity(self):
@@ -342,7 +347,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -398,12 +403,13 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=pair_trial if pair_trial in ("stabilized","scale","router") else "baseline").to(runtime.device)
+                                               generator_variant=pair_trial if pair_trial in ("stabilized","scale","router","sequence") else "baseline").to(runtime.device)
                 if paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,
                                               coordinates=pair_coordinates, spatial=pair_trial == "spatial",
-                                              shuffle_neutral=pair_trial == "shuffle")
+                                              shuffle_neutral=pair_trial == "shuffle",
+                                              time_mode={"time":"aligned","time-shuffle":"shuffled"}.get(pair_trial))
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
                 else:
@@ -438,7 +444,8 @@ class FreshTrainer(EngineTrainer):
             original = self._attachment.attach(self.adapter)
             backend_type = ImageFieldBackend if architecture else ReceiptBackend
             self.backend = backend_type(original, self.initialization, self.sources)
-            rows = ImageFieldRows(self.responses, paired=paired_spectral_norm is not None) if architecture else self.responses
+            rows = ImageFieldRows(self.responses, paired=paired_spectral_norm is not None,
+                                  include_timestep=pair_trial in ("time","time-shuffle")) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
             self.game = ConditionalParticleGAN(self.backend, rows, critic,
                 particles=self.adapter.particles, preset=preset,

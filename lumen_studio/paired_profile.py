@@ -17,7 +17,7 @@ def options(receipt=None):
             if not isinstance(recipe,dict) or set(recipe) != {*BASE,"trial"}:
                 raise ValueError("Expected the measured paired generator and critic configuration")
             trial = recipe["trial"]
-            if trial not in ("baseline","spatial","stabilized","scale","router"):
+            if trial not in ("baseline","spatial","stabilized","scale","router","time","sequence"):
                 raise ValueError("Unknown deployable paired architecture trial")
             recipe = {k:recipe[k] for k in BASE}
     if (not isinstance(recipe, dict) or set(recipe) != set(BASE) or type(recipe["width"]) is not int or not 1 <= recipe["width"] <= 512

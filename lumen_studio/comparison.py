@@ -1,6 +1,6 @@
 """Architectures executed by the Anima-form toy in its 0.16.2 campaign."""
 from dataclasses import dataclass
-from math import prod
+from math import prod, pi
 
 import torch
 from torch import nn
@@ -26,8 +26,27 @@ ARCHITECTURES = {
 }
 
 
+class SequenceRouter(nn.Module):
+    """Route by the local projected token and the mean over its own sequence."""
+    def __init__(self, router):
+        super().__init__()
+        old = router[0]
+        new = nn.Linear(2*old.in_features, old.out_features)
+        with torch.no_grad():
+            new.weight[:, :old.in_features].copy_(old.weight)
+            new.weight[:, old.in_features:].zero_()
+            new.bias.copy_(old.bias)
+        router[0] = new
+        self.network = router
+
+    def forward(self, tokens):
+        # Projection inputs are [batch, tokens, channels] or one [tokens, channels] sequence.
+        mean = tokens.mean(dim=-2, keepdim=True).expand_as(tokens)
+        return self.network(torch.cat((tokens,mean),dim=-1))
+
+
 class WinnerBranch(nn.Module):
-    def __init__(self, inputs, outputs, *, stabilized=False, alpha=8, normalize_router=False):
+    def __init__(self, inputs, outputs, *, stabilized=False, alpha=8, normalize_router=False, sequence_mean=False):
         super().__init__()
         arch = ARCHITECTURES[V2]
         self.down = nn.Linear(inputs, arch.rank, bias=False)
@@ -35,6 +54,9 @@ class WinnerBranch(nn.Module):
         self.alpha = 16 if stabilized else alpha
         if stabilized or normalize_router:
             self.routed.router = nn.Sequential(nn.LayerNorm(arch.rank, elementwise_affine=False), self.routed.router)
+        if sequence_mean:
+            with torch.random.fork_rng(devices=[]):
+                self.routed.router = SequenceRouter(self.routed.router)
         self.up = nn.Linear(arch.rank, outputs, bias=False)
         nn.init.kaiming_uniform_(self.down.weight, a=5 ** .5)
         nn.init.zeros_(self.up.weight)
@@ -81,23 +103,27 @@ class PairedFormCritic(nn.Module):
     score_bound = 0
     width = 128
 
-    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute", spatial=False, shuffle_neutral=False):
+    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute", spatial=False, shuffle_neutral=False, time_mode=None):
         if coordinates not in ("absolute", "edit") or not 1 <= width <= 512:
             raise ValueError("Invalid paired encoder configuration")
         super().__init__()
         self.width, self.coordinates = width, coordinates
         self.spatial, self.shuffle_neutral = spatial, shuffle_neutral
+        self.time_mode = time_mode
         self.response_scale = response_scale
         def linear(inputs, outputs):
             layer = nn.Linear(inputs, outputs)
             return nn.utils.spectral_norm(layer) if spectral_norm else layer
-        self.enc = nn.Sequential(linear(2 * channels, self.width), nn.GELU(),
+        self.enc = nn.Sequential(linear(2 * channels + (2 if time_mode else 0), self.width), nn.GELU(),
                                  linear(self.width * (2 if spatial else 1), self.width), nn.GELU(), linear(self.width, 1))
 
-    def psi(self, candidate, neutral):
+    def psi(self, candidate, neutral, time_code=None):
         if self.coordinates == "edit":
             candidate = candidate - neutral
         pair = torch.cat((candidate, neutral), dim=1).movedim(1, -1)
+        if time_code is not None:
+            time_code = time_code[:,None,None,:].expand(-1,pair.shape[1],pair.shape[2],-1)
+            pair = torch.cat((pair,time_code),dim=-1)
         if self.spatial:
             hidden = self.enc[1](self.enc[0](pair))
             tiles = torch.nn.functional.avg_pool2d(hidden.movedim(-1, 1), 2, stride=2, ceil_mode=True)
@@ -109,8 +135,15 @@ class PairedFormCritic(nn.Module):
         return self.enc(pair).flatten(1).mean(1)
 
     def forward(self, response, condition):
+        time_code = None
+        if self.time_mode is not None:
+            time = condition[:, -1]
+            condition = condition[:, :-1]
+            if self.time_mode == "shuffled":
+                time = time.roll(1,dims=0)
+            time_code = torch.stack(((pi*time).sin(),(pi*time).cos()),dim=-1)
         reference, neutral = (part.reshape_as(response) for part in condition.chunk(2, dim=1))
         if self.shuffle_neutral:
             neutral = neutral.roll(1, dims=0)
         candidate = reference + self.response_scale * response
-        return self.psi(candidate, neutral) - self.psi(reference, neutral)
+        return self.psi(candidate, neutral,time_code) - self.psi(reference, neutral,time_code)
