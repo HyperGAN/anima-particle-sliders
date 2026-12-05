@@ -1,6 +1,9 @@
 """Freeze admitted teachers, targets and evaluation cases for a Studio comparison."""
 import fcntl
+import errno
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from lumen_studio.contracts import atomic_json, digest, file_hash
@@ -77,7 +80,21 @@ def bind_inputs(root, directory, identity, architecture):
         dest.mkdir(parents=True, exist_ok=True)
         local = dest / image.name
         if not local.exists():
-            os.link(image, local)
+            try:
+                os.link(image, local)
+            except OSError as exc:
+                if exc.errno != errno.EXDEV:
+                    raise
+                # The shared teacher cache and Studio's run storage can be on different volumes.
+                with tempfile.NamedTemporaryFile(dir=dest, delete=False) as stream:
+                    tmp = Path(stream.name)
+                try:
+                    shutil.copyfile(image, tmp)
+                    if file_hash(tmp) != render["image"]["sha256"]:
+                        raise ValueError("Copied comparison render differs from its receipt")
+                    os.replace(tmp, local)
+                finally:
+                    tmp.unlink(missing_ok=True)
         elif file_hash(local) != render["image"]["sha256"]:
             raise ValueError("Job render differs from shared inputs")
         atomic_json(dest / receipt.name, dict(render, image=dict(render["image"], path=str(local))))

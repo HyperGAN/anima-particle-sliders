@@ -100,6 +100,38 @@ def test_prepare_once_and_bind_disjoint_runs(tmp_path, monkeypatch):
         inputs.shared_inputs(tmp_path / "inputs", {"seed": 1}, prepare)
 
 
+
+def test_frozen_render_can_be_bound_across_filesystems(tmp_path, monkeypatch):
+    import errno
+    product = Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(product / "research/vibe-regime"))
+    import comparison_inputs as inputs
+
+    shared = tmp_path / "shared"
+    image = shared / "images/scene/image.png"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"frozen scene")
+    reference = dict(path=str(image), sha256=inputs.file_hash(image))
+    inputs.atomic_json(image.with_name("render.json"), {"image": reference})
+    for name in ("spec.json", "teachers.json", "comparison-panels.json", "targets/index.json"):
+        path = shared / name
+        path.parent.mkdir(exist_ok=True)
+        inputs.atomic_json(path, {})
+    run = tmp_path / "job"
+    run.mkdir()
+    def other_device(*args):
+        raise OSError(errno.EXDEV, "cross-device link")
+    monkeypatch.setattr(inputs.os, "link", other_device)
+    inputs.bind_inputs(run, shared, "input-digest", V2)
+    inputs.bind_inputs(run, shared, "input-digest", V2)
+    local = run / "images/scene/image.png"
+    assert inputs.file_hash(local) == reference["sha256"]
+    assert inputs.read(local.with_name("render.json"))["image"]["path"] == str(local)
+    local.write_bytes(b"changed after transfer")
+    with pytest.raises(ValueError, match="Job render differs"):
+        inputs.bind_inputs(run, shared, "input-digest", V2)
+
+
 def test_exported_rank8_retains_top_singular_directions_and_native_gain():
     from release_tools.distill import rank8_factors
     up = torch.diag(torch.arange(16, 0, -1).float())
