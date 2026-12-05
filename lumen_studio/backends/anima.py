@@ -90,11 +90,14 @@ class TurboRuntime:
             raise ValueError("Anima image latents must retain the singleton time axis")
         t = torch.as_tensor(timestep, device=self.device).reshape(-1).expand(latent.shape[0])
         t = t.to(self.dtype) / self.pipe.scheduler.config.num_train_timesteps
-        return self.transformer(hidden_states=latent.to(self.dtype), timestep=t,
-            encoder_hidden_states=embedding.to(device=self.device, dtype=self.dtype),
-            padding_mask=torch.zeros(1, 1, latent.shape[-2] * self.scale,
-                latent.shape[-1] * self.scale, device=self.device, dtype=self.dtype),
-            return_dict=False)[0].float()
+        def field(text):
+            return self.transformer(hidden_states=latent.to(self.dtype), timestep=t,
+                encoder_hidden_states=text.to(device=self.device,dtype=self.dtype),
+                padding_mask=torch.zeros(1,1,latent.shape[-2]*self.scale,latent.shape[-1]*self.scale,
+                                         device=self.device,dtype=self.dtype),return_dict=False)[0].float()
+        if getattr(getattr(self,"mixer",None),"uses_input_field",False):
+            return self.mixer.input_field(embedding.to(self.device),self.dtype,field)
+        return field(embedding)
 
     @torch.no_grad()
     def decode(self, latent):

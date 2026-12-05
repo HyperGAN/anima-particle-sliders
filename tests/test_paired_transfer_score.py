@@ -254,3 +254,50 @@ def test_bilinear_pair_critic_can_rotate_gradient_and_preserves_exact_reference_
     cond=torch.cat((reference.flatten(1),neutral.flatten(1)),1)
     aligned(candidate-reference,cond).square().mean().backward()
     assert aligned.reference_projection.weight_orig.grad.norm()>0
+
+
+def test_shared_displacement_keeps_neutral_precision_through_normal_prediction(monkeypatch,tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from toy import runtime,scenes,VARIATION
+    from lumen_studio.particles import ParticleAdapter
+    rt=runtime(27411,'cpu')
+    x,caption,_,_=scenes(27412,3,rt.device)
+    with torch.no_grad():base=rt.predict(x,650.,caption)
+    model=ParticleAdapter(rt.transformer,winner=True,generator_variant='shared-disp-g')
+    rt.mixer.add(VARIATION,model)
+    with rt.mixer.scales({VARIATION:1.}):
+        startup=rt.predict(x,650.,caption)
+        torch.testing.assert_close(startup,base,atol=0,rtol=0)
+        startup.square().mean().backward()
+        assert model.field_blend.displacement.grad.norm()>0 and model.branches[0].up.weight.grad.norm()>0
+    with torch.no_grad():
+        model.field_blend.displacement.normal_(std=.8)
+        model.field_blend.mask[-1].weight.normal_(std=.2)
+        model.field_blend.gate[-1].weight.normal_(std=.2)
+        edit,mask=model.field_blend(caption,model.branches[0],model.particles)
+        edited=rt.predict(x,650.,caption+.75*edit)
+        desired=(base+mask*(edited-base)).to(rt.dtype).float()
+        with rt.mixer.scales({VARIATION:.75}):
+            on=rt.predict(x,650.,caption)
+        torch.testing.assert_close(on,desired,rtol=0,atol=0)
+        rounded=rt.predict(x,650.,caption.to(rt.dtype).float()+.75*edit)
+        assert not torch.equal(edited,rounded)
+        torch.testing.assert_close(rt.predict(x,650.,caption),base,rtol=0,atol=0)
+        raw=tmp_path/'shared.safetensors'
+        model.export(raw,model_identity=rt.identity,normalization={'scale':1.},manifest_hash='f'*64,step=1)
+        saved=ParticleAdapter.for_export(rt.transformer,raw)
+        saved.load_export(raw,model_identity=rt.identity)
+        torch.testing.assert_close(saved.field_blend.displacement,model.field_blend.displacement)
+    rt.mixer.close()
+
+
+def test_unrelated_caption_control_works_in_singleton_forwards():
+    from lumen_studio.shared_displacement import SharedCaptionDisplacement
+    torch.manual_seed(27601)
+    model=SharedCaptionDisplacement(donor=True)
+    model.donors.normal_()
+    neutral=torch.randn(8,4,16)
+    joined=model.conditioner(neutral)
+    torch.testing.assert_close(joined,torch.cat([model.conditioner(t[None]) for t in neutral]))
+    assert not (joined==neutral).flatten(1).all(1).any()
+    assert torch.unique(joined.flatten(1),dim=0).shape[0]>1
