@@ -176,6 +176,7 @@ def train(
     parent=None,
     seed=1,
     parent_full=None,
+    architecture=None,
 ):
     """A 1/4-horizon LR screen can be continued from exactly the committed FULL.
 
@@ -187,7 +188,7 @@ def train(
     with (arm / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-                      always_check_rates, observation_steps, preview, parent, seed, parent_full)
+                      always_check_rates, observation_steps, preview, parent, seed, parent_full, architecture)
 
 
 def check_failed_arm(arm):
@@ -217,7 +218,7 @@ def check_failed_arm(arm):
 
 
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None):
+           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None, architecture=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
@@ -378,10 +379,12 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         mode="resume" if previous else "fork" if parent else "fresh",
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
-                      particlegan=PG_VERSION, preset=DEFAULT_RECIPE,
+                      particlegan="0.16.2" if architecture else PG_VERSION, preset=DEFAULT_RECIPE,
+                      **(dict(architecture=architecture) if architecture else {}),
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),
                       **(dict(critic=parent_full.sha256) if parent_full else {}))),
+        **(dict(architecture=architecture) if architecture else {}),
         resume=Checkpoint(**previous["full"]) if previous else None,
         fork=None if previous else parent,
         **(dict(critic_from=parent_full) if parent_full and not previous else {}),

@@ -9,12 +9,17 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
+from .comparison import ARCHITECTURES, V2, WinnerBranch
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
 FORMAT = "anima-turbo-routed-particles-v1"
 ARCHITECTURE = dict(rank=8, particles=128, particle_dim=4, router_width=16, branch_width=48,
                     targets=["to_q", "to_k", "to_v", "to_out.0"])
+V2_FORMAT = "anima-turbo-dperpos-particles-v1"
+_winner = ARCHITECTURES[V2]
+V2_ARCHITECTURE = dict(ARCHITECTURE, rank=_winner.rank, particles=_winner.particles,
+                       branch_width=_winner.branch_width, alpha=8)
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -25,21 +30,30 @@ if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] !
 
 
 class ParticleAdapter(nn.Module):
-    def __init__(self, transformer):
+    def __init__(self, transformer, *, winner=False):
         super().__init__()
-        spec = winning_formulation().spec
-        self.particles = nn.Parameter(torch.randn(int(spec["parts"]), int(spec["particle_dim"])))
+        self.architecture = V2_ARCHITECTURE if winner else ARCHITECTURE
+        self.format = V2_FORMAT if winner else FORMAT
+        branch = WinnerBranch if winner else Branch
+        self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
         if not self.names:
             raise ValueError("No Anima attention targets found")
         modules = dict(transformer.named_modules())
-        self.branches = nn.ModuleList([Branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+        self.branches = nn.ModuleList([branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+
+    @classmethod
+    def for_export(cls, transformer, path):
+        from safetensors import safe_open
+        with safe_open(str(path), framework="pt", device="cpu") as handle:
+            meta = json.loads(handle.metadata()["anima"])
+        return cls(transformer, winner=meta["format"] == V2_FORMAT)
 
     def export(self, path, *, model_identity, normalization, manifest_hash, step, ema=None):
         if not model_identity or not normalization or len(manifest_hash) != 64:
             raise ValueError("Native exports require model, normalization and manifest provenance")
-        metadata = dict(format=FORMAT, architecture=ARCHITECTURE, targets=self.names,
+        metadata = dict(format=self.format, architecture=self.architecture, targets=self.names,
                         model_identity=model_identity, normalization=normalization,
                         manifest_sha256=manifest_hash, step=step, weights="ema" if ema is not None else "live")
         state = self.state_dict() if ema is None else ema
@@ -57,7 +71,7 @@ class ParticleAdapter(nn.Module):
         from safetensors import safe_open
         with safe_open(path, framework="pt", device="cpu") as f:
             meta = json.loads(f.metadata()["anima"])
-        if meta["format"] != FORMAT or meta["architecture"] != ARCHITECTURE or meta["targets"] != self.names:
+        if meta["format"] != self.format or meta["architecture"] != self.architecture or meta["targets"] != self.names:
             raise ValueError("Incompatible particle architecture")
         from .provenance import checkpoint_identity_accepted
         if not checkpoint_identity_accepted(meta["model_identity"], model_identity):

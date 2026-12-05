@@ -7,6 +7,7 @@ from pathlib import Path
 
 import torch
 
+from lumen_studio.comparison import ARCHITECTURES, V2
 from lumen_studio.core_source import verify_core
 from lumen_studio.lifecycle import NativeOwner
 from lumen_studio.particles import ParticleAdapter
@@ -24,11 +25,15 @@ class InferenceOwner(Attachment):
     def __init__(self, runtime, variation, *, raw, owner_admission=None):
         if not isinstance(raw, Checkpoint) or file_pin(raw.path) != raw:
             raise ValueError('exact native RAW whole-file pin required')
-        verify_core()
         sidecar = json.loads(Path(raw.path).with_suffix('.scoped.json').read_text())
+        architecture = sidecar.get("options", {}).get("architecture")
+        if architecture is None:
+            verify_core()
+        elif architecture not in ARCHITECTURES:
+            raise ValueError("Unknown comparison architecture in RAW")
         if (sidecar.get('schema') != RAW_SCHEMA or sidecar.get('profile') != PROFILE
                 or sidecar.get('native_RAW_sha256') != raw.sha256
-                or sidecar.get('sources') != source_identity()
+                or sidecar.get('sources') != source_identity(architecture)
                 or sidecar.get('selection') != 'raw' or sidecar.get('ema_decay') is not None
                 or sidecar.get('model_identity') != runtime.identity
                 or not isinstance(sidecar.get('initialization'), dict)):
@@ -45,7 +50,7 @@ class InferenceOwner(Attachment):
             devices = [runtime.device.index or 0] if runtime.device.type == 'cuda' else []
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(sidecar['options']['seed'])
-                adapter = ParticleAdapter(runtime.transformer).to(runtime.device)
+                adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
             # Product RAW format remains paired with its exact native loader.
             # No policy.initialize, game, teacher or optimizer on this route.
             self.native_metadata = adapter.load_export(raw.path, model_identity=runtime.identity)
