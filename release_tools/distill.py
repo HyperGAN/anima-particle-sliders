@@ -143,9 +143,16 @@ def collect(runtime, adapter, cache, *, training, tokens_per_case=32):
                 count = min(tokens_per_case, len(x))
                 # Stratify tokens across the full sequence, varying positions between passes.
                 offsets = torch.arange(count, device=x.device) * len(x) // count
-                x = x[(offsets + captured) % len(x)].float()
+                indices = (offsets + captured) % len(x)
+                x = x[indices].float()
                 branch = adapter.branches[i]
-                y = branch.routed(branch.down(x), adapter.particles)
+                if getattr(adapter, "architecture", {}).get("router_sequence_mean"):
+                    # Sample the teacher's outputs after computing context over its full sequence.
+                    projected = branch.down(args[0].detach().float())
+                    target = branch.routed(projected, adapter.particles)
+                    y = target.reshape(-1, target.shape[-1])[indices]
+                else:
+                    y = branch.routed(branch.down(x), adapter.particles)
                 inputs[i].append(x.cpu())
                 targets[i].append(y.cpu())
 

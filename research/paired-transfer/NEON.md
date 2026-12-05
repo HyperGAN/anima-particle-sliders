@@ -44,3 +44,15 @@ The primary score remains the calibrated half/full-dose score. An isolated chang
 ```sh
 python research/paired-transfer/quadrant_screen.py /path/to/quadrant-results
 ```
+
+## Final bounded toy screen
+
+The second cycle measured **68.95** for the baseline, **68.96** for alpha 16 alone, **68.82** for router normalization alone and **69.45** for edit coordinates on two fresh quadrant seeds. All arms selected gains from 5 to 7. The screen stopped both isolated candidates. This experiment used different seeds from the first cycle and omitted the combined router-plus-alpha treatment.
+
+After reviewing those measurements, Neon proposed one final screen. The temporal critic receives the two sinusoidal features of the normalized native scheduler timestep alongside the site features in both passes of the paired encoder. The capacity control uses the same network with timesteps cyclically shifted across batch examples. The sequence-aware generator concatenates its projected token with the mean of its own sequence on the router input alone. The mean-input weights start at zero so its initialized routing agrees with the baseline. Each example retains its own sequence mean for both image and text projections.
+
+The four arms use fresh matched seeds 6101 and 6203 on the quadrant effect, stock unified_v17 and the gain grid through 10. Either new architecture must beat the baseline by at least 3 points on both seeds and the shuffled-time control by at least 1.5 points on both. Any qualifying finalist must gain at least 2.5 points across all three effects on five new seeds, win four seed means, and lose at most 1 point on each global effect. If the screen fails, stop this toy search and decide transfer on native Studio evidence.
+
+```sh
+python research/paired-transfer/time_sequence_screen.py /path/to/final-screen
+```

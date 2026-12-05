@@ -25,11 +25,13 @@ STABILIZED_FORMAT = "anima-turbo-cycle28-normalized-router-alpha16-v1"
 STABILIZED_ARCHITECTURE = dict(V2_ARCHITECTURE, alpha=16, router_input_norm="layernorm-no-affine")
 SCALE_FORMAT = "anima-turbo-cycle28-alpha16-v1"
 ROUTER_FORMAT = "anima-turbo-cycle28-normalized-router-alpha8-v1"
+SEQUENCE_FORMAT = "anima-turbo-cycle28-sequence-mean-router-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
-                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT}
+                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
-                      ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine")}
+                      ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
+                      SEQUENCE_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True)}
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -53,7 +55,8 @@ class ParticleAdapter(nn.Module):
             self.format = GENERATOR_FORMATS[generator_variant]
             self.architecture = GENERATOR_GEOMETRY[self.format]
             branch = partial(WinnerBranch, alpha=self.architecture["alpha"],
-                             normalize_router="router_input_norm" in self.architecture)
+                             normalize_router="router_input_norm" in self.architecture,
+                             sequence_mean=self.architecture.get("router_sequence_mean",False))
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]

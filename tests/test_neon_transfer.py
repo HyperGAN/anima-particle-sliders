@@ -58,3 +58,32 @@ def test_studio_recipe_opens_isolated_router_without_changing_legacy_baseline():
     assert 'pair_trial' not in options()
     with pytest.raises(ValueError):
         options(dict(receipt,recipe=dict(receipt['recipe'],trial='shuffle')))
+
+def test_temporal_control_changes_only_the_time_assignment():
+    from lumen_studio.comparison import PairedFormCritic
+    torch.manual_seed(913)
+    ref,neutral,delta=torch.randn(3,2,4,4,4)
+    time=torch.tensor([[.1],[.9]])
+    fields=torch.cat((ref.flatten(1),neutral.flatten(1)),dim=1)
+    aligned=PairedFormCritic(4,1.,spectral_norm=False,time_mode="aligned")
+    shuffled=PairedFormCritic(4,1.,spectral_norm=False,time_mode="shuffled")
+    shuffled.load_state_dict(aligned.state_dict())
+    torch.testing.assert_close(shuffled(delta,torch.cat((fields,time),dim=1)),
+                               aligned(delta,torch.cat((fields,time.flip(0)),dim=1)))
+
+def test_sequence_router_starts_local_and_is_permutation_equivariant():
+    import torch.nn as nn
+    from lumen_studio.comparison import SequenceRouter
+    torch.manual_seed(917)
+    x=torch.randn(3,17,8)
+    original=nn.Sequential(nn.Linear(8,4))
+    start=original(x).detach()
+    router=SequenceRouter(original)
+    torch.testing.assert_close(router(x),start)
+    with torch.no_grad():
+        router.network[0].weight[:,8:].fill_(.4)
+    order=torch.randperm(17)
+    torch.testing.assert_close(router(x)[:,order],router(x[:,order]))
+    # A change to another example must not affect this example's local or pooled signal.
+    separate=x.clone(); separate[1:]+=9
+    torch.testing.assert_close(router(x)[0],router(separate)[0])
