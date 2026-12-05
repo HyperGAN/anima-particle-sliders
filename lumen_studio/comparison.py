@@ -75,12 +75,17 @@ class WinnerBranch(nn.Module):
 
 class PosTextModulator(nn.Module):
     """Single-pass velocity residual from neutral caption tokens and generic 2-D coordinates."""
-    def __init__(self, channels, text_width, *, shuffle_positions=False):
+    def __init__(self, channels, text_width, *, shuffle_positions=False, token_order=None):
         super().__init__()
+        if token_order not in (None,"aligned","constant"):
+            raise ValueError("Unknown caption token position law")
+        self.token_order = token_order
         self.shuffle_positions = shuffle_positions
         self.query = nn.Linear(channels + 6, 32)
-        self.key = nn.Linear(text_width, 32)
-        self.value = nn.Linear(text_width, 32)
+        text_inputs = text_width + (4 if token_order is not None else 0)
+        self.key = nn.Linear(text_inputs, 32)
+        self.value = nn.Linear(text_inputs, 32)
+        self.gate = nn.Linear(channels + 6, 32) if token_order is not None else None
         self.out = nn.Linear(32, channels)
         nn.init.zeros_(self.out.weight)
         nn.init.zeros_(self.out.bias)
@@ -102,15 +107,23 @@ class PosTextModulator(nn.Module):
                 indices.append(torch.randperm(height*width, generator=torch.Generator().manual_seed(key)))
             order = torch.stack(indices).to(sites.device)
             coords = coords.gather(1, order[:, :, None].expand(-1, -1, 6))
-        query = self.query(torch.cat((sites, coords.repeat(1, frames, 1)), -1))
+        spatial = torch.cat((sites, coords.repeat(1, frames, 1)), -1)
+        query = self.query(spatial)
         text = caption.float()
+        if self.token_order is not None:
+            u = torch.linspace(-1, 1, caption.shape[1], device=text.device, dtype=text.dtype)
+            basis = torch.stack((u, (pi*u).sin(), (pi*u).cos(), (2*pi*u).cos()), -1)
+            if self.token_order == "constant":
+                basis = basis.mean(0,keepdim=True).expand_as(basis)
+            text = torch.cat((text, basis.expand(b,-1,-1)), -1)
         logits = (query @ self.key(text).transpose(-2, -1)) / (query.shape[-1] ** .5)
         if attention_mask is not None:
             if attention_mask.shape != caption.shape[:2]:
                 raise ValueError('Expected a 2-D caption token mask')
             logits = logits.masked_fill(~attention_mask.bool()[:,None,:], float('-inf'))
         context = logits.softmax(-1).nan_to_num() @ self.value(text)
-        return self.out(torch.nn.functional.silu(context)).reshape(b, frames, height, width, channels).movedim(-1,1)
+        mixed = torch.nn.functional.silu(context) if self.gate is None else torch.nn.functional.silu(self.gate(spatial)) * context
+        return self.out(mixed).reshape(b, frames, height, width, channels).movedim(-1,1)
 
 
 class ComparisonCritic(nn.Module):

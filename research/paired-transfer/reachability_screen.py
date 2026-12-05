@@ -9,6 +9,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import time
 
 from neon_search import save
 
@@ -25,6 +26,37 @@ CANDIDATES = ('pos-seq-448', 'baseline-2048')
 def read(path):
     return json.loads(path.read_text())
 
+def launch_fit(command, gpu, env, log):
+    options = dict(env=env, cwd=PRODUCT, stdout=log, stderr=log)
+    reserve = os.environ.get("ANIMA_TOY_GPU_RESERVE_MIB")
+    if not reserve:
+        subprocess.run(command, check=True, **options)
+        return
+    # Allow the second card to start while a native worker holds memory on the first.
+    # Serialize process admissions on each card until CUDA accounts for the new worker.
+    lock_dir = Path(os.environ["XDG_RUNTIME_DIR"]) / 'anima-toy-admission'
+    lock_dir.mkdir(mode=0o700, exist_ok=True)
+    with (lock_dir / str(gpu)).open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        while True:
+            free = int(subprocess.check_output(['nvidia-smi','-i',str(gpu),'--query-gpu=memory.free',
+                                                '--format=csv,noheader,nounits'],text=True).strip())
+            with open('/proc/meminfo') as memory:
+                available_kib = next(int(line.split()[1]) for line in memory if line.startswith('MemAvailable:'))
+            if free >= int(reserve) + 450 and available_kib >= 20*1024*1024:
+                break
+            time.sleep(4)
+        child = subprocess.Popen(command, **options)
+        while child.poll() is None:
+            live = subprocess.check_output(['nvidia-smi','-i',str(gpu),'--query-compute-apps=pid',
+                                            '--format=csv,noheader,nounits'],text=True).split()
+            if str(child.pid) in live:
+                break
+            time.sleep(1)
+    if child.wait():
+        raise subprocess.CalledProcessError(child.returncode,command)
+
+
 def run_fits(directory, arms, seeds, recipes=ARMS):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
@@ -38,13 +70,12 @@ def run_fits(directory, arms, seeds, recipes=ARMS):
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
                 with path.with_suffix('.log').open('a') as log:
-                    subprocess.run([sys.executable, str(HERE/'effect_trials.py'), '--effect', effect,
+                    launch_fit([sys.executable, str(HERE/'effect_trials.py'), '--effect', effect,
                                     '--recipe', recipe, '--seed', str(seed), '--steps', str(steps),
-                                    '--extended', '--output', str(path)], check=True, env=env,
-                                   cwd=PRODUCT, stdout=log, stderr=log)
+                                    '--extended', '--output', str(path)], gpu, env, log)
             row = read(path)
             assert (row['recipe'], row['effect'], row['seed'], row['steps']) == (recipe, effect, seed, steps)
-            assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle') else 'stock-unified_v17')
+            assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle','pos-tok-oracle') else 'stock-unified_v17')
             print(effect, name, seed, row['score'], flush=True)
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(work, range(8)))
