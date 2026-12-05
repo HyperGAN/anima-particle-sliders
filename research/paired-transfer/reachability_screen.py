@@ -25,7 +25,7 @@ CANDIDATES = ('pos-seq-448', 'baseline-2048')
 def read(path):
     return json.loads(path.read_text())
 
-def run_fits(directory, arms, seeds):
+def run_fits(directory, arms, seeds, recipes=ARMS):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
@@ -33,7 +33,7 @@ def run_fits(directory, arms, seeds):
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), PYTHONPATH=f'{PRODUCT}:/tmp/pgan-libs162-fixed',
                    OMP_NUM_THREADS='1', MKL_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1')
         for effect, name, seed in jobs[slot::8]:
-            recipe, steps = ARMS[name]
+            recipe, steps = recipes[name]
             path = directory / effect / name / f'{seed}.json'
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
@@ -44,7 +44,7 @@ def run_fits(directory, arms, seeds):
                                    cwd=PRODUCT, stdout=log, stderr=log)
             row = read(path)
             assert (row['recipe'], row['effect'], row['seed'], row['steps']) == (recipe, effect, seed, steps)
-            assert row['training_method'] == ('supervised-diagnostic' if name == 'oracle-l2' else 'stock-unified_v17')
+            assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle') else 'stock-unified_v17')
             print(effect, name, seed, row['score'], flush=True)
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(work, range(8)))

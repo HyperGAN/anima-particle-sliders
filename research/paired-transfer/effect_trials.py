@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle")
 
 @dataclass
 class Scenes:
@@ -164,12 +164,14 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
                     torch.testing.assert_close(rt.predict(x,row["timestep"],train.tokens[ix]).cpu(),
                                                row["neutral"],rtol=.03,atol=.035)
             return True
+        supervised = recipe in ('oracle-l2', 'pos-txt-oracle')
+        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn'}.get(recipe, recipe)
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial='baseline' if recipe in ('edit','oracle-l2') else recipe,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
+               pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
                total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
         try:
-            if recipe == 'oracle-l2':
+            if supervised:
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
                 for tick in range(1,steps+1):
@@ -192,9 +194,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],seconds=time.monotonic()-start)
-            result['training_method'] = 'supervised-diagnostic' if recipe == 'oracle-l2' else 'stock-unified_v17'
+            result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
             result['schedule_horizon'] = owner.options['total_steps']
-            if recipe == 'oracle-l2':
+            if supervised:
                 result['training_field_mse_trace'] = oracle_trace
             atomic_json(dest,result)
             print('done',recipe,effect,seed,result['score'],flush=True)
