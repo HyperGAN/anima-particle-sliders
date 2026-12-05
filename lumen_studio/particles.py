@@ -10,7 +10,7 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
-from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual
+from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -32,10 +32,13 @@ SHUFFLED_TEXT_FORMAT = "anima-turbo-cycle28-shuffled-spatial-caption-output-v1"
 TOKEN_FORMAT = "anima-turbo-cycle28-spatial-token-gate-v1"
 TOKEN_NULL_FORMAT = "anima-turbo-cycle28-constant-token-gate-v1"
 CAPTION_FORMAT = "anima-turbo-cycle28-pos-seq-neutral-caption-input-v1"
+DUAL_SPATIAL_FORMAT = "anima-toy-dual-field-spatial-v1"
+DUAL_GLOBAL_FORMAT = "anima-toy-dual-field-global-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
-                     "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT}
+                     "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
+                     "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -44,6 +47,8 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
                       SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
                       TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      DUAL_SPATIAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="spatial", caption_tokens=4, field_size=4),
+                      DUAL_GLOBAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="global", caption_tokens=4, field_size=4),
                       CAPTION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4", caption_residual_width=32),
                       TOKEN_NULL_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="constant")}
 _STAMP = winning_formulation()
@@ -73,6 +78,15 @@ class ParticleAdapter(nn.Module):
                              sequence_mean=self.architecture.get("router_sequence_mean",False),
                              position_code="position_code" in self.architecture)
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
+        self.field_blend = None
+        if "field_blend" in self.architecture:
+            if transformer.config.text_embed_dim != 16:
+                raise ValueError("The dual-field experiment requires the four-token toy runtime")
+            self.names = []
+            self.branches = nn.ModuleList([WinnerBranch(64,64)])
+            self.field_blend = ToyFieldBlend(spatial=self.architecture["field_blend"] == "spatial")
+            self.velocity_text = self.caption_residual = None
+            return
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
         if not self.names:
@@ -135,12 +149,40 @@ class ParticleAdapter(nn.Module):
 class Mixer(RoutedMixer):
     def add(self, name, adapter):
         super().add(name, adapter)
+        if getattr(adapter,"field_blend",None) is not None and getattr(self,"_blend_hook",None) not in self.handles:
+            self._blend_hook = self.transformer.register_forward_hook(self._blend_fields,with_kwargs=True)
+            self.handles.append(self._blend_hook)
         if getattr(adapter, "caption_residual", None) is not None and getattr(self, "_caption_hook", None) not in self.handles:
             self._caption_hook = self.transformer.register_forward_pre_hook(self._rewrite_caption, with_kwargs=True)
             self.handles.append(self._caption_hook)
         if getattr(adapter, "velocity_text", None) is not None and getattr(self, "_velocity_hook", None) not in self.handles:
             self._velocity_hook = self.transformer.register_forward_hook(self._modulate_velocity, with_kwargs=True)
             self.handles.append(self._velocity_hook)
+
+    def _blend_fields(self, module, args, kwargs, output):
+        active = [(self.adapters[k],self.strengths[k]) for k in sorted(self.adapters)
+                  if self.strengths.get(k,0.) and getattr(self.adapters[k],"field_blend",None) is not None]
+        if not active:
+            return output
+        original = output[0] if isinstance(output,tuple) else output.sample
+        if original.shape[-3:] != (1,4,4):
+            raise ValueError("This spatial field blend is calibrated for a single 4x4 toy field")
+        caption = kwargs["encoder_hidden_states"] if "encoder_hidden_states" in kwargs else args[2]
+        base = original.detach().float()
+        mixed = base
+        for adapter, strength in active:
+            edit, mask = adapter.field_blend(caption,adapter.branches[0],adapter.particles)
+            edited = (caption.float() + strength*edit).to(caption.dtype)
+            # Calling the frozen module's forward directly skips this outer hook.
+            # These adapters have no internal projection hooks.
+            if "encoder_hidden_states" in kwargs:
+                other = module.forward(*args,**dict(kwargs,encoder_hidden_states=edited))
+            else:
+                other = module.forward(*args[:2],edited,*args[3:],**kwargs)
+            field = other[0] if isinstance(other,tuple) else other.sample
+            mixed = mixed + mask*(field.float()-base)
+        out = mixed.to(original.dtype)
+        return (out,*output[1:]) if isinstance(output,tuple) else type(output)(**(dict(output)|{"sample":out}))
 
     def _rewrite_caption(self, module, args, kwargs):
         active = [(self.adapters[k].caption_residual, self.strengths[k]) for k in sorted(self.adapters)

@@ -73,6 +73,33 @@ class WinnerBranch(nn.Module):
         return self.up(self.routed(self.down(x.float()), particles)) * (self.alpha / self.down.out_features)
 
 
+class ToyFieldBlend(nn.Module):
+    """Learn a caption perturbation and independent spatial mixing of two frozen field evaluations."""
+    def __init__(self, *, spatial):
+        super().__init__()
+        self.spatial = spatial
+        self.edit = nn.Sequential(nn.Linear(64, 64), nn.SiLU(), nn.Linear(64, 64))
+        self.mask = nn.Sequential(nn.Linear(64, 64), nn.SiLU(), nn.Linear(64, 16))
+        nn.init.normal_(self.edit[-1].weight, std=.02)
+        nn.init.zeros_(self.edit[-1].bias)
+        nn.init.zeros_(self.mask[-1].weight)
+        nn.init.zeros_(self.mask[-1].bias)
+        self.amplitude = nn.Parameter(torch.tensor([.54]))
+
+    def forward(self, caption, branch, particles):
+        if caption.shape[1:] != (4, 16):
+            raise ValueError("This toy editor expects four neutral tokens of width 16")
+        flat = caption.float().flatten(1)
+        # The same routed bank acts on the caption in both arms. Neither arm
+        # modifies internal Q/K/V/O. Its zero-up residual starts exactly at zero.
+        edit = self.edit(flat) + branch(flat, particles)
+        logits = self.mask(flat).reshape(-1, 1, 1, 4, 4)
+        if not self.spatial:
+            logits = logits.mean((-2, -1), keepdim=True)
+        mask = torch.nn.functional.softplus(self.amplitude) * logits.sigmoid()
+        return edit.reshape_as(caption), mask
+
+
 class NeutralCaptionResidual(nn.Module):
     """Edit the neutral text before frozen attention using token content, order and context."""
 

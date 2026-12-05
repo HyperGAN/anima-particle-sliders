@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle")
 
 @dataclass
 class Scenes:
@@ -144,8 +144,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod"):
-            raise ValueError("Located trials require the extended dial and an adversarial generator")
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle"):
+            raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
     set_hash=hashlib.sha256()
@@ -170,8 +170,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                     torch.testing.assert_close(rt.predict(x,row["timestep"],train.tokens[ix]).cpu(),
                                                row["neutral"],rtol=.03,atol=.035)
             return True
-        supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle')
-        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod'}.get(recipe, recipe)
+        supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle', 'dual-oracle')
+        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial'}.get(recipe, recipe)
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
