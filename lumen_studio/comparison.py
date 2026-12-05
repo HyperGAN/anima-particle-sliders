@@ -73,6 +73,33 @@ class WinnerBranch(nn.Module):
         return self.up(self.routed(self.down(x.float()), particles)) * (self.alpha / self.down.out_features)
 
 
+class NeutralCaptionResidual(nn.Module):
+    """Edit the neutral text before frozen attention using token content, order and context."""
+
+    def __init__(self, text_width, width=32):
+        super().__init__()
+        self.hidden = nn.Linear(2 * text_width + 4, width)
+        self.out = nn.Linear(width, text_width)
+        nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.out.bias)
+
+    def forward(self, caption, attention_mask=None):
+        text = caption.float()
+        if text.ndim != 3:
+            raise ValueError("Expected a batch of neutral caption sequences")
+        if attention_mask is None:
+            valid = torch.ones_like(text[:, :, :1])
+        else:
+            if attention_mask.shape != text.shape[:2]:
+                raise ValueError("Expected a 2-D caption token mask")
+            valid = attention_mask.bool().unsqueeze(-1).to(text.dtype)
+        pooled = (text * valid).sum(1, keepdim=True) / valid.sum(1, keepdim=True).clamp_min(1)
+        index = torch.linspace(-1, 1, text.shape[1], device=text.device)
+        positions = torch.stack((index, (pi*index).sin(), (pi*index).cos(), (2*pi*index).cos()), -1)
+        features = torch.cat((text, pooled.expand_as(text), positions.expand(text.shape[0], -1, -1)), -1)
+        return valid * self.out(torch.nn.functional.silu(self.hidden(features)))
+
+
 class PosTextModulator(nn.Module):
     """Single-pass velocity residual from neutral caption tokens and generic 2-D coordinates."""
     def __init__(self, channels, text_width, *, shuffle_positions=False, token_order=None):

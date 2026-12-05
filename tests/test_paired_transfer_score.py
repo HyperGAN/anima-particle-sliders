@@ -125,3 +125,62 @@ def test_token_positions_break_order_symmetry_only_in_the_aligned_arm():
     aligned.zero_grad()
     aligned(velocity,caption).square().mean().backward()
     assert all(layer.weight.grad.abs().sum()>0 for layer in (aligned.gate,aligned.query,aligned.key,aligned.value))
+
+
+def test_located_score_separates_semantic_spill_and_unrelated_drift(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from located_score import scene_values
+    off = torch.zeros(1,2,1,1,4)
+    mask = torch.tensor([1,1,0,0]).reshape(1,1,1,1,4)
+    diffuse = off.clone()
+    diffuse[:,0] = 1
+    target = diffuse * mask
+    target[...,2] = .125 * diffuse[...,2]  # Genuine downstream propagation.
+    def value(on):
+        return scene_values(off,target,on,diffuse,mask)[0].item()
+    assert value(target)==1 and value(off)==0
+    sham=target.clone()
+    sham[:,0,0,0,2:]+=torch.tensor([1.,-1.])
+    assert value(sham)==0
+    sham=target.clone()
+    sham[:,0,0,0,:2]+=torch.tensor([1.,-1.])
+    assert value(sham)==0
+    drift=target.clone()
+    drift[:,1]=3
+    assert .9 < value(drift) < .92
+
+
+def test_caption_input_is_zero_initialized_trainable_masked_and_reloadable(monkeypatch,tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from toy import runtime, scenes, VARIATION
+    from lumen_studio.particles import ParticleAdapter
+    rt=runtime(73,'cpu')
+    x,text,_,_=scenes(74,2,rt.device)
+    base=rt.predict(x,400.,text)
+    model=ParticleAdapter(rt.transformer,winner=True,generator_variant='caption-input')
+    rt.mixer.add(VARIATION,model)
+    with rt.mixer.scales({VARIATION:1.}):
+        on=rt.predict(x,400.,text)
+        torch.testing.assert_close(on,base,atol=0,rtol=0)
+        on.square().mean().backward()
+        assert model.caption_residual.out.weight.grad.norm()>0
+        with torch.no_grad():
+            model.caption_residual.out.weight.normal_(std=.3)
+        model.zero_grad()
+        changed=rt.predict(x,400.,text)
+        assert not torch.equal(changed,base)
+        changed.square().mean().backward()
+        assert model.caption_residual.hidden.weight.grad.norm()>0
+        mask=torch.tensor([[1,1,0,0],[0,0,0,0]],dtype=torch.bool)
+        first=model.caption_residual(text,mask)
+        assert not first[~mask].any()
+        masked=text.clone()
+        masked[~mask]+=40
+        torch.testing.assert_close(first,model.caption_residual(masked,mask))
+    torch.testing.assert_close(rt.predict(x,400.,text),base,atol=0,rtol=0)
+    rt.mixer.close()
+    raw=tmp_path/'caption.safetensors'
+    model.export(raw,model_identity=rt.identity,normalization={'scale':1.},manifest_hash='c'*64,step=1)
+    loaded=ParticleAdapter.for_export(rt.transformer,raw)
+    loaded.load_export(raw,model_identity=rt.identity)
+    torch.testing.assert_close(loaded.caption_residual(text),model.caption_residual(text))
