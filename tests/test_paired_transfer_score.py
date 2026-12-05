@@ -105,3 +105,23 @@ def test_position_null_stays_deterministic_per_caption_on_rectangular_grids():
     assert not torch.allclose(aligned,shuffled)
     torch.testing.assert_close(shuffled,torch.cat([null(h[i:i+1],caption[i:i+1]) for i in range(2)]))
     torch.testing.assert_close(aligned.sum((-2,-1)),shuffled.sum((-2,-1)))
+
+
+def test_token_positions_break_order_symmetry_only_in_the_aligned_arm():
+    from lumen_studio.comparison import PosTextModulator
+    torch.manual_seed(451)
+    aligned=PosTextModulator(8,16,token_order='aligned')
+    null=PosTextModulator(8,16,token_order='constant')
+    velocity=torch.randn(2,8,1,3,5)
+    caption=torch.randn(2,4,16)
+    assert torch.equal(aligned(velocity,caption),torch.zeros_like(velocity))
+    aligned(velocity,caption).sum().backward()
+    assert aligned.out.weight.grad.abs().sum()>0
+    with torch.no_grad():aligned.out.weight.normal_(std=.15)
+    null.load_state_dict(aligned.state_dict())
+    permuted=caption[:,[0,3,2,1],:]
+    torch.testing.assert_close(null(velocity,caption),null(velocity,permuted),atol=1e-6,rtol=1e-5)
+    assert (aligned(velocity,caption)-aligned(velocity,permuted)).abs().max()>.001
+    aligned.zero_grad()
+    aligned(velocity,caption).square().mean().backward()
+    assert all(layer.weight.grad.abs().sum()>0 for layer in (aligned.gate,aligned.query,aligned.key,aligned.value))

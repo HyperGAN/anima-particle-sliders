@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle")
 
 @dataclass
 class Scenes:
@@ -164,8 +164,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
                     torch.testing.assert_close(rt.predict(x,row["timestep"],train.tokens[ix]).cpu(),
                                                row["neutral"],rtol=.03,atol=.035)
             return True
-        supervised = recipe in ('oracle-l2', 'pos-txt-oracle')
-        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn'}.get(recipe, recipe)
+        supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle')
+        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod'}.get(recipe, recipe)
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,

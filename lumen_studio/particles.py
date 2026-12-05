@@ -29,16 +29,21 @@ SEQUENCE_FORMAT = "anima-turbo-cycle28-sequence-mean-router-v1"
 POSITION_FORMAT = "anima-turbo-cycle28-position-sequence-router-v1"
 TEXT_FORMAT = "anima-turbo-cycle28-spatial-caption-output-v1"
 SHUFFLED_TEXT_FORMAT = "anima-turbo-cycle28-shuffled-spatial-caption-output-v1"
+TOKEN_FORMAT = "anima-turbo-cycle28-spatial-token-gate-v1"
+TOKEN_NULL_FORMAT = "anima-turbo-cycle28-constant-token-gate-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
-                     "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT}
+                     "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
+                     "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
                       SEQUENCE_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True),
                       POSITION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4"),
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
-                      SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32)}
+                      SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
+                      TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      TOKEN_NULL_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="constant")}
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -76,7 +81,8 @@ class ParticleAdapter(nn.Module):
         if "velocity_text_attention" in self.architecture:
             with torch.random.fork_rng(devices=[]):
                 self.velocity_text = PosTextModulator(transformer.config.out_channels, transformer.config.text_embed_dim,
-                    shuffle_positions=self.architecture["velocity_text_attention"] == "shuffled")
+                    shuffle_positions=self.architecture["velocity_text_attention"] == "shuffled",
+                    token_order=self.architecture.get("token_order"))
 
     @classmethod
     def for_export(cls, transformer, path):
