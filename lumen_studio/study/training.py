@@ -4,6 +4,7 @@ from dataclasses import asdict
 import fcntl
 import json
 import math
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from particle_sliders.engine import PG_VERSION
 from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
 from ..comparison import V2
+from ..paired_profile import options as paired_options
 from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
 from ..vibe_integrity import complete_ambiguity
@@ -374,7 +376,13 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     directory = dest / "attempts" / uuid4().hex
     comparison = dict(architecture=architecture) if architecture else {}
     if architecture == V2:
-        comparison.update(paired_spectral_norm=True, sigma=0.15)
+        receipt = os.environ.get("ANIMA_PAIRED_RECIPE")
+        if receipt:
+            comparison.update(paired_options(read(Path(receipt))))
+        else:
+            # Keep the original cohort identity when opening the absolute width-128 profile.
+            incumbent = paired_options()
+            comparison.update(paired_spectral_norm=incumbent["paired_spectral_norm"], sigma=incumbent["sigma"])
     owner = open_training(
         rt,
         cache,

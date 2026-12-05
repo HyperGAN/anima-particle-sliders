@@ -314,7 +314,7 @@ class FreshTrainer(EngineTrainer):
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
                  prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
-                 paired_spectral_norm=None):
+                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute"):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -345,6 +345,9 @@ class FreshTrainer(EngineTrainer):
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
+        if (type(pair_width) is not int or not 1 <= pair_width <= 512 or pair_coordinates not in ("absolute", "edit")
+                or (paired_spectral_norm is None and (pair_width != 128 or pair_coordinates != "absolute"))):
+            raise ValueError("Invalid paired critic settings")
         if architecture is None:
             verify_core()
         else:
@@ -355,9 +358,11 @@ class FreshTrainer(EngineTrainer):
                                 response_layout="single-frame-NCHW")
             if paired_spectral_norm is not None:
                 geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
-                                critic_width=PairedFormCritic.width, per_position=True, hidden_layers=2,
+                                critic_width=pair_width, per_position=True, hidden_layers=2,
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
-                self.options.update(geometry=geometry, critic_width=PairedFormCritic.width)
+                if pair_coordinates != "absolute":
+                    geometry["pair_coordinates"] = pair_coordinates
+                self.options.update(geometry=geometry, critic_width=pair_width)
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -391,7 +396,8 @@ class FreshTrainer(EngineTrainer):
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
                 if paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
-                                              spectral_norm=paired_spectral_norm)
+                                              spectral_norm=paired_spectral_norm, width=pair_width,
+                                              coordinates=pair_coordinates)
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
                 else:

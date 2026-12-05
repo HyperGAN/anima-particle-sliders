@@ -79,8 +79,11 @@ class PairedFormCritic(nn.Module):
     score_bound = 0
     width = 128
 
-    def __init__(self, channels, response_scale, *, spectral_norm):
+    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute"):
+        if coordinates not in ("absolute", "edit") or not 1 <= width <= 512:
+            raise ValueError("Invalid paired encoder configuration")
         super().__init__()
+        self.width, self.coordinates = width, coordinates
         self.response_scale = response_scale
         def linear(inputs, outputs):
             layer = nn.Linear(inputs, outputs)
@@ -89,6 +92,8 @@ class PairedFormCritic(nn.Module):
                                  linear(self.width, self.width), nn.GELU(), linear(self.width, 1))
 
     def psi(self, candidate, neutral):
+        if self.coordinates == "edit":
+            candidate = candidate - neutral
         pair = torch.cat((candidate, neutral), dim=1).movedim(1, -1)
         return self.enc(pair).flatten(1).mean(1)
 
