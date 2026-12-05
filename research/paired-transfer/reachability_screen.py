@@ -57,7 +57,7 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS):
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
@@ -72,10 +72,14 @@ def run_fits(directory, arms, seeds, recipes=ARMS):
                 with path.with_suffix('.log').open('a') as log:
                     launch_fit([sys.executable, str(HERE/'effect_trials.py'), '--effect', effect,
                                     '--recipe', recipe, '--seed', str(seed), '--steps', str(steps),
-                                    '--extended', '--output', str(path)], gpu, env, log)
+                                    '--extended', '--output', str(path), *(['--located'] if located else [])], gpu, env, log)
             row = read(path)
             assert (row['recipe'], row['effect'], row['seed'], row['steps']) == (recipe, effect, seed, steps)
             assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle','pos-tok-oracle') else 'stock-unified_v17')
+            if located:
+                from located_score import PROTOCOL
+                if row['protocol'] != PROTOCOL or not (path.with_suffix('.weights')/'raw.safetensors').is_file():
+                    raise ValueError('Missing versioned toy score or model archive')
             print(effect, name, seed, row['score'], flush=True)
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(work, range(8)))

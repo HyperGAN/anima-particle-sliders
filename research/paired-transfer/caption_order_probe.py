@@ -12,8 +12,8 @@ from lumen_studio.particles import ParticleAdapter
 
 
 def quadrant(tokens, x):
-    y = torch.arange(x.shape[-2])[None, :, None] >= x.shape[-2]//2
-    col = torch.arange(x.shape[-1])[None, None, :] >= x.shape[-1]//2
+    y = torch.arange(x.shape[-2], device=x.device)[None, :, None] >= x.shape[-2]//2
+    col = torch.arange(x.shape[-1], device=x.device)[None, None, :] >= x.shape[-1]//2
     return ((y == (tokens[:,1,4] > 0)[:,None,None]) &
             (col == (tokens[:,1,5] > 0)[:,None,None]))[:,None,None].to(x)
 

@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input")
 
 @dataclass
 class Scenes:
@@ -134,7 +134,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -142,6 +142,12 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
     scale,reference,actual=train_scale(rt,train,effect)
     # Materialize both held-out target panels before the first optimizer step.
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
+    if located:
+        import located_score
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod"):
+            raise ValueError("Located trials require the extended dial and an adversarial generator")
+        references = (located_score.references(rt,cal,scale,calibration),
+                      located_score.references(rt,test,scale,test_panel))
     set_hash=hashlib.sha256()
     for data in (train,cal,test):
         for v in (data.x,data.tokens,data.mask,data.gate):
@@ -182,10 +188,19 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
             predictions={}
             gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
             curve=[measure(rt,calibration,a,predictions) for a in gains]
+            legacy_curve = curve
+            if located:
+                curve = [located_score.measure(rt,calibration,references[0],cal.mask,g,predictions) for g in gains]
             alpha=max(curve,key=lambda d:(d['score'],-d['strength']))['strength']
             cache_preds={}
             scored=measure(rt,test_panel,alpha,cache_preds)
             unit=measure(rt,test_panel,1.,cache_preds)
+            if located:
+                legacy_selected = scored
+                legacy_alpha = max(legacy_curve,key=lambda d:(d['score'],-d['strength']))['strength']
+                legacy_held = measure(rt,test_panel,legacy_alpha,cache_preds)
+                scored = located_score.measure(rt,test_panel,references[1],test.mask,alpha,cache_preds)
+                unit = located_score.measure(rt,test_panel,references[1],test.mask,1.,cache_preds)
             diagnostics = {
                 label: response_diagnostics(test_panel[3], test_panel[target_idx], cache_preds[dose], test.mask)
                 for label, target_idx, dose in (('half_selected', 4, alpha/2), ('selected', 5, alpha), ('unit', 5, 1.))
@@ -198,7 +213,15 @@ def run(recipe,effect,seed,dest,device,steps,extended=False):
             result['schedule_horizon'] = owner.options['total_steps']
             if supervised:
                 result['training_field_mse_trace'] = oracle_trace
-            atomic_json(dest,result)
+            if located:
+                from located_archive import publish, permutation_response
+                result.update(protocol=located_score.PROTOCOL, legacy_at_v2_dial=legacy_selected,
+                              legacy_at_v1_dial=legacy_held, legacy_calibration=legacy_curve)
+                if effect == 'quadrant':
+                    result['trained_permutation'] = permutation_response(rt,test,scale,alpha)
+                publish(owner,dest,result)
+            else:
+                atomic_json(dest,result)
             print('done',recipe,effect,seed,result['score'],flush=True)
         finally:
             owner.close()
@@ -212,5 +235,10 @@ if __name__=='__main__':
     p.add_argument('--steps',type=int,default=448)
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
+    p.add_argument('--located',action='store_true')
     a=p.parse_args()
-    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended)
+    if a.located:
+        from located_archive import recover
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
+            raise SystemExit(0)
+    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)

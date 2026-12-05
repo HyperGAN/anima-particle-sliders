@@ -1,0 +1,57 @@
+"""Store the raw trained adapter with both blind scores in one atomic publication."""
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib
+import json
+
+import torch
+from effect_trials import rms
+from toy import VARIATION, atomic_json
+
+
+@torch.no_grad()
+def permutation_response(rt, data, scale, strength):
+    from caption_order_probe import quadrant
+    caption = data.tokens[:, [0,3,2,1]].contiguous()
+    swapped = replace(data, tokens=caption, mask=quadrant(caption,data.x))
+    sets = (data,swapped)
+    with rt.mixer.scales({}):
+        neutral = [rt.predict(d.x,650.,d.tokens) for d in sets]
+        targets = [d.predictor(rt,1.,scale)(d.x,650.,None) - n for d,n in zip(sets,neutral)]
+    with rt.mixer.scales({VARIATION:strength}):
+        edits = [rt.predict(d.x,650.,d.tokens) - n for d,n in zip(sets,neutral)]
+    teacher = rms(targets[0]-targets[1])
+    return dict(timestep=650.,strength=strength,precision='native-bfloat16',
+                fraction_of_teacher_change=rms(edits[0]-edits[1])/teacher,
+                teacher_rms=teacher, permuted_token_order=[0,3,2,1])
+
+
+def recover(dest, recipe, effect, seed, steps):
+    folder = dest.with_suffix('.weights')
+    if not folder.is_dir():
+        return False
+    result = json.loads((folder/'result.json').read_text())
+    if (result['recipe'],result['effect'],result['seed'],result['steps']) != (recipe,effect,seed,steps):
+        raise ValueError('Archived run identity differs')
+    for name, sha in result['archive'].items():
+        if hashlib.sha256((folder/name).read_bytes()).hexdigest() != sha:
+            raise ValueError(f'Invalid archived artifact {name}')
+    atomic_json(dest,result)
+    return True
+
+
+def publish(owner, dest, result):
+    folder = dest.with_suffix('.weights')
+    folder.parent.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(dir=folder.parent) as tmp:
+        stage = Path(tmp)/'weights'
+        stage.mkdir()
+        raw = stage/'raw.safetensors'
+        pin = owner.export(raw)
+        result['archive'] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(stage.iterdir())}
+        if result['archive'][raw.name] != pin.sha256 or owner.step != result['steps']:
+            raise ValueError('Unexpected RAW identity or training step')
+        atomic_json(stage/'result.json',result)
+        stage.rename(folder)
+    atomic_json(dest,result)

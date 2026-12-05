@@ -10,7 +10,7 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
-from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator
+from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -31,10 +31,11 @@ TEXT_FORMAT = "anima-turbo-cycle28-spatial-caption-output-v1"
 SHUFFLED_TEXT_FORMAT = "anima-turbo-cycle28-shuffled-spatial-caption-output-v1"
 TOKEN_FORMAT = "anima-turbo-cycle28-spatial-token-gate-v1"
 TOKEN_NULL_FORMAT = "anima-turbo-cycle28-constant-token-gate-v1"
+CAPTION_FORMAT = "anima-turbo-cycle28-pos-seq-neutral-caption-input-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
-                     "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT}
+                     "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -43,6 +44,7 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
                       SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
                       TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      CAPTION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4", caption_residual_width=32),
                       TOKEN_NULL_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="constant")}
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
@@ -77,6 +79,11 @@ class ParticleAdapter(nn.Module):
             raise ValueError("No Anima attention targets found")
         modules = dict(transformer.named_modules())
         self.branches = nn.ModuleList([branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+        self.caption_residual = None
+        if "caption_residual_width" in self.architecture:
+            with torch.random.fork_rng(devices=[]):
+                self.caption_residual = NeutralCaptionResidual(transformer.config.text_embed_dim,
+                                                               self.architecture["caption_residual_width"])
         self.velocity_text = None
         if "velocity_text_attention" in self.architecture:
             with torch.random.fork_rng(devices=[]):
@@ -128,9 +135,28 @@ class ParticleAdapter(nn.Module):
 class Mixer(RoutedMixer):
     def add(self, name, adapter):
         super().add(name, adapter)
+        if getattr(adapter, "caption_residual", None) is not None and getattr(self, "_caption_hook", None) not in self.handles:
+            self._caption_hook = self.transformer.register_forward_pre_hook(self._rewrite_caption, with_kwargs=True)
+            self.handles.append(self._caption_hook)
         if getattr(adapter, "velocity_text", None) is not None and getattr(self, "_velocity_hook", None) not in self.handles:
             self._velocity_hook = self.transformer.register_forward_hook(self._modulate_velocity, with_kwargs=True)
             self.handles.append(self._velocity_hook)
+
+    def _rewrite_caption(self, module, args, kwargs):
+        active = [(self.adapters[k].caption_residual, self.strengths[k]) for k in sorted(self.adapters)
+                  if self.strengths.get(k, 0.) and getattr(self.adapters[k], "caption_residual", None) is not None]
+        if not active:
+            return
+        context = kwargs["encoder_hidden_states"] if "encoder_hidden_states" in kwargs else args[2]
+        text = context[0] if isinstance(context, tuple) else context
+        mask = kwargs.get("attention_mask", args[4] if len(args) > 4 else None)
+        delta = sum(scale * edit(text, mask) for edit, scale in active)
+        rewritten = (text.float() + delta).to(text.dtype)
+        if isinstance(context, tuple):
+            rewritten = (rewritten, *context[1:])
+        if "encoder_hidden_states" in kwargs:
+            return args, dict(kwargs, encoder_hidden_states=rewritten)
+        return (*args[:2], rewritten, *args[3:]), kwargs
 
     def _modulate_velocity(self, module, args, kwargs, output):
         active = [(self.adapters[k].velocity_text, self.strengths[k]) for k in sorted(self.adapters)
