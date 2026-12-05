@@ -100,6 +100,51 @@ class ToyFieldBlend(nn.Module):
         return edit.reshape_as(caption), mask
 
 
+class OrderAwareSpatialMask(nn.Module):
+    """Two learned neutral-token pools control continuous row/column gates and amplitude."""
+    def __init__(self, *, use_train_mean):
+        super().__init__()
+        self.use_train_mean = use_train_mean
+        self.register_buffer("mean_context", torch.zeros(1,4,16))
+        self.attention = nn.Linear(16,2,bias=False)
+        self.position = nn.Parameter(torch.zeros(4,2))
+        self.project = nn.Linear(16,8,bias=False)
+        self.axes = nn.Linear(8,4)
+        self.amplitude = nn.Sequential(nn.Linear(8,8),nn.SiLU(),nn.Linear(8,1))
+        self.temperature = nn.Parameter(torch.tensor([.54132485]))
+        for layer in (self.attention,self.project,self.axes):
+            nn.init.normal_(layer.weight,std=.05)
+        with torch.no_grad():
+            self.axes.bias.copy_(torch.tensor([0.,.5,0.,.5]))
+            self.amplitude[-1].bias.fill_(.54)
+
+    def forward(self, caption, height, width):
+        text = self.mean_context.expand_as(caption) if self.use_train_mean else caption.float()
+        weights = (self.attention(text)+self.position).softmax(1)
+        pooled = self.project(weights.transpose(1,2) @ text)
+        row_slope,row_bias,col_slope,col_bias = self.axes(pooled[:,0]).chunk(4,-1)
+        temp = torch.nn.functional.softplus(self.temperature)
+        y = torch.linspace(-1,1,height,device=text.device)
+        x = torch.linspace(-1,1,width,device=text.device)
+        rows = (temp*(row_slope*y+row_bias)).sigmoid()
+        cols = (temp*(col_slope*x+col_bias)).sigmoid()
+        amp = torch.nn.functional.softplus(self.amplitude(pooled[:,1]))
+        return (amp[:,:,None]*rows[:,:,None]*cols[:,None,:])[:,None,None,:,:]
+
+
+class SeparableToyFieldBlend(ToyFieldBlend):
+    def __init__(self, *, use_train_mean):
+        super().__init__(spatial=True)
+        # Start with the same caption editor as the dense-mask fit for this seed.
+        self.mask = OrderAwareSpatialMask(use_train_mean=use_train_mean)
+        del self.amplitude
+
+    def forward(self, caption, branch, particles):
+        flat = caption.float().flatten(1)
+        edit = self.edit(flat) + branch(flat,particles)
+        return edit.reshape_as(caption),self.mask(caption,4,4)
+
+
 class NeutralCaptionResidual(nn.Module):
     """Edit the neutral text before frozen attention using token content, order and context."""
 

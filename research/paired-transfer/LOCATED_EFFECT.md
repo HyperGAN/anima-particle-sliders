@@ -23,3 +23,12 @@ The control averages the same sixteen logits before the sigmoid. It has the same
 
     python research/paired-transfer/located_shams.py /path/to/dual-audit.json
     python research/paired-transfer/dual_field_screen.py /path/to/dual-study /path/to/dual-audit.json
+
+## Learning a spatial mask from 64 scenes
+
+A 512-step supervised component probe uses the same backbone, scenes, training optimizer and budget as the dense-mask diagnostic on seed 22003. Two pooled caption representations control a low-parameter separable spatial mask. Both pools have a learned position bias over every neutral token. The row and column gates use continuous coordinates and the second pool sets amplitude. The matched null sees the fixed average neutral caption from the training cache when constructing its mask. Both editors still see each scene's neutral caption.
+
+The diagnostic replays each frozen adapter and substitutes the true caption edit or true spatial mask one at a time. The actual training objective only sees the original paired fields. The readings distinguish the learned edit direction from learned location and quantify the training-to-held-out gap. This supervised probe cannot qualify a solution or appear as an adversarial win.
+
+    python research/paired-transfer/field_component_probe.py fit.json swap-results.json
+    python research/paired-transfer/mask_reachability.py study dense-control.json dense-swaps.json sham-validation.json

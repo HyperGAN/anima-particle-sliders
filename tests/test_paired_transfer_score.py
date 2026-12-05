@@ -224,3 +224,22 @@ def test_dual_field_uses_live_editor_and_gate_with_an_exact_neutral_off_path(mon
     control_edit,global_mask=control.field_blend(text,control.branches[0],control.particles)
     torch.testing.assert_close(same_edit,control_edit)
     assert global_mask.shape==(len(x),1,1,1,1)
+
+
+def test_order_aware_spatial_mask_can_learn_order_and_control_only_reads_train_mean():
+    from lumen_studio.comparison import OrderAwareSpatialMask
+    torch.manual_seed(711)
+    text=torch.randn(3,4,16)
+    module=OrderAwareSpatialMask(use_train_mean=False)
+    expected=module(text,3,5)
+    assert expected.shape==(3,1,1,3,5)
+    torch.testing.assert_close(expected,module(text[:,[0,3,2,1]],3,5))
+    (expected.square()*torch.rand_like(expected)).mean().backward()
+    assert all(p.grad is not None and p.grad.norm()>0 for p in module.parameters())
+    with torch.no_grad():module.position.normal_(std=1)
+    assert (module(text,3,5)-module(text[:,[0,3,2,1]],3,5)).abs().max()>1e-4
+    null=OrderAwareSpatialMask(use_train_mean=True)
+    null.load_state_dict(module.state_dict())
+    null.mean_context.copy_(text.mean(0,keepdim=True))
+    torch.testing.assert_close(null(text,3,5),null(7*text,3,5))
+    torch.testing.assert_close(null(text,3,5),module(text.mean(0,keepdim=True).expand_as(text),3,5))

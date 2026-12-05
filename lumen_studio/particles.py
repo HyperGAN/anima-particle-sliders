@@ -10,7 +10,7 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
-from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
+from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend, SeparableToyFieldBlend
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -34,11 +34,14 @@ TOKEN_NULL_FORMAT = "anima-turbo-cycle28-constant-token-gate-v1"
 CAPTION_FORMAT = "anima-turbo-cycle28-pos-seq-neutral-caption-input-v1"
 DUAL_SPATIAL_FORMAT = "anima-toy-dual-field-spatial-v1"
 DUAL_GLOBAL_FORMAT = "anima-toy-dual-field-global-v1"
+SEPARABLE_FORMAT = "anima-toy-order-aware-separable-mask-v1"
+SEPARABLE_MEAN_FORMAT = "anima-toy-order-aware-separable-mean-mask-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
-                     "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT}
+                     "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT,
+                     "pos-sep-mask":SEPARABLE_FORMAT, "pos-sep-mean":SEPARABLE_MEAN_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -47,6 +50,8 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
                       SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
                       TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      SEPARABLE_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="separable", caption_tokens=4, field_size=4),
+                      SEPARABLE_MEAN_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="separable-mean", caption_tokens=4, field_size=4),
                       DUAL_SPATIAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="spatial", caption_tokens=4, field_size=4),
                       DUAL_GLOBAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="global", caption_tokens=4, field_size=4),
                       CAPTION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4", caption_residual_width=32),
@@ -84,7 +89,11 @@ class ParticleAdapter(nn.Module):
                 raise ValueError("The dual-field experiment requires the four-token toy runtime")
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
-            self.field_blend = ToyFieldBlend(spatial=self.architecture["field_blend"] == "spatial")
+            mode = self.architecture["field_blend"]
+            if mode in ("separable","separable-mean"):
+                self.field_blend = SeparableToyFieldBlend(use_train_mean=mode=="separable-mean")
+            else:
+                self.field_blend = ToyFieldBlend(spatial=mode=="spatial")
             self.velocity_text = self.caption_residual = None
             return
         self.names = [name for name, mod in transformer.named_modules()
