@@ -1,6 +1,5 @@
 """Train a candidate on a frozen miniature Cosmos DiT through the Anima product trainer."""
 import argparse
-from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 import json
@@ -45,7 +44,7 @@ def runtime(seed, device):
     rt.transformer = transformer.to(rt.device, rt.dtype).requires_grad_(False).eval()
     rt.mixer = Mixer(rt.transformer)
     rt.pipe = SimpleNamespace(scheduler=SimpleNamespace(config=SimpleNamespace(num_train_timesteps=1000)))
-    rt.identity = dict(model="toy-random-cosmos-one-block", seed=seed, protocol=1)
+    rt.identity = dict(model="toy-random-cosmos-one-block", seed=seed, protocol=2)
     return rt
 
 
@@ -115,16 +114,9 @@ def scene_scores(off, target, on):
         raise ValueError("Teacher must demonstrate a measurable edit in each scene")
     gain = (change*intended).sum(1) / energy
     effect = (1 - (1-gain).abs()).clamp(0, 1)
-    collateral = (change-gain[:,None]*intended).square().sum(1) / energy
-    return effect / (1 + collateral)
-
-
-def grade(off, target, on, families):
-    scores = scene_scores(off, target, on)
-    family = [scores[families == i].mean().item()*100 for i in range(len(GROUPS))]
-    if not all(math.isfinite(s) for s in family):
-        raise ValueError("Incomplete or non-finite score")
-    return min(family), dict(zip(GROUPS, family))
+    collateral = (change-gain[:, None]*intended).square().sum(1) / energy
+    match = 1 / (1 + collateral)
+    return effect * (.9 + .1 * match), effect, match
 
 
 @torch.no_grad()
@@ -132,16 +124,29 @@ def panel(rt, seed, count):
     x, tokens, positive, families = scenes(seed, count, rt.device)
     with rt.mixer.scales({}):
         _, off = trajectory(rt, x, tokens)
-        _, target = trajectory(rt, x, positive)
-    return x, tokens, families, off, target
+        _, half_target = trajectory(rt, x, (tokens + positive)*.5)
+        _, full_target = trajectory(rt, x, positive)
+    return x, tokens, families, off, half_target, full_target
 
 
 @torch.no_grad()
-def measure(rt, data, gain):
-    x, tokens, families, off, target = data
-    with rt.mixer.scales({VARIATION: gain}):
-        _, on = trajectory(rt, x, tokens)
-    return grade(off, target, on, families)
+def measure(rt, data, gain, cache):
+    x, tokens, families, off, half_target, full_target = data
+    # Measure the path at half and full dose after choosing one common gain.
+    def prediction(alpha):
+        if alpha not in cache:
+            with rt.mixer.scales({VARIATION: alpha}):
+                _, cache[alpha] = trajectory(rt, x, tokens)
+        return cache[alpha]
+    half = scene_scores(off, half_target, prediction(.5 * gain))
+    full = scene_scores(off, full_target, prediction(gain))
+    case = 100 * (half[0] + 2 * full[0]) / 3
+    families_scored = {group:case[families == i].mean().item() for i,group in enumerate(GROUPS)}
+    if not all(math.isfinite(s) for s in families_scored.values()):
+        raise ValueError("Incomplete or non-finite score")
+    return dict(score=case.mean().item(), families=families_scored, strength=gain,
+                half_effect=half[1].mean().item(), full_effect=full[1].mean().item(),
+                half_match=half[2].mean().item(), full_match=full[2].mean().item())
 
 
 def run(args):
@@ -174,17 +179,18 @@ def run(args):
                 if step % 64 == 0:
                     print(f"update {step} d_loss {metrics['d_loss']:.4f}", flush=True)
             cal = panel(rt, args.seed+20000, 64)
-            scored = [(measure(rt, cal, gain)[0], gain) for gain in GAINS]
-            _, gain = max(scored, key=lambda p:(p[0], -p[1]))
-            score, family = measure(rt, panel(rt, args.seed+30000, 128), gain)
-            result = dict(protocol="paired-transfer-toy-v1", seed=args.seed, recipe=asdict(recipe),
-                          steps=args.steps, score=score, families=family, strength=gain,
-                          calibration=scored, geometry=train.options["geometry"], options=train.options,
+            predictions = {}
+            calibration = [measure(rt, cal, gain, predictions) for gain in GAINS]
+            selected = max(calibration, key=lambda p:(p["score"], -p["strength"]))
+            measured = measure(rt, panel(rt, args.seed+30000, 128), selected["strength"], {})
+            result = dict(protocol="paired-effect-transfer-v2", seed=args.seed, recipe=asdict(recipe),
+                          steps=args.steps, **measured, calibration=calibration,
+                          geometry=train.options["geometry"], options=train.options,
                           pg_version=version("particlegan"), source=file_hash(Path(__file__)),
                           gpu=torch.cuda.get_device_name() if rt.device.type=="cuda" else "cpu",
                           seconds=time.monotonic()-t0)
             atomic_json(args.output, result)
-            print(f"score={score:.4f} strength={gain:g}", flush=True)
+            print(f"score={measured['score']:.4f} strength={measured['strength']:g}", flush=True)
         finally:
             train.close()
 

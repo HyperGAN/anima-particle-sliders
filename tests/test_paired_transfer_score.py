@@ -5,19 +5,21 @@ import pytest
 import torch
 
 
-def test_transfer_score_anchors_and_weakest_family(monkeypatch):
+def test_effect_primary_and_small_collateral_discount(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/"research/paired-transfer"))
-    from toy import grade, scene_scores
+    from toy import scene_scores
 
-    families = torch.arange(4)
     off = torch.zeros(4, 2)
     target = torch.tensor([[1., 0.]]).repeat(4, 1)
-    assert grade(off, target, target, families)[0] == 100.
-    assert grade(off, target, off, families)[0] == 0.
+    assert scene_scores(off, target, target)[0].mean() == 1
+    assert scene_scores(off, target, off)[0].sum() == 0
+    assert scene_scores(off, target, 2*target)[0].sum() == 0
     on = target.clone()
-    on[-1, 1] = 1.
-    assert grade(off, target, on, families)[0] == 50.
-    assert scene_scores(off, target, 2 * target).sum() == 0
+    on[:, 1] = 1.
+    measured,effect,match=scene_scores(off,target,on)
+    torch.testing.assert_close(measured,torch.full_like(measured,.95))
+    assert effect.mean() == 1 and match.mean() == .5
+
 
 def test_measured_recipe_and_incumbent_settings():
     from lumen_studio.paired_profile import options

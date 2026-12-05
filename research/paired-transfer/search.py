@@ -49,7 +49,7 @@ def run_search(args):
         tmp.write_text(json.dumps(data,indent=2)+'\n')
         tmp.replace(p)
 
-    policy=dict(baseline=name(BASE),metric="minimum of four family means of scene effect times scene match",
+    policy=dict(baseline=name(BASE),metric="100 × mean over scenes of dose agreement at half and full strength (1:2), with a 10% collateral-drift discount",
                 search_seeds=SEARCH,confirmation_seeds=CONFIRM,steps=448,horizon=1024,source=protocol)
     manifest=dest/'protocol.json'
     if manifest.exists() and json.loads(manifest.read_text())!=json.loads(json.dumps(policy)):
@@ -76,7 +76,7 @@ def run_search(args):
             finally:
                 slots.put(gpu)
         d=json.loads(p.read_text())
-        if not (d['seed']==seed and d['recipe']==expected and d['steps']==448 and
+        if not (d['protocol']=='paired-effect-transfer-v2' and d['seed']==seed and d['recipe']==expected and d['steps']==448 and
                 d['source']==protocol['research/paired-transfer/toy.py'] and d['pg_version']=='0.16.2'):
             raise ValueError(f"Unmatched receipt {p}")
         return d['score']
