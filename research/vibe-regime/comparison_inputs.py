@@ -37,8 +37,9 @@ def catalog_spec(product):
 
 
 def shared_inputs(parent, binding, prepare):
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory = parent / digest(binding)
-    directory.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(mode=0o700, exist_ok=True)
     with (directory / "prepare.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         receipt = directory / "prepared.json"
