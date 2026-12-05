@@ -1,5 +1,6 @@
 """Architectures executed by the Anima-form toy in its 0.16.2 campaign."""
 from dataclasses import dataclass
+import hashlib
 from math import prod, pi
 
 import torch
@@ -70,6 +71,46 @@ class WinnerBranch(nn.Module):
 
     def forward(self, x, particles):
         return self.up(self.routed(self.down(x.float()), particles)) * (self.alpha / self.down.out_features)
+
+
+class PosTextModulator(nn.Module):
+    """Single-pass velocity residual from neutral caption tokens and generic 2-D coordinates."""
+    def __init__(self, channels, text_width, *, shuffle_positions=False):
+        super().__init__()
+        self.shuffle_positions = shuffle_positions
+        self.query = nn.Linear(channels + 6, 32)
+        self.key = nn.Linear(text_width, 32)
+        self.value = nn.Linear(text_width, 32)
+        self.out = nn.Linear(32, channels)
+        nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.out.bias)
+
+    def forward(self, velocity, caption, attention_mask=None):
+        b, channels, frames, height, width = velocity.shape
+        sites = velocity.movedim(1, -1).reshape(b, -1, channels).float()
+        if caption.ndim != 3 or caption.shape[0] != b:
+            raise ValueError('Expected a neutral caption sequence per image')
+        y, x = torch.meshgrid(torch.linspace(-1, 1, height, device=sites.device),
+                              torch.linspace(-1, 1, width, device=sites.device), indexing='ij')
+        grid = torch.stack([y, x, (pi*y).sin(), (pi*y).cos(), (pi*x).sin(), (pi*x).cos()], -1)
+        coords = grid.reshape(1, height*width, 6).expand(b, -1, -1)
+        if self.shuffle_positions:
+            # A deterministic null per caption preserves batch independence and the training RNG.
+            indices = []
+            for row in caption.detach().float().cpu().contiguous().numpy():
+                key = int.from_bytes(hashlib.sha256(row.tobytes()).digest()[:8], 'little')
+                indices.append(torch.randperm(height*width, generator=torch.Generator().manual_seed(key)))
+            order = torch.stack(indices).to(sites.device)
+            coords = coords.gather(1, order[:, :, None].expand(-1, -1, 6))
+        query = self.query(torch.cat((sites, coords.repeat(1, frames, 1)), -1))
+        text = caption.float()
+        logits = (query @ self.key(text).transpose(-2, -1)) / (query.shape[-1] ** .5)
+        if attention_mask is not None:
+            if attention_mask.shape != caption.shape[:2]:
+                raise ValueError('Expected a 2-D caption token mask')
+            logits = logits.masked_fill(~attention_mask.bool()[:,None,:], float('-inf'))
+        context = logits.softmax(-1).nan_to_num() @ self.value(text)
+        return self.out(torch.nn.functional.silu(context)).reshape(b, frames, height, width, channels).movedim(-1,1)
 
 
 class ComparisonCritic(nn.Module):

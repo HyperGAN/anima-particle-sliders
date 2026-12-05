@@ -10,7 +10,7 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
-from .comparison import ARCHITECTURES, V2, WinnerBranch
+from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -27,13 +27,18 @@ SCALE_FORMAT = "anima-turbo-cycle28-alpha16-v1"
 ROUTER_FORMAT = "anima-turbo-cycle28-normalized-router-alpha8-v1"
 SEQUENCE_FORMAT = "anima-turbo-cycle28-sequence-mean-router-v1"
 POSITION_FORMAT = "anima-turbo-cycle28-position-sequence-router-v1"
+TEXT_FORMAT = "anima-turbo-cycle28-spatial-caption-output-v1"
+SHUFFLED_TEXT_FORMAT = "anima-turbo-cycle28-shuffled-spatial-caption-output-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
-                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT}
+                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
+                     "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
                       SEQUENCE_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True),
-                      POSITION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4")}
+                      POSITION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4"),
+                      TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
+                      SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32)}
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -67,6 +72,11 @@ class ParticleAdapter(nn.Module):
             raise ValueError("No Anima attention targets found")
         modules = dict(transformer.named_modules())
         self.branches = nn.ModuleList([branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+        self.velocity_text = None
+        if "velocity_text_attention" in self.architecture:
+            with torch.random.fork_rng(devices=[]):
+                self.velocity_text = PosTextModulator(transformer.config.out_channels, transformer.config.text_embed_dim,
+                    shuffle_positions=self.architecture["velocity_text_attention"] == "shuffled")
 
     @classmethod
     def for_export(cls, transformer, path):
@@ -110,6 +120,26 @@ class ParticleAdapter(nn.Module):
 
 
 class Mixer(RoutedMixer):
+    def add(self, name, adapter):
+        super().add(name, adapter)
+        if getattr(adapter, "velocity_text", None) is not None and getattr(self, "_velocity_hook", None) not in self.handles:
+            self._velocity_hook = self.transformer.register_forward_hook(self._modulate_velocity, with_kwargs=True)
+            self.handles.append(self._velocity_hook)
+
+    def _modulate_velocity(self, module, args, kwargs, output):
+        active = [(self.adapters[k].velocity_text, self.strengths[k]) for k in sorted(self.adapters)
+                  if self.strengths.get(k, 0.) and getattr(self.adapters[k], "velocity_text", None) is not None]
+        if not active:
+            return output
+        caption = kwargs.get("encoder_hidden_states", args[2] if len(args)>2 else None)
+        if isinstance(caption, tuple):
+            caption = caption[0]
+        mask = kwargs.get("attention_mask", args[4] if len(args)>4 else None)
+        field = output[0] if isinstance(output, tuple) else output.sample
+        delta = sum(scale * mod(field, caption, mask) for mod,scale in active)
+        field = field + delta.to(field.dtype)
+        return (field, *output[1:]) if isinstance(output, tuple) else type(output)(**(dict(output) | {"sample":field}))
+
     def set_mix(self, mix, energy):
         strengths = normalized_strengths(mix, energy)
         if any(value and name not in self.adapters for name, value in strengths.items()):

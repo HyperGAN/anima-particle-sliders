@@ -61,3 +61,47 @@ def test_direction_and_oracle_scaling_are_evaluation_only(monkeypatch):
     assert stats['norm_ratio_std'] == .5
     assert stats['per_scene_oracle_gain_score'] == 50.
     assert stats['output_energy_in_region'] == 1.
+
+
+def test_spatial_text_residual_is_neutral_and_learns_through_neutral_inputs(monkeypatch,tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'research/paired-transfer'))
+    from toy import runtime, scenes, VARIATION
+    from lumen_studio.particles import ParticleAdapter
+    rt=runtime(51,'cpu')
+    x,text,_,_=scenes(52,2,rt.device)
+    base=rt.predict(x,400.,text)
+    model=ParticleAdapter(rt.transformer,winner=True,generator_variant='pos-txt-attn')
+    rt.mixer.add(VARIATION,model)
+    with rt.mixer.scales({VARIATION:1.}):
+        pred=rt.predict(x,400.,text)
+        torch.testing.assert_close(base,pred,atol=0,rtol=0)
+        pred.square().sum().backward()
+        assert model.velocity_text.out.weight.grad.abs().sum()>0
+        with torch.no_grad():model.velocity_text.out.weight.normal_(std=.1)
+        model.zero_grad()
+        pred=rt.predict(x,400.,text)
+        pred.square().sum().backward()
+        assert all(p.weight.grad.abs().sum()>0 for p in (model.velocity_text.query,model.velocity_text.key,model.velocity_text.value))
+    torch.testing.assert_close(rt.predict(x,400.,text),base,atol=0,rtol=0)
+    raw=tmp_path/'spatial.safetensors'
+    model.export(raw,model_identity=rt.identity,normalization={'scale':1.},manifest_hash='a'*64,step=1)
+    reloaded=ParticleAdapter.for_export(rt.transformer,raw)
+    reloaded.load_export(raw,model_identity=rt.identity)
+    torch.testing.assert_close(reloaded.velocity_text.out.weight,model.velocity_text.out.weight)
+    rt.mixer.close()
+
+
+def test_position_null_stays_deterministic_per_caption_on_rectangular_grids():
+    from lumen_studio.comparison import PosTextModulator
+    torch.manual_seed(55)
+    original=PosTextModulator(8,16)
+    with torch.no_grad():original.out.weight.normal_()
+    null=PosTextModulator(8,16,shuffle_positions=True)
+    null.load_state_dict(original.state_dict())
+    h=torch.ones(2,8,1,3,5)
+    caption=torch.randn(2,4,16)
+    aligned=original(h,caption)
+    shuffled=null(h,caption)
+    assert not torch.allclose(aligned,shuffled)
+    torch.testing.assert_close(shuffled,torch.cat([null(h[i:i+1],caption[i:i+1]) for i in range(2)]))
+    torch.testing.assert_close(aligned.sum((-2,-1)),shuffled.sum((-2,-1)))
