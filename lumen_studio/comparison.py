@@ -218,7 +218,7 @@ class PairedFormCritic(nn.Module):
     score_bound = 0
     width = 128
 
-    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute", spatial=False, shuffle_neutral=False, time_mode=None):
+    def __init__(self, channels, response_scale, *, spectral_norm, width=128, coordinates="absolute", spatial=False, shuffle_neutral=False, time_mode=None, reference_head=None):
         if coordinates not in ("absolute", "edit") or not 1 <= width <= 512:
             raise ValueError("Invalid paired encoder configuration")
         super().__init__()
@@ -231,6 +231,39 @@ class PairedFormCritic(nn.Module):
             return nn.utils.spectral_norm(layer) if spectral_norm else layer
         self.enc = nn.Sequential(linear(2 * channels + (2 if time_mode else 0), self.width), nn.GELU(),
                                  linear(self.width * (2 if spatial else 1), self.width), nn.GELU(), linear(self.width, 1))
+
+        self.reference_head = reference_head
+        if reference_head is not None:
+            if reference_head not in ("aligned","shuffled") or not spectral_norm or spatial or time_mode is not None or coordinates!="absolute":
+                raise ValueError("The paired bilinear head requires the absolute spectrally normalized site encoder")
+            projection = nn.Linear(width,width,bias=False)
+            nn.init.orthogonal_(projection.weight)
+            self.reference_projection = nn.utils.spectral_norm(projection)
+            # Keep the initial spectral magnitude at .1 even after SN rescales
+            # the orthogonal matrix. The learned magnitude stays below one.
+            self.reference_gain = nn.Parameter(torch.tensor([-2.1972246]))
+            sequence = torch.randperm(16,generator=torch.Generator().manual_seed(617))
+            derangement = torch.empty_like(sequence)
+            derangement[sequence] = sequence.roll(1)
+            self.register_buffer("reference_order",derangement)
+
+    def paired_bilinear(self,candidate,reference,neutral):
+        b = len(reference)
+        both = torch.cat((torch.cat((candidate,neutral),1),torch.cat((reference,neutral),1)),0)
+        encoded = self.enc[:4](both.movedim(1,-1).reshape(2*b,-1,2*candidate.shape[1]))
+        base_candidate,base_reference = self.enc[4](encoded).chunk(2,dim=0)
+        features = torch.nn.functional.layer_norm(encoded,(self.width,))
+        hc,hr = features.chunk(2,dim=0)
+        query = hr
+        if self.reference_head == "shuffled":
+            if hr.shape[1] != len(self.reference_order):
+                raise ValueError("The toy shuffle control expects sixteen field sites")
+            query = hr[:,self.reference_order]
+        # The learned pair features supply the two sides of the comparison.
+        # Center against the same reference so an exact candidate scores zero.
+        key = self.reference_projection(query)
+        interaction = ((hc-hr)*key).sum(-1) * (self.reference_gain.sigmoid()/self.width**.5)
+        return (base_candidate.squeeze(-1)-base_reference.squeeze(-1)+interaction).mean(1)
 
     def psi(self, candidate, neutral, time_code=None):
         if self.coordinates == "edit":
@@ -261,4 +294,6 @@ class PairedFormCritic(nn.Module):
         if self.shuffle_neutral:
             neutral = neutral.roll(1, dims=0)
         candidate = reference + self.response_scale * response
+        if self.reference_head is not None:
+            return self.paired_bilinear(candidate,reference,neutral)
         return self.psi(candidate, neutral,time_code) - self.psi(reference, neutral,time_code)
