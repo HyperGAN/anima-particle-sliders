@@ -342,7 +342,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -398,7 +398,7 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               stabilized=pair_trial == "stabilized").to(runtime.device)
+                                               generator_variant=pair_trial if pair_trial in ("stabilized","scale","router") else "baseline").to(runtime.device)
                 if paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,

@@ -31,3 +31,19 @@ def test_router_input_normalization_and_strength():
     weights=(q@z.T/2).softmax(-1)
     expected=branch.up(branch.routed.net(torch.cat((down,weights@z),dim=-1)))
     torch.testing.assert_close(branch(x,z),expected)
+
+def test_scale_and_router_can_be_varied_independently():
+    x=torch.randn(2,6,12)
+    z=torch.randn(256,4)
+    def build(**kwargs):
+        torch.manual_seed(911)
+        branch=WinnerBranch(12,12,**kwargs)
+        torch.nn.init.normal_(branch.up.weight)
+        return branch
+    base=build()
+    scale=build(alpha=16)
+    router=build(normalize_router=True)
+    combined=build(stabilized=True)
+    torch.testing.assert_close(scale(x,z),2*base(x,z))
+    torch.testing.assert_close(combined(x,z),2*router(x,z))
+    assert not torch.allclose(router(x,z),base(x,z))
