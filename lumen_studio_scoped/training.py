@@ -347,7 +347,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","pos-sep-mask","pos-sep-mean") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -403,7 +403,12 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=pair_trial if pair_trial in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global") else "baseline").to(runtime.device)
+                                               generator_variant=pair_trial if pair_trial in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","pos-sep-mask","pos-sep-mean") else "baseline").to(runtime.device)
+                if pair_trial == "pos-sep-mean":
+                    # Only the frozen training-cache neutral captions enter the matched null.
+                    with torch.no_grad():
+                        text = torch.cat([cache[i]['embedding'].float() for i in range(len(cache))])
+                        self.adapter.field_blend.mask.mean_context.copy_(text.mean(0,keepdim=True))
                 if paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,
