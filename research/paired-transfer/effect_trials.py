@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit")
 
 @dataclass
 class Scenes:
@@ -81,7 +81,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps):
+def run(recipe,effect,seed,dest,device,steps,extended=False):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -112,20 +112,21 @@ def run(recipe,effect,seed,dest,device,steps):
                                                row["neutral"],rtol=.03,atol=.035)
             return True
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
-               architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='absolute',
-               pair_trial=recipe,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
+               architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
+               pair_trial='baseline' if recipe=='edit' else recipe,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
                total_steps=1024,lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
         try:
             for tick in range(1,steps+1):
                 metrics=owner.update()
                 if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             predictions={}
-            curve=[measure(rt,calibration,a,predictions) for a in GAINS]
+            gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
+            curve=[measure(rt,calibration,a,predictions) for a in gains]
             alpha=max(curve,key=lambda d:(d['score'],-d['strength']))['strength']
             cache_preds={}
             scored=measure(rt,test_panel,alpha,cache_preds)
             unit=measure(rt,test_panel,1.,cache_preds)
-            result=dict(protocol='multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
+            result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],seconds=time.monotonic()-start)
@@ -142,5 +143,6 @@ if __name__=='__main__':
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--steps',type=int,default=448)
     p.add_argument('--device',default='cuda:0')
+    p.add_argument('--extended',action='store_true')
     a=p.parse_args()
-    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps)
+    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended)

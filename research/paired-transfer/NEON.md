@@ -32,3 +32,15 @@ For real transfer, compare the finalist with the paired baseline in Studio using
 ```sh
 python research/paired-transfer/neon_search.py --output /path/to/three-effect-results
 ```
+
+## Second cycle
+
+The combined normalized router and alpha-16 generator improved the localized quadrant score by 16.24 points and the three-effect mean by 5.13 points. It lost 0.45 on the constant effect and 0.39 on the context effect. All four architectures selected the maximum allowed quadrant gain of 5.0. The first screen therefore retained the baseline.
+
+Neon recommended separating branch alpha from router normalization and extending calibration to 10. The next quadrant screen uses four recipes on seeds 5101 and 5209. The baseline keeps alpha 8 and the width-128 absolute paired critic. The scale control changes alpha to 16. The router-only arm normalizes the router inputs at alpha 8. The edit-critic arm receives candidate minus neutral, paired with neutral, at alpha 8. Each arm uses the same RAW budget, teacher fields, common noise and gain grid. Each recipe runs on both physical GPUs across its two seeds.
+
+The primary score remains the calibrated half/full-dose score. An isolated change must beat baseline by at least 3 points and beat the scale-only control by at least 1.5 on both seeds to advance. Five independent seeds then test all three effects. Promotion requires a mean gain of at least 2.5, four positive seed means, and no mean loss greater than one point on either global effect. A selected strength of 10 still indicates a capped measurement.
+
+```sh
+python research/paired-transfer/quadrant_screen.py /path/to/quadrant-results
+```

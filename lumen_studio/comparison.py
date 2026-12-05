@@ -27,13 +27,13 @@ ARCHITECTURES = {
 
 
 class WinnerBranch(nn.Module):
-    def __init__(self, inputs, outputs, *, stabilized=False):
+    def __init__(self, inputs, outputs, *, stabilized=False, alpha=8, normalize_router=False):
         super().__init__()
         arch = ARCHITECTURES[V2]
         self.down = nn.Linear(inputs, arch.rank, bias=False)
         self.routed = RoutedMLP(arch.rank, arch.rank, z_dim=4, width=arch.branch_width, router_width=16)
-        self.alpha = 16 if stabilized else 8
-        if stabilized:
+        self.alpha = 16 if stabilized else alpha
+        if stabilized or normalize_router:
             self.routed.router = nn.Sequential(nn.LayerNorm(arch.rank, elementwise_affine=False), self.routed.router)
         self.up = nn.Linear(arch.rank, outputs, bias=False)
         nn.init.kaiming_uniform_(self.down.weight, a=5 ** .5)

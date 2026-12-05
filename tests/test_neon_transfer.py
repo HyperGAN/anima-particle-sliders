@@ -31,3 +31,30 @@ def test_router_input_normalization_and_strength():
     weights=(q@z.T/2).softmax(-1)
     expected=branch.up(branch.routed.net(torch.cat((down,weights@z),dim=-1)))
     torch.testing.assert_close(branch(x,z),expected)
+
+def test_scale_and_router_can_be_varied_independently():
+    x=torch.randn(2,6,12)
+    z=torch.randn(256,4)
+    def build(**kwargs):
+        torch.manual_seed(911)
+        branch=WinnerBranch(12,12,**kwargs)
+        torch.nn.init.normal_(branch.up.weight)
+        return branch
+    base=build()
+    scale=build(alpha=16)
+    router=build(normalize_router=True)
+    combined=build(stabilized=True)
+    torch.testing.assert_close(scale(x,z),2*base(x,z))
+    torch.testing.assert_close(combined(x,z),2*router(x,z))
+    assert not torch.allclose(router(x,z),base(x,z))
+
+def test_studio_recipe_opens_isolated_router_without_changing_legacy_baseline():
+    import pytest
+    from lumen_studio.paired_profile import options
+    receipt=dict(schema="anima-paired-challenger-v2", toy_decision_sha256="c"*64,
+                 recipe=dict(sigma=.15,width=128,coordinates="absolute",trial="router"))
+    assert options(receipt)==dict(paired_spectral_norm=True,sigma=.15,pair_width=128,
+                                  pair_coordinates="absolute",pair_trial="router")
+    assert 'pair_trial' not in options()
+    with pytest.raises(ValueError):
+        options(dict(receipt,recipe=dict(receipt['recipe'],trial='shuffle')))
