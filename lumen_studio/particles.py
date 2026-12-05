@@ -1,6 +1,7 @@
 """Independent routed rank-8 branches, summed on the same linear input."""
 import json
 from pathlib import Path
+from functools import partial
 
 import torch
 from torch import nn
@@ -20,6 +21,8 @@ V2_FORMAT = "anima-turbo-dperpos-particles-v1"
 _winner = ARCHITECTURES[V2]
 V2_ARCHITECTURE = dict(ARCHITECTURE, rank=_winner.rank, particles=_winner.particles,
                        branch_width=_winner.branch_width, alpha=8)
+STABILIZED_FORMAT = "anima-turbo-cycle28-normalized-router-alpha16-v1"
+STABILIZED_ARCHITECTURE = dict(V2_ARCHITECTURE, alpha=16, router_input_norm="layernorm-no-affine")
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -30,11 +33,16 @@ if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] !
 
 
 class ParticleAdapter(nn.Module):
-    def __init__(self, transformer, *, winner=False):
+    def __init__(self, transformer, *, winner=False, stabilized=False):
         super().__init__()
         self.architecture = V2_ARCHITECTURE if winner else ARCHITECTURE
         self.format = V2_FORMAT if winner else FORMAT
         branch = WinnerBranch if winner else Branch
+        if stabilized:
+            if not winner:
+                raise ValueError("Router normalization requires the cycle28 generator")
+            self.architecture, self.format = STABILIZED_ARCHITECTURE, STABILIZED_FORMAT
+            branch = partial(WinnerBranch, stabilized=True)
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
@@ -48,7 +56,8 @@ class ParticleAdapter(nn.Module):
         from safetensors import safe_open
         with safe_open(str(path), framework="pt", device="cpu") as handle:
             meta = json.loads(handle.metadata()["anima"])
-        return cls(transformer, winner=meta["format"] == V2_FORMAT)
+        return cls(transformer, winner=meta["format"] in (V2_FORMAT, STABILIZED_FORMAT),
+                   stabilized=meta["format"] == STABILIZED_FORMAT)
 
     def export(self, path, *, model_identity, normalization, manifest_hash, step, ema=None):
         if not model_identity or not normalization or len(manifest_hash) != 64:

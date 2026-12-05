@@ -50,7 +50,9 @@ class InferenceOwner(Attachment):
             devices = [runtime.device.index or 0] if runtime.device.type == 'cuda' else []
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(sidecar['options']['seed'])
-                adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
+                stabilized = sidecar['options'].get('geometry', {}).get('pair_trial') == 'stabilized'
+                adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
+                                          stabilized=stabilized).to(runtime.device)
             # Product RAW format remains paired with its exact native loader.
             # No policy.initialize, game, teacher or optimizer on this route.
             self.native_metadata = adapter.load_export(raw.path, model_identity=runtime.identity)
