@@ -56,3 +56,11 @@ The four arms use fresh matched seeds 6101 and 6203 on the quadrant effect, stoc
 ```sh
 python research/paired-transfer/time_sequence_screen.py /path/to/final-screen
 ```
+
+## Continued research on effect reachability
+
+The paired width-128 critic and cycle28 generator remain the reference. The working solution target is a mean score of 95 out of 100 on five untouched seeds using an adversarially trained adapter. The exact teacher scores 100. Each effect has equal weight. Each run selects one dose on separate calibration scenes, then evaluates it at half and full strength on 128 held-out scenes.
+
+The reachability screen compares the 448-update reference, the same generator and critic trained for 2,048 updates, and a 448-update candidate whose router sees its own projected token, sequence mean and four token-index features. All extra routing weights start at zero. A fourth arm trains the same initialized adapter against training velocity fields with AdamW and MSE for 2,048 updates. This supervised diagnostic supplies a measured example of what the geometry can learn. Falling short of a target in this finite optimization run cannot establish an architectural ceiling.
+
+Run `research/paired-transfer/reachability_screen.py OUTPUT_DIRECTORY` with the study's Anima environment on two GPUs. The command seals its protocol, runs four fits per card, records held-out direction, amplitude and spatial leakage, and checks eligible adversarial candidates on five fresh seeds. A failed screen leads to another design review with Neon. Studio training proceeds independently.

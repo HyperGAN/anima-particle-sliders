@@ -28,10 +28,11 @@ ARCHITECTURES = {
 
 class SequenceRouter(nn.Module):
     """Route by the local projected token and the mean over its own sequence."""
-    def __init__(self, router):
+    def __init__(self, router, *, position_code=False):
         super().__init__()
         old = router[0]
-        new = nn.Linear(2*old.in_features, old.out_features)
+        self.position_code = position_code
+        new = nn.Linear(2*old.in_features + (4 if position_code else 0), old.out_features)
         with torch.no_grad():
             new.weight[:, :old.in_features].copy_(old.weight)
             new.weight[:, old.in_features:].zero_()
@@ -42,11 +43,17 @@ class SequenceRouter(nn.Module):
     def forward(self, tokens):
         # Projection inputs are [batch, tokens, channels] or one [tokens, channels] sequence.
         mean = tokens.mean(dim=-2, keepdim=True).expand_as(tokens)
-        return self.network(torch.cat((tokens,mean),dim=-1))
+        features = [tokens, mean]
+        if self.position_code:
+            length = tokens.shape[-2]
+            index = torch.linspace(-1, 1, length, device=tokens.device, dtype=tokens.dtype)
+            position = torch.stack((index, index.sin(), index.cos(), (2 * index).cos()), dim=-1)
+            features.append(position.expand(*tokens.shape[:-2], length, 4))
+        return self.network(torch.cat(features, dim=-1))
 
 
 class WinnerBranch(nn.Module):
-    def __init__(self, inputs, outputs, *, stabilized=False, alpha=8, normalize_router=False, sequence_mean=False):
+    def __init__(self, inputs, outputs, *, stabilized=False, alpha=8, normalize_router=False, sequence_mean=False, position_code=False):
         super().__init__()
         arch = ARCHITECTURES[V2]
         self.down = nn.Linear(inputs, arch.rank, bias=False)
@@ -56,7 +63,7 @@ class WinnerBranch(nn.Module):
             self.routed.router = nn.Sequential(nn.LayerNorm(arch.rank, elementwise_affine=False), self.routed.router)
         if sequence_mean:
             with torch.random.fork_rng(devices=[]):
-                self.routed.router = SequenceRouter(self.routed.router)
+                self.routed.router = SequenceRouter(self.routed.router, position_code=position_code)
         self.up = nn.Linear(arch.rank, outputs, bias=False)
         nn.init.kaiming_uniform_(self.down.weight, a=5 ** .5)
         nn.init.zeros_(self.up.weight)

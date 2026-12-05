@@ -26,12 +26,14 @@ STABILIZED_ARCHITECTURE = dict(V2_ARCHITECTURE, alpha=16, router_input_norm="lay
 SCALE_FORMAT = "anima-turbo-cycle28-alpha16-v1"
 ROUTER_FORMAT = "anima-turbo-cycle28-normalized-router-alpha8-v1"
 SEQUENCE_FORMAT = "anima-turbo-cycle28-sequence-mean-router-v1"
+POSITION_FORMAT = "anima-turbo-cycle28-position-sequence-router-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
-                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT}
+                     "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
-                      SEQUENCE_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True)}
+                      SEQUENCE_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True),
+                      POSITION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4")}
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -56,7 +58,8 @@ class ParticleAdapter(nn.Module):
             self.architecture = GENERATOR_GEOMETRY[self.format]
             branch = partial(WinnerBranch, alpha=self.architecture["alpha"],
                              normalize_router="router_input_norm" in self.architecture,
-                             sequence_mean=self.architecture.get("router_sequence_mean",False))
+                             sequence_mean=self.architecture.get("router_sequence_mean",False),
+                             position_code="position_code" in self.architecture)
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
