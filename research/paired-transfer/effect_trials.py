@@ -13,6 +13,7 @@ from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_trai
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
+FIELD_EFFECTS = ("field-bias", "field-shear")
 CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
 import response_units
@@ -57,6 +58,7 @@ class Scenes:
     mask: torch.Tensor
     gate: torch.Tensor
     shift: torch.Tensor
+    field_effect: str | None = None
 
     @classmethod
     def make(cls, seed, count, device, effect):
@@ -76,10 +78,24 @@ class Scenes:
         shift=positive-tokens
         if effect in CAPTION_LAYOUTS:
             shift=layout_shift(tokens,shift,effect)
-        return cls(x,tokens,group,mask,gate,shift)
+        return cls(x,tokens,group,mask,gate,shift,effect if effect in FIELD_EFFECTS else None)
+
+    @property
+    def teacher_tokens(self):
+        return self.tokens if self.field_effect else self.tokens + self.shift
 
     def predictor(self, rt, dose, scale, indices=slice(None)):
         neutral = self.tokens[indices]
+        if self.field_effect:
+            def transformed_field(x, t, _):
+                base = rt.predict(x, t, neutral)
+                transformed = base.float().clone()
+                # The two teachers share the destination channel. The shear also
+                # depends on the unedited response at the same latent position.
+                source = 1.0 if self.field_effect == "field-bias" else base[:, 1].float()
+                transformed[:, 0] += dose * scale * source
+                return transformed.to(base.dtype)
+            return transformed_field
         edited = neutral + dose * self.gate[indices,None,None] * self.shift[indices]
         coefficient = self.mask[indices] * scale
         def field(x, t, _):
@@ -168,6 +184,8 @@ def train_scale(rt, data, effect):
         actual = rms(end-off)
         if abs(actual/desired-1)<.025:
             return scale,desired,actual
+        if actual == 0:
+            raise ValueError(f"Teacher has no measurable response for {effect}")
         scale *= desired / actual
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
@@ -200,7 +218,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
     with TemporaryDirectory() as tmp:
         root=Path(tmp)
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
-            scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
+            scene_batch=(train.x,train.tokens,train.teacher_tokens,train.group),
             teacher_field=train.predictor(rt,1.,scale))
         selection = None
         if training_scenes == 16:
@@ -316,6 +334,11 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if effect in FIELD_EFFECTS:
+                result["teacher_field_effect"] = dict(effect=effect, destination_channel=0,
+                    source_channel=1 if effect=="field-shear" else None,
+                    uses_neutral_caption=bool(torch.equal(train.teacher_tokens, train.tokens)),
+                    spatially_uniform_operator=bool(train.mask.eq(1).all()))
             if effect in CAPTION_LAYOUTS:
                 result["teacher_caption_layout"]={name:layout_record(panel,n) for name,panel,n in
                     (("exposed",train,training_scenes),("calibration",cal,len(cal.x)),("heldout",test,len(test.x)))}
@@ -359,7 +382,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS),required=True)
+    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS),required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--fit-seed',type=int)
