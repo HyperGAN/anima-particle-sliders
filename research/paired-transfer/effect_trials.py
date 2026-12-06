@@ -12,8 +12,10 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-from lumen_studio.coordinate_gate import ALL_MODES as GATE_MODES
-from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS
+from lumen_studio.coordinate_gate import ALL_MODES as BASE_GATE_MODES
+from lumen_studio.edit_coordinate_critic import LINEAR_TRIALS, MODES as EDIT_CRITICS
+
+GATE_MODES = (*BASE_GATE_MODES, *LINEAR_TRIALS)
 
 RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES)
 
