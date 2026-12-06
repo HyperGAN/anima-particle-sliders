@@ -49,3 +49,26 @@ class SharedCaptionDisplacement(nn.Module):
         gate=self.gate(text).exp().reshape(-1,1,1)
         delta=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*delta,self._field_gain(text)
+
+
+TOKEN_WEIGHTS = {"caption-token-weights": "own", "caption-token-weights-donor": "unrelated"}
+
+
+class TokenWeightedDisplacement(SharedCaptionDisplacement):
+    """Let neutral token content modulate the learned caption displacement."""
+    def __init__(self, mode):
+        if mode not in TOKEN_WEIGHTS.values():
+            raise ValueError("Unknown token-weight conditioner")
+        super().__init__(donor=mode=="unrelated",scalar_gain=True)
+        self.key = nn.Parameter(torch.zeros(16))
+
+    def token_weights(self,caption):
+        context = self.conditioner(caption)
+        logits = context @ self.key
+        return logits.softmax(dim=1).unsqueeze(-1) * context.shape[1]
+
+    def forward(self,caption,branch,particles):
+        text = caption.float().flatten(1)
+        gate = self.gate(text).exp().reshape(-1,1,1)
+        displacement = self.displacement + branch(self.query,particles).reshape_as(self.displacement)
+        return gate*self.token_weights(caption)*displacement,self._field_gain(text)
