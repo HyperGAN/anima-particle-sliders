@@ -38,3 +38,15 @@ Run the paired incumbent and the finalist through the sliders.ntcai.xyz Studio t
 The primary real measure is **effect gain** in points. Subtract each held-out image's OFF effect rating from its ON rating, take the mean across scenes in the ranking and confirmation panels, then multiply by 100. Each scene must have both ratings in both arms. Report each slider separately and weight sliders equally when reporting an overall mean. Scene match, image structure and Studio release qualification remain visible alongside effect gain. The native endpoint measures OFF to the selected strength. The toy additionally measures the midpoint.
 
 In the original Bad Intent trial, paired cycle28 gained 70.17 points and gmix gained 63.33 across the six held-out scenes. Paired led on all six at the strengths Studio selected (2.37 and 1.59 respectively). On the three calibration scenes gmix gave a stronger mean effect at each of the eleven common numeric strengths. A tuned endpoint win and gain per unit of knob travel are distinct measurements.
+
+### Critic alignment with a shared signed-caption generator
+
+`linear_critic_screen.py OUTPUT VALIDATION` holds the signed-caption generator fixed and changes
+the critic. The aligned and site-permuted arms use the existing spectrally normalized per-site
+quadratic critic with no hidden layers. The incumbent arm uses the width-128 paired MLP.
+A throwaway native owner checks initial tensor identity and reference-gradient permutation
+on each backbone. The stock zero-initialized output projection makes the connected routed
+bank's initial derivative zero. After one disposable native update, all three arms must give
+nonzero critic gradients to the bank, displacement and spatial head. The ranked fits train
+from fresh initialization. Two development backbones screen all three effects before a five-seed
+confirmation can run.

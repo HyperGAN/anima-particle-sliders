@@ -6,6 +6,8 @@ from torch import nn
 
 MODES = ('edit-quadratic', 'absolute-quadratic', 'permuted-quadratic')
 
+LINEAR_TRIALS = {"linear-edit-quadratic": "edit-quadratic", "linear-permuted-quadratic": "permuted-quadratic"}
+
 
 class EditCoordinateCritic(nn.Module):
     score_bound = 0
