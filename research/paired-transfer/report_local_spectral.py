@@ -44,8 +44,21 @@ def artifact(root):
                     folder = path.with_suffix('.weights')
                     assert row == load(folder/'result.json')
                     assert all(digest(folder/name) == h for name, h in row['archive'].items())
+                    scoped = load(folder/'raw.scoped.json')
+                    engine_meta = load(folder/'raw.engine.json')
+                    opts = scoped['options']
+                    assert scoped['selection'] == 'raw' and scoped['ema_decay'] is None
+                    assert engine_meta['weights'] == 'live' and scoped['completed_steps'] == engine_meta['completed_steps'] == 448
+                    assert scoped['native_RAW_sha256'] == engine_meta['sha256'] == row['archive']['raw.safetensors']
+                    assert scoped['initialization']['completed_steps'] == 0 and scoped['initialization']['restored_from'] is None
+                    assert (opts['seed'], opts['batch_size'], opts['sigma'], opts['response_scale'], opts['total_steps'],
+                            opts['architecture'], opts['preset']) == (1, 2, .15, 1., 1024, 'anima-v2', 'unified_v17')
+                    assert opts['learning_rates'] == dict(lr=.00075, d_lr_mult=12., prior_lr_mult=40.)
+                    assert opts['geometry'] == row['geometry']
                     entry.update(archive=row['archive'], fit_result_sha256=digest(path),
                                  geometry=row['geometry'], time_seconds=row['seconds'],
+                                 selected_weights=scoped['selection'], fresh_policy=scoped['initialization']['policy'],
+                                 training_config_sha256=engine_meta['shared_training_config_sha256'],
                                  teacher_scale=row['train_norm'], training_selection=row['training_selection'],
                                  teacher_timesteps=row['teacher_timesteps'],
                                  protected_endpoint_max_error=row['paired_ablation']['protected_endpoint_max_error'],
