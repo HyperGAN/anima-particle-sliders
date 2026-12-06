@@ -4,6 +4,7 @@ from dataclasses import asdict
 import fcntl
 import json
 import math
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,6 +13,8 @@ from particlegan.recipes import DEFAULT_RECIPE
 from particle_sliders.engine import PG_VERSION
 from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped.training import Checkpoint, file_pin
+from ..comparison import V2
+from ..paired_profile import options as paired_options
 from ..model_profiles import sampling
 from ..contracts import atomic_json, digest
 from ..vibe_integrity import complete_ambiguity
@@ -176,6 +179,7 @@ def train(
     parent=None,
     seed=1,
     parent_full=None,
+    architecture=None,
 ):
     """A 1/4-horizon LR screen can be continued from exactly the committed FULL.
 
@@ -187,7 +191,7 @@ def train(
     with (arm / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-                      always_check_rates, observation_steps, preview, parent, seed, parent_full)
+                      always_check_rates, observation_steps, preview, parent, seed, parent_full, architecture)
 
 
 def check_failed_arm(arm):
@@ -217,7 +221,7 @@ def check_failed_arm(arm):
 
 
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None):
+           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None, architecture=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
@@ -370,6 +374,15 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         # Exactly at the requested step with only a FULL: restore it once to
         # materialize the newly requested milestone RAW, without an update.
     directory = dest / "attempts" / uuid4().hex
+    comparison = dict(architecture=architecture) if architecture else {}
+    if architecture == V2:
+        receipt = os.environ.get("ANIMA_PAIRED_RECIPE")
+        if receipt:
+            comparison.update(paired_options(read(Path(receipt))))
+        else:
+            # Keep the original cohort identity when opening the absolute width-128 profile.
+            incumbent = paired_options()
+            comparison.update(paired_spectral_norm=incumbent["paired_spectral_norm"], sigma=incumbent["sigma"])
     owner = open_training(
         rt,
         cache,
@@ -378,10 +391,12 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         mode="resume" if previous else "fork" if parent else "fresh",
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
-                      particlegan=PG_VERSION, preset=DEFAULT_RECIPE,
+                      particlegan="0.16.2" if architecture else PG_VERSION, preset=DEFAULT_RECIPE,
+                      **comparison,
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),
                       **(dict(critic=parent_full.sha256) if parent_full else {}))),
+        **comparison,
         resume=Checkpoint(**previous["full"]) if previous else None,
         fork=None if previous else parent,
         **(dict(critic_from=parent_full) if parent_full and not previous else {}),

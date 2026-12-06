@@ -27,6 +27,7 @@ from lumen_studio.study.training import arm_path, train
 from lumen_studio.study.working_score import DrawingReader
 from lumen_studio.vibe_integrity import FrameIntegrity
 
+import comparison_inputs
 from campaign import MODEL, ROOT, open_runtime
 from prompt_writer import current_spec, rewrite_baseline
 import questions
@@ -200,13 +201,15 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             unavailable.update(row["scene"] for row in (*rounds, *awaiting))
         gap = needed - len(starts)
         candidates = [scene for scene in spec["teaching"] if scene["id"] not in unavailable][:gap]
+        if not candidates and spec.get("catalog"):
+            raise Unmeasured("Catalog exhausted before enough teachers passed the app's admission checks")
         if not candidates:
             candidates = next_scenes(root, spec, scenes, kept, attempt, LIMIT - len(starts), extension,
                                      provider, sampling(getattr(out, "runtime", None)))
             scenes.update((scene["id"], scene) for scene in candidates)
         rows, readings = [], []
         for scene in candidates:
-            seed = scene["seed"] + 104729 * attempt
+            seed = scene["seed"] if spec.get("catalog") else scene["seed"] + 104729 * attempt
             neutral = asdict(out.image(scene["neutral"], seed))
             rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
                              neutral=neutral, options=[]))
@@ -226,7 +229,7 @@ def loaded(rt, out, step, raw):
     """Install one saved RAW and hand back a function that renders a panel at a constant alpha."""
     if file_hash(raw["path"]) != raw["sha256"]:
         raise ValueError("Retained RAW differs from the selected checkpoint")
-    adapter = ParticleAdapter(rt.transformer).to(rt.device)
+    adapter = ParticleAdapter.for_export(rt.transformer, raw["path"]).to(rt.device)
     meta = adapter.load_export(raw["path"], model_identity=rt.identity)
     if meta["step"] != step or meta["weights"] != "live":
         raise ValueError("Expected live RAW weights at the selected step")
@@ -429,7 +432,7 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
             for sid, scene in watched_by_id.items()]
 
 
-def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0):
+def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *, architecture=None):
     choice = out.root / f"regime-rates-{updates}.json"
     if choice.exists():
         rates = read(choice)["rates"]
@@ -443,7 +446,8 @@ def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0):
         return checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit)
 
     result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
-                   observation_steps=[min(48, updates)], preview=preview)
+                   observation_steps=[min(48, updates)], preview=preview,
+                   **(dict(architecture=architecture) if architecture else {}))
     return rates, result
 
 
@@ -678,7 +682,7 @@ def training_targets(root):
     return directory, SCENE_METHOD
 
 
-def run(root, vibe, provider=None, *, verify_saved=False):
+def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None):
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
     cap = os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS")
@@ -716,7 +720,15 @@ def run(root, vibe, provider=None, *, verify_saved=False):
     training_root, scene_method = training_targets(root)
     built = training_root / "targets/index.json"
     atomic_json(root / "teacher-target.json", {"method": scene_method})
-    spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
+    if panels is not None:
+        spec = read(root / "spec.json")
+    elif architecture and vibe == comparison_inputs.PHRASE:
+        spec = comparison_inputs.catalog_spec(CODE.parents[1])
+        if (root / "spec.json").exists() and read(root / "spec.json") != spec:
+            raise ValueError("Catalog scenes differ from the frozen specification")
+        atomic_json(root / "spec.json", spec)
+    else:
+        spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:
@@ -741,7 +753,9 @@ def run(root, vibe, provider=None, *, verify_saved=False):
         def rewrite_off(scene, rejected):
             return rewrite_baseline(root, spec, scene, rejected, provider=provider)
 
-        reader = SceneReader(out, asked, rewrite_off=rewrite_off)
+        reader = SceneReader(out, asked, rewrite_off=None if spec.get("catalog") else rewrite_off)
+        if panels is not None:
+            reader.frozen_cases = panels
         with ThreadPoolExecutor(24) as pool:
             if verify_saved:
                 saved = read(root / "result.json")
@@ -783,7 +797,8 @@ def run(root, vibe, provider=None, *, verify_saved=False):
                                 **({"strength_unit": unit} if unit != 1 else {}),
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
-            teachers = collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size)
+            teachers = (read(root / "teachers.json") if panels is not None else
+                        collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size))
             out.root = training_root
             if built.exists():
                 edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
@@ -792,11 +807,16 @@ def run(root, vibe, provider=None, *, verify_saved=False):
                 # so the trainer sees it as large as Turbo's. ANIMA_REGIME_GUIDED_TARGETS=0 keeps the raw edit.
                 edit_scale = profile.cfg if (profile.cfg != 1 and os.environ.get("ANIMA_REGIME_GUIDED_TARGETS") != "0") else None
             cache = add_boss_scenes(rt, None, out.root / "targets", teachers["kept"],
-                                    variation="vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
+                                    variation=spec.get("catalog") or "vibe-" + digest(dict(vibe=vibe, kept=sorted(teachers["kept"])))[:16],
                                     whole_scene=True, scene_method=scene_method, **({} if edit_scale is None else {"edit_scale": edit_scale}))
+            if preparing:
+                cases = reader.baseline_cases([s for group in ("search", "confirmation", "ranking") for s in spec[group]])
+                atomic_json(root / "comparison-panels.json", cases)
+                return
             # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
             unit = 1 / (edit_scale or 1)
             rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
+                                    **(dict(architecture=architecture) if architecture else {}),
                                     **({} if unit == 1 else {"unit": unit}))
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
@@ -819,7 +839,27 @@ def run_locked(*, provider=None, verify_saved=False):
     with (ROOT / "regime.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         recover_publication(ROOT)
-        run(ROOT, phrase, provider, verify_saved=verify_saved)
+        architecture = os.environ.get("ANIMA_COMPARISON_ARCHITECTURE")
+        if not architecture:
+            run(ROOT, phrase, provider, verify_saved=verify_saved)
+            return
+        from lumen_studio.comparison import ARCHITECTURES
+        from lumen_studio.provenance import model_identity
+        if architecture not in ARCHITECTURES:
+            raise ValueError("Unknown Anima comparison target")
+        product = CODE.parents[1]
+        binding = dict(protocol="anima-cycle28-v1", model=model_identity(MODEL),
+                       vibe=phrase, catalog=(digest(comparison_inputs.catalog_spec(product))
+                                             if phrase == comparison_inputs.PHRASE else None),
+                       provider=provider_identity(provider),
+                       regime=file_hash(CODE / "regime.py"), panels=file_hash(CODE / "comparison_inputs.py"),
+                       settings={k: v for k, v in os.environ.items() if k.startswith("ANIMA_REGIME_")},
+                       teacher_batch=os.environ.get("SLIDERS_VIBE_TEACHER_BATCH_SIZE", "8"))
+        shared, identity = comparison_inputs.shared_inputs(
+            Path(os.environ["ANIMA_COMPARISON_INPUTS"]), binding,
+            lambda directory: run(directory, phrase, provider, architecture=architecture, preparing=True))
+        panels = comparison_inputs.bind_inputs(ROOT, shared, identity, architecture)
+        run(ROOT, phrase, provider, verify_saved=verify_saved, architecture=architecture, panels=panels)
 
 
 if __name__ == "__main__":

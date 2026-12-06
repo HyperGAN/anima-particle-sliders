@@ -9,12 +9,12 @@ from safetensors.torch import load_file
 
 try:
     from .lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
-    from .lumen_studio.particles import Branch, ARCHITECTURE, FORMAT
+    from .lumen_studio.particles import Branch, ARCHITECTURE, FORMAT, V2_ARCHITECTURE, V2_FORMAT, WinnerBranch
     from .lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from .single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
 except ImportError:
     from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
-    from lumen_studio.particles import Branch, ARCHITECTURE, FORMAT
+    from lumen_studio.particles import Branch, ARCHITECTURE, FORMAT, V2_ARCHITECTURE, V2_FORMAT, WinnerBranch
     from lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
 
@@ -34,13 +34,16 @@ class ParticleNetwork(nn.Module):
         super().__init__()
         self.names = metadata['targets']
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-        self.particles = nn.Parameter(torch.empty(1 if single else 128,4), requires_grad=False)
+        winner = metadata['format'] == V2_FORMAT
+        arch = V2_ARCHITECTURE if winner else ARCHITECTURE
+        branch_class = WinnerBranch if winner else Branch
+        self.particles = nn.Parameter(torch.empty(1 if single else arch['particles'], 4), requires_grad=False)
         self.branches = nn.ModuleList()
         for i,name in enumerate(self.names):
             down=state[f'branches.{i}.down.weight']; up=state[f'branches.{i}.up.weight']
-            if down.ndim!=2 or up.ndim!=2 or down.shape[0]!=8 or up.shape[1]!=8:
-                raise ValueError('Invalid rank-8 branch')
-            self.branches.append(Branch(down.shape[1],up.shape[0]))
+            if down.ndim!=2 or up.ndim!=2 or down.shape[0]!=arch['rank'] or up.shape[1]!=arch['rank']:
+                raise ValueError('Invalid particle branch rank')
+            self.branches.append(branch_class(down.shape[1],up.shape[0]))
         alphas = (single_alphas(metadata,state) if single else alpha_values(metadata, state) if metadata['format'] == ALPHA_FORMAT
                   else [8.] * len(self.names))
         self.load_state_dict({k:v for k,v in state.items() if not k.endswith('.alpha')},strict=True)
@@ -59,8 +62,8 @@ class ParticleNetwork(nn.Module):
             from lumen_studio import particle_merge
         merged = metadata['format'] == particle_merge.FORMAT
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-        if (not merged and metadata['format'] not in (FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-                or metadata['architecture']!=(SINGLE_ARCH if single else ARCHITECTURE)):
+        if (not merged and metadata['format'] not in (FORMAT,V2_FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
+                or metadata['architecture']!=(SINGLE_ARCH if single else V2_ARCHITECTURE if metadata['format'] == V2_FORMAT else ARCHITECTURE)):
             raise ValueError('Expected a native Anima particle adapter')
         model = metadata['model_identity']['model']
         names = metadata['targets']

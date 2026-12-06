@@ -1,7 +1,7 @@
 """Explicit fresh/resume/fork integration; no loader, runner or optimizer math here."""
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
@@ -16,7 +16,8 @@ from safetensors.torch import load_file
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
-from lumen_studio.core_source import verify_core
+from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
+from lumen_studio.core_source import verify_core, verify_comparison_core
 from lumen_studio.learning_rates import recipe_learning_rates
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.engine_training import EngineTrainer, CachedResponses, NativeFieldCritic
@@ -38,15 +39,24 @@ def source_record(path):
     return dict(file=path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 
 
-def source_identity():
+def source_identity(architecture=None, generator_profile=None):
     # verify_core() independently checks the complete installed core.
     from lumen_studio import particles, engine_training, response_binding
     from particle_sliders import backends, engine, lifecycle
-    return {name: source_record(module.__file__) for name, module in (
+    sources = {name: source_record(module.__file__) for name, module in (
         ('fresh_training', __import__(__name__, fromlist=['__file__'])),
         ('fresh_policy', policy), ('particles', particles), ('engine_training', engine_training),
         ('backends', backends), ('engine', engine), ('lifecycle', lifecycle),
         ('response_binding', response_binding))}
+    if architecture is not None:
+        from lumen_studio import comparison
+        sources["comparison_core"] = verify_comparison_core()
+        sources["comparison"] = source_record(comparison.__file__)
+    if generator_profile is not None:
+        from lumen_studio import response_noise, edit_coordinate_critic
+        sources["response_noise"] = source_record(response_noise.__file__)
+        sources["edit_coordinate_critic"] = source_record(edit_coordinate_critic.__file__)
+    return sources
 
 
 @dataclass(frozen=True)
@@ -200,6 +210,40 @@ class ReceiptBackend:
             profile=PROFILE, receipt=deepcopy(self._initialization), sources=deepcopy(self._sources)))
 
 
+class ImageFieldRows:
+    """Expose one-frame Anima velocity fields as NCHW at the ParticleGAN boundary."""
+    def __init__(self, native, *, paired=False):
+        self.paired = paired
+        self.native = native
+        batch, channels, frames, height, width = native.response_shape
+        if frames != 1:
+            raise ValueError("Anima image comparison requires a single frame")
+        self.response_shape = (batch, channels, height, width)
+
+    def __len__(self):
+        return len(self.native)
+
+    def __getitem__(self, index):
+        prepared = self.native[index]
+        return replace(prepared, target=prepared.target.squeeze(2), neutral=prepared.neutral.squeeze(2))
+
+    def conditions(self, indices):
+        if self.paired:
+            rows = [self.native[i] for i in indices.tolist()]
+            return torch.cat([torch.cat((r.target.flatten(1), r.neutral.flatten(1)), dim=1) for r in rows])
+        return self.native.conditions(indices)
+
+    def identity(self):
+        return self.native.identity()
+
+
+class ImageFieldBackend(ReceiptBackend):
+    def generated(self, prepared):
+        # The denoiser and its shape validation still receive a native 5D row.
+        native = replace(prepared, target=prepared.target.unsqueeze(2), neutral=prepared.neutral.unsqueeze(2))
+        return self.backend.generated(native).squeeze(2)
+
+
 class Attachment:
     """Borrow an admitted runtime; restore callbacks and only our attachment."""
     def __init__(self, runtime, variation):
@@ -273,7 +317,8 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE):
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
+                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute", generator_profile=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -301,8 +346,41 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        verify_core()
-        self.sources = source_identity()
+        self.sources = source_identity(architecture, generator_profile)
+        if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
+            raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
+        if (type(pair_width) is not int or not 1 <= pair_width <= 512 or pair_coordinates not in ("absolute", "edit")
+                or (paired_spectral_norm is None and (pair_width != 128 or pair_coordinates != "absolute"))):
+            raise ValueError("Invalid paired critic settings")
+        if generator_profile is not None:
+            from lumen_studio import response_noise
+            if generator_profile != response_noise.PROFILE or architecture != V2 or paired_spectral_norm is not True:
+                raise ValueError("Spatial transfer requires the paired Anima v2 recipe")
+            if response_scale != 1.:
+                raise ValueError("Native response-noise transfer requires unscaled engine samples")
+            sigma = response_noise.training_edit_rms(cache)
+            self.options.update(generator_profile=generator_profile, sigma=sigma)
+        if architecture is None:
+            verify_core()
+        else:
+            if architecture not in ARCHITECTURES or preset != "unified_v17" or fork is not None:
+                raise ValueError("Comparison requires a named architecture and fresh or resumed unified_v17")
+            spec = ARCHITECTURES[architecture]
+            self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
+                                response_layout="single-frame-NCHW")
+            if paired_spectral_norm is not None:
+                geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
+                                critic_width=pair_width, per_position=True, hidden_layers=2,
+                                critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
+                if pair_coordinates != "absolute":
+                    geometry["pair_coordinates"] = pair_coordinates
+                if generator_profile:
+                    channels = cache[0]["positive"].shape[1]
+                    geometry.update(generator="shared-caption-displacement", spatial_mask="independent-sigmoid-4x4",
+                        critic="per-site-quadratic", coordinate_mode="edit-quadratic", hidden_layers=0,
+                        critic_width=channels, training_edit_rms=sigma, feature_scale=math.hypot(sigma,sigma),
+                        response_scale=1., sigma_rule="training-edit-rms")
+                self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -333,9 +411,20 @@ class FreshTrainer(EngineTrainer):
             # Original bank→branches→critic constructor order and host laws stay.
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
-                self.adapter = ParticleAdapter(runtime.transformer).to(runtime.device)
-                critic = NativeFieldCritic(self.responses.response_shape[1],
-                    self.responses.embedding_width + 4, critic_width).to(runtime.device)
+                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2, generator_profile=generator_profile).to(runtime.device)
+                if generator_profile:
+                    from lumen_studio.edit_coordinate_critic import EditCoordinateCritic
+                    critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
+                        mode="edit-quadratic", edit_rms=sigma, sigma=sigma)
+                elif paired_spectral_norm is not None:
+                    critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
+                                              spectral_norm=paired_spectral_norm, width=pair_width,
+                                              coordinates=pair_coordinates)
+                elif architecture:
+                    critic = ComparisonCritic(architecture, self.responses.response_shape)
+                else:
+                    critic = NativeFieldCritic(self.responses.response_shape[1], self.responses.embedding_width + 4, critic_width)
+                critic = critic.to(runtime.device)
             if mode == 'fresh':
                 receipt = policy.initialize('anima', self.adapter, critic,
                     construction=policy.Construction('fresh', cohort_id,
@@ -363,14 +452,17 @@ class FreshTrainer(EngineTrainer):
             # Resume does not call initialize. Reuse the saved receipt unchanged.
             self.initialization = deepcopy(receipt)
             original = self._attachment.attach(self.adapter)
-            self.backend = ReceiptBackend(original, self.initialization, self.sources)
+            backend_type = ImageFieldBackend if architecture else ReceiptBackend
+            self.backend = backend_type(original, self.initialization, self.sources)
+            rows = ImageFieldRows(self.responses, paired=paired_spectral_norm is not None) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
-            self.game = ConditionalParticleGAN(self.backend, self.responses, critic,
+            self.game = ConditionalParticleGAN(self.backend, rows, critic,
                 particles=self.adapter.particles, preset=preset,
                 optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
-                sampling='balanced', recipe_overrides=learning_rates)
+                sampling='balanced', recipe_overrides=learning_rates,
+                **({"pg_source_profile": "release-0.16.2"} if architecture else {}))
             if mode == 'resume':
                 self.game.load_state_dict(packet['game'])
                 if not equal_state(self.game.state_dict(), packet['game']):

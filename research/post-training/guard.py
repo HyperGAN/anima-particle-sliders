@@ -116,6 +116,8 @@ def run(gpu, worker, arguments, product=None):
         HF_HUB_OFFLINE="1",
         TRANSFORMERS_OFFLINE="1",
     )
+    if env.get("ANIMA_COMPARISON_ARCHITECTURE") and env.get("SLIDERS_ANIMA_COMPARISON_LIBS"):
+        env["PYTHONPATH"] += os.pathsep + env["SLIDERS_ANIMA_COMPARISON_LIBS"]
     with stem.with_suffix(".log").open("x", buffering=1) as log:
         managed = os.environ.get("SLIDERS_WORKER_PROCESS_GROUP") == "1"
         child = subprocess.Popen(

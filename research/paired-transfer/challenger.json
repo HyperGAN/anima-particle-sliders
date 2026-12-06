@@ -1,0 +1,10 @@
+{
+  "schema": "anima-paired-challenger-v1",
+  "toy_decision_sha256": "78ebcaa55472176310db5d18bff6bc881f621127f1164d6d5f3c467dfa098565",
+  "recipe": {
+    "sigma": 0.15,
+    "width": 512,
+    "coordinates": "absolute"
+  },
+  "confirmed_on_toy": false
+}
