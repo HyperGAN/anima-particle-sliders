@@ -50,9 +50,9 @@ def make_critic(arm):
     return LearnedPairRelation(8,1.,shuffled=arm=='shuffled')
 
 
-def fit(arm,regime,off,ref,steps):
-    torch.manual_seed(SEED+415)
-    critic=make_critic(arm)
+def fit(arm,regime,off,ref,steps,*,seed=SEED,factory=make_critic):
+    torch.manual_seed(seed+415)
+    critic=factory(arm)
     # This is a critic-only capability diagnostic. The unused network supplies
     # the public optimizer factory's G argument; only D ever takes a step.
     unused_network=nn.Linear(1,1)
@@ -65,8 +65,8 @@ def fit(arm,regime,off,ref,steps):
     if arm=='frozen':
         critic.encoder.eval().requires_grad_(False)
     rates=[[g['lr'] for g in opt.param_groups] for opt in (og,od)]
-    labels=torch.Generator().manual_seed(SEED+12)
-    tensor_rng=torch.Generator().manual_seed(SEED+45)
+    labels=torch.Generator().manual_seed(seed+12)
+    tensor_rng=torch.Generator().manual_seed(seed+45)
     trace=[]
     for i in range(steps):
         if (i*2)%len(ref)==0:
@@ -100,10 +100,10 @@ def fit(arm,regime,off,ref,steps):
     return critic.eval(),trace
 
 
-def evaluate(critic,off,ref,fields,mask):
+def evaluate(critic,off,ref,fields,mask,*,seed=SEED):
     target=ref-off
     cond=torch.cat((ref.flatten(1),off.flatten(1)),1)
-    rng=torch.Generator().manual_seed(SEED+1523)
+    rng=torch.Generator().manual_seed(seed+1523)
     iso=off+.1*matched_norm(torch.randn(off.shape,generator=rng),target)
     values={k:torch.zeros(len(ref),dtype=torch.double) for k in fields}
     grads={k:torch.zeros_like(ref) for k in ('mid','isotropic')}
