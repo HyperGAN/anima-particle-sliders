@@ -57,14 +57,14 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
         gpu = (slot % 2 + slot // 4) % 2
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), PYTHONPATH=f'{PRODUCT}:/tmp/pgan-libs162-fixed',
                    OMP_NUM_THREADS='1', MKL_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1')
-        for effect, name, seed in jobs[slot::8]:
+        for effect, name, seed in jobs[slot::workers]:
             recipe, steps = recipes[name]
             path = directory / effect / name / f'{seed}.json'
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,8 +81,8 @@ def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
                 if row['protocol'] != PROTOCOL or not (path.with_suffix('.weights')/'raw.safetensors').is_file():
                     raise ValueError('Missing versioned toy score or model archive')
             print(effect, name, seed, row['score'], flush=True)
-    with ThreadPoolExecutor(8) as pool:
-        list(pool.map(work, range(8)))
+    with ThreadPoolExecutor(workers) as pool:
+        list(pool.map(work, range(workers)))
 
 def summarize(folder, arms, seeds):
     results = {}
