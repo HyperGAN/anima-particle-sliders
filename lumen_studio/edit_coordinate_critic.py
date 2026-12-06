@@ -4,6 +4,8 @@ import math
 import torch
 from torch import nn
 
+INITIAL_NORM_ONLY = "caption-scalar-initial-critic-norm"
+
 MODES = ('edit-quadratic', 'absolute-quadratic', 'permuted-quadratic')
 
 
@@ -32,6 +34,14 @@ class EditCoordinateCritic(nn.Module):
         # freely signed scalar gains separately set the initial effective scale.
         self.gains = nn.Parameter(torch.full((2,), .01))
         self.linear = nn.Parameter(torch.randn(channels)*(.01/math.sqrt(channels)))
+
+    @torch.no_grad()
+    def materialize_initial_matrices(self):
+        """Keep the exact first effective matrices as unconstrained parameters before optimizer creation."""
+        for layer in (self.self_term, self.cross_term):
+            # The first stock forward takes one power iteration, on the same device.
+            layer(layer.weight_orig.new_zeros((1, layer.in_features)))
+            nn.utils.remove_spectral_norm(layer)
 
     def forward(self, response, condition):
         ref, neutral = (v.reshape_as(response) for v in condition.chunk(2, 1))
