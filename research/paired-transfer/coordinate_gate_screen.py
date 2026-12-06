@@ -16,15 +16,21 @@ DEV=(46301,46411)
 FRESH=(50101,50201,50301,50401,50501)
 
 
-def phase(folder,seeds):
-    run_fits(folder,list(ARMS),seeds,ARMS,located=True,workers=4)
+class DivergedFits(Exception):
+    pass
+
+
+def phase(folder,seeds,arms=ARMS,reference=CANDIDATE,*,record_divergence=False):
+    failures=run_fits(folder,list(arms),seeds,arms,located=True,workers=4,record_divergence=record_divergence)
+    if failures:
+        raise DivergedFits(failures)
     scores={}
-    for arm in ARMS:
+    for arm in arms:
         per_seed={}
         for seed in seeds:
             rows={}
             for e in EFFECTS:
-                f=folder/e/arm/f'{seed}.json';r=read(f);base=read(folder/e/CANDIDATE/f'{seed}.json')
+                f=folder/e/arm/f'{seed}.json';r=read(f);base=read(folder/e/reference/f'{seed}.json')
                 assert r['protocol']==PROTOCOL and r['actual_sigma']==.03 and r['training_method']=='stock-unified_v17'
                 assert (r['data_sha256'],r['train_norm'])==(base['data_sha256'],base['train_norm'])
                 meta=r['coordinate_gate'];assert meta['batch']==8 and meta['row_exposures']==3584 and 0<meta['nonzero']<=64
@@ -32,7 +38,7 @@ def phase(folder,seeds):
                 for name,h in r['archive'].items():assert digest(f.with_suffix('.weights')/name)==h
                 rows[e]=r
             eff={e:rows[e]['score'] for e in EFFECTS}
-            per_seed[seed]=dict(effects=eff,score=fmean(eff.values()),inside=rows['quadrant']['diagnostics']['selected']['output_energy_in_region'],support=rows['quadrant']['coordinate_gate']['nonzero'])
+            per_seed[seed]=dict(effects=eff,score=fmean(eff.values()),inside=rows['quadrant']['diagnostics']['selected']['output_energy_in_region'],support=rows['quadrant']['coordinate_gate']['nonzero'],mask_swap_drop=rows['quadrant']['mask_swap']['drop'])
         scores[arm]=dict(score=fmean(d['score'] for d in per_seed.values()),effects={e:fmean(d['effects'][e] for d in per_seed.values()) for e in EFFECTS},seeds=per_seed)
     return scores
 

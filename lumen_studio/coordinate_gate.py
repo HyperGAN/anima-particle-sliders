@@ -5,7 +5,10 @@ import torch
 from torch import nn
 
 MODES=('factor-sparse','factor-dense','factor-linear','factor-donor')
-FORMATS={name:f'anima-toy-neutral-{name}-v1' for name in MODES}
+SPLIT, REVERSE, SPLIT_DONOR = "factor-split", "factor-reverse", "factor-split-donor"
+LINEAR_DONOR = "factor-linear-donor"
+ALL_MODES = (*MODES, SPLIT, REVERSE, SPLIT_DONOR, LINEAR_DONOR)
+FORMATS={name:f'anima-toy-neutral-{name}-v1' for name in ALL_MODES}
 
 
 def simplex_projection(logits):
@@ -20,9 +23,9 @@ def simplex_projection(logits):
 class CoordinateGate(nn.Module):
     def __init__(self,mode):
         super().__init__()
-        if mode not in MODES:raise ValueError('Unknown coordinate gate')
+        if mode not in ALL_MODES:raise ValueError('Unknown coordinate gate')
         self.mode=mode
-        self.donor=mode=='factor-donor'
+        self.donor=mode in ('factor-donor', SPLIT_DONOR, LINEAR_DONOR)
         self.register_buffer('query',torch.ones(1,64))
         self.register_buffer('donors',torch.zeros(64,4,16) if self.donor else torch.empty(0,4,16))
         self.displacement=nn.Parameter(torch.randn(4,16)*.05)
@@ -50,10 +53,13 @@ class CoordinateGate(nn.Module):
 
     def forward(self,caption,branch,particles):
         x=self.conditioner(caption).flatten(1);weight=self.weights()
-        squares=x.square()-1 if self.mode!='factor-linear' else torch.zeros_like(x)
-        features=torch.cat((x*weight,squares*weight),1)
-        row,column=self.mask(features).chunk(2,dim=1)
+        signed=x*weight
+        linear=torch.cat((signed,torch.zeros_like(signed)),1)
+        quadratic=torch.cat((signed,(x.square()-1)*weight),1)
+        mask_features=linear if self.mode in ("factor-linear",SPLIT,SPLIT_DONOR,LINEAR_DONOR) else quadratic
+        gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR) else quadratic
+        row,column=self.mask(mask_features).chunk(2,dim=1)
         mask=self.log_amplitude.exp()*(row.unsqueeze(2)+column.unsqueeze(1)).sigmoid()
-        gate=(2*(self.gate(features)/2).tanh()).exp().reshape(-1,1,1)
+        gate=(2*(self.gate(gain_features)/2).tanh()).exp().reshape(-1,1,1)
         edit=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*edit,mask.reshape(-1,1,1,4,4)

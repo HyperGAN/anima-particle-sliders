@@ -21,3 +21,23 @@ def test_shuffled_donor_features_are_independent_of_singleton_batching():
     donors=gate.conditioner(caption)
     torch.testing.assert_close(donors,torch.cat([gate.conditioner(row[None]) for row in caption]))
     assert not torch.equal(donors,caption)
+
+
+def test_factorial_changes_only_the_declared_head_features():
+    from lumen_studio.coordinate_gate import CoordinateGate, SPLIT, REVERSE
+    def zero_branch(query,particles):
+        return torch.zeros_like(query)
+    text=torch.randn(7,4,16,generator=torch.Generator().manual_seed(171))
+    outputs={}
+    for mode in ("factor-linear","factor-sparse",SPLIT,REVERSE):
+        torch.manual_seed(231)
+        model=CoordinateGate(mode)
+        outputs[mode]=model(text,zero_branch,None)
+    gain=lambda mode:outputs[mode][0]
+    mask=lambda mode:outputs[mode][1]
+    assert torch.equal(mask(SPLIT),mask("factor-linear"))
+    assert torch.equal(gain(SPLIT),gain("factor-sparse"))
+    assert torch.equal(mask(REVERSE),mask("factor-sparse"))
+    assert torch.equal(gain(REVERSE),gain("factor-linear"))
+    assert not torch.equal(mask(SPLIT),mask(REVERSE))
+    assert not torch.equal(gain(SPLIT),gain(REVERSE))

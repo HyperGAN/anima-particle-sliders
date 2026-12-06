@@ -57,7 +57,7 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8):
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8, record_divergence=False):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
@@ -68,11 +68,14 @@ def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8):
             recipe, steps = recipes[name]
             path = directory / effect / name / f'{seed}.json'
             path.parent.mkdir(parents=True, exist_ok=True)
-            if not path.exists():
+            failure=path.with_suffix('.diverged.json')
+            if not path.exists() and not (record_divergence and failure.exists()):
                 with path.with_suffix('.log').open('a') as log:
                     launch_fit([sys.executable, str(HERE/'effect_trials.py'), '--effect', effect,
                                     '--recipe', recipe, '--seed', str(seed), '--steps', str(steps),
-                                    '--extended', '--output', str(path), *(['--located'] if located else [])], gpu, env, log)
+                                    '--extended', '--output', str(path), *(['--located'] if located else []), *(['--record-divergence'] if record_divergence else [])], gpu, env, log)
+            if record_divergence and failure.exists():
+                continue
             row = read(path)
             assert (row['recipe'], row['effect'], row['seed'], row['steps']) == (recipe, effect, seed, steps)
             assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle','pos-tok-oracle','dual-oracle','shared-disp-oracle') else 'stock-unified_v17')
@@ -83,6 +86,10 @@ def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8):
             print(effect, name, seed, row['score'], flush=True)
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(work, range(workers)))
+    if record_divergence:
+        return {str(f.relative_to(directory)):read(f) for e,a,seed in jobs
+                if (f:=directory/e/a/f"{seed}.diverged.json").is_file()}
+
 
 def summarize(folder, arms, seeds):
     results = {}
