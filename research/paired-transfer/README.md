@@ -48,3 +48,5 @@ the caption gain and displacement trainable. Both new masks start flat. The sign
 also retrains on the same scenes. After a qualifying two-backbone quadrant screen, the runner
 trains all three arms on all three effects across five disjoint backbones. The training field
 pairs, neutral caption inputs and native located transition score are shared across arms.
+
+`spatial_mixture_screen.py OUTPUT ORIGINAL VALIDATION` measures how much of a trained spatial mask's effect comes from the uniform component. It restores the RAW adapter, reproduces its held-out score and mask-reassignment control, then evaluates the uniform, spatial-only and learned mixtures. The spatial temperature is selected on two quadrant calibration panels and applied across the constant and context-dependent effects. The runner records native half- and full-dose responses for each calibrated slider.
