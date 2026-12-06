@@ -48,3 +48,13 @@ the caption gain and displacement trainable. Both new masks start flat. The sign
 also retrains on the same scenes. After a qualifying two-backbone quadrant screen, the runner
 trains all three arms on all three effects across five disjoint backbones. The training field
 pairs, neutral caption inputs and native located transition score are shared across arms.
+
+### Independent feature selection for placement and dose
+
+`independent_spatial_gain_screen.py OUTPUT VALIDATION PREVIOUS_SCREEN` tests whether the spatial
+head and amplitude head need separate trainable selections over neutral-caption coordinates.
+All arms keep the previous simplex mask's eight row/column logits and learned uniform mixture.
+The treatment gives a separate set of feature weights to the amplitude head, which uses signed
+and centered squared inputs. Matched controls share the weights, substitute unrelated training
+captions, or use the previous signed-only simplex model. Each arm trains the same three effects
+and uses the canonical held-out transition score.

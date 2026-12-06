@@ -141,7 +141,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
-    if recipe in ("shared-disp-donor","factor-donor","factor-split-donor","factor-linear-donor"):
+    if recipe in ("shared-disp-donor","factor-donor","factor-split-donor","factor-linear-donor","decoupled-simplex-donor"):
         # Independent placebo captions only; no additional teacher observations.
         _,rt.toy_neutral_donors,_,_=scenes(seed+910000,64,rt.device)
     train,cal,test=(Scenes.make(seed+offset,n,rt.device,effect) for offset,n in ((10000,64),(20000,64),(30000,128)))
