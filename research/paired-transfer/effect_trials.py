@@ -19,7 +19,9 @@ from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_
 import response_units
 
 SCALAR_GAIN = "caption-scalar-gain"
-SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS)
+from lumen_studio.shared_displacement import FIELD_RESIDUALS
+
+SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS, *FIELD_RESIDUALS)
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.

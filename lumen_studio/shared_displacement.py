@@ -5,6 +5,30 @@ import torch
 from torch import nn
 
 
+FIELD_RESIDUALS = ("neutral-field-affine", "neutral-field-affine-pooled")
+
+
+class NeutralFieldResidual(nn.Module):
+    """Apply one learned affine map to neutral output channels, shared at every position."""
+
+    def __init__(self, channels, mode):
+        super().__init__()
+        if channels < 1 or mode not in FIELD_RESIDUALS:
+            raise ValueError("Unknown neutral-field geometry")
+        self.pooled = mode == "neutral-field-affine-pooled"
+        self.weight = nn.Parameter(torch.zeros(channels, channels))
+        self.bias = nn.Parameter(torch.zeros(channels))
+
+    def forward(self, base):
+        if base.ndim < 3 or base.shape[1] != self.bias.numel():
+            raise ValueError("Neutral field must have the configured number of output channels")
+        source = base.float()
+        if self.pooled:
+            source = source.mean(dim=tuple(range(2, source.ndim)), keepdim=True)
+        edited = nn.functional.linear(source.movedim(1, -1), self.weight, self.bias)
+        return edited.movedim(-1, 1)
+
+
 class SharedCaptionDisplacement(nn.Module):
     def __init__(self, *, donor=False, scalar_gain=False):
         super().__init__()
