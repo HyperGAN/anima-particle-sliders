@@ -16,6 +16,8 @@ EFFECTS = ("constant", "context", "quadrant")
 MIXED_FIELDS = {"caption-shear-25": .25, "caption-shear-75": .75}
 FIELD_EFFECTS = ("field-bias", "field-shear")
 CURVED_FIELDS = ("field-saturating", "field-magnitude")
+LOCAL_FIELDS = ("local-upper-saturating", "local-lower-magnitude")
+NORM_ARMS = ("cycle28-spectral", "cycle28-first-matrix")
 CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
 import response_units
@@ -28,7 +30,7 @@ CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
 FIXED_LOW = (0.031669738990386324 + 0.032823316979519256) / 2
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS)
+RECIPES = (*NORM_ARMS, "baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS)
 
 def layout_shift(tokens,shift,effect):
     """Place the same teacher-only semantic edit in a different part of the neutral caption."""
@@ -65,6 +67,7 @@ class Scenes:
     field_effect: str | None = None
     shear_scale: float | None = None
     curve: tuple[float, float, float] | None = None
+    neutral_next: dict | None = None
 
     @classmethod
     def make(cls, seed, count, device, effect):
@@ -81,10 +84,14 @@ class Scenes:
             left = (tokens[:, 1, 5] > 0).long()
             mask = ((coords[None, :, None] == top[:, None, None]) &
                     (coords[None, None, :] == left[:, None, None]))[:, None, None].to(x.dtype)
+        if effect in LOCAL_FIELDS:
+            values = x[:, 2:3].flatten(1)
+            order = torch.argsort(values, descending=effect == LOCAL_FIELDS[0], stable=True)
+            mask = torch.zeros_like(values).scatter_(1, order[:, :values.shape[1]//2], 1).reshape_as(mask)
         shift=positive-tokens
         if effect in CAPTION_LAYOUTS:
             shift=layout_shift(tokens,shift,effect)
-        return cls(x,tokens,group,mask,gate,shift,effect if effect in (*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS) else None)
+        return cls(x,tokens,group,mask,gate,shift,effect if effect in (*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS,*LOCAL_FIELDS) else None)
 
     @property
     def teacher_tokens(self):
@@ -110,17 +117,26 @@ class Scenes:
                 transformed = base.float().clone()
                 # The two teachers share the destination channel. The shear also
                 # depends on the unedited response at the same latent position.
-                if self.field_effect in CURVED_FIELDS:
+                if self.field_effect in (*CURVED_FIELDS, *LOCAL_FIELDS):
                     if self.curve is None:
                         raise ValueError("Nonlinear fields require the measured neutral-channel scale")
                     center, spread, mean_square = self.curve
                     source = torch.tanh(2 * (base[:, 1].float() - center) / spread)
-                    if self.field_effect == "field-magnitude":
+                    if self.field_effect in ("field-magnitude", "local-lower-magnitude"):
                         source = source.square() - mean_square
                 else:
                     source = 1.0 if self.field_effect == "field-bias" else base[:, 1].float()
+                if self.field_effect in LOCAL_FIELDS:
+                    source = self.mask[indices, 0] * source
                 transformed[:, 0] += dose * scale * source
                 return transformed.to(base.dtype)
+            if self.field_effect in LOCAL_FIELDS:
+                # Clamp only the synthetic teacher path. The generated path runs
+                # the native scheduler at every position without a mask or clamp.
+                if self.neutral_next is None:
+                    raise ValueError("Missing frozen per-scene neutral trajectory")
+                transformed_field.after_step = lambda x, t: torch.where(
+                    self.mask[indices].bool(), x, self.neutral_next[float(t)][indices])
             return transformed_field
         edited = neutral + dose * self.gate[indices,None,None] * self.shift[indices]
         coefficient = self.mask[indices] * scale
@@ -219,7 +235,7 @@ def bind_mixed_teacher(rt, train, *other_panels):
 
 @torch.no_grad()
 def bind_curved_teacher(rt, train, *other_panels):
-    if train.field_effect not in CURVED_FIELDS or any(p.field_effect != train.field_effect for p in other_panels):
+    if train.field_effect not in (*CURVED_FIELDS, *LOCAL_FIELDS) or any(p.field_effect != train.field_effect for p in other_panels):
         raise ValueError("Expected the same curved field operator on each panel")
     states, _ = trajectory(rt, train.x[:16], train.tokens[:16])
     if len(states) != 10:
@@ -235,7 +251,12 @@ def bind_curved_teacher(rt, train, *other_panels):
     record = dict(effect=train.field_effect, source_channel=1, destination_channel=0, center=center,
                   spread=spread, mean_square=mean_square, neutral_values=values.numel(),
                   training_scenes=16, neutral_timesteps=10)
-    return [replace(panel, curve=params) for panel in (train, *other_panels)], record
+    panels = [replace(panel, curve=params) for panel in (train, *other_panels)]
+    if train.field_effect in LOCAL_FIELDS:
+        for panel in panels:
+            trace, end = trajectory(rt, panel.x, panel.tokens)
+            panel.neutral_next = dict(zip(rt.teacher_times, [x for x, _ in trace[1:]] + [end], strict=True))
+    return panels, record
 
 
 @torch.no_grad()
@@ -258,9 +279,9 @@ def train_scale(rt, data, effect):
 
 def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",fit_seed=None):
     start=time.monotonic()
-    if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS)):
+    if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *NORM_ARMS, *SCALAR_TRIALS)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
-    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, *SCALAR_TRIALS):
+    if backbone == UNET and recipe not in ("baseline", *NORM_ARMS, response_units.NOISE, *SCALAR_TRIALS):
         raise ValueError("Use a registered recipe on the U-Net backbone")
     rt=runtime(seed,device,backbone,trajectory_schedule=trajectory_schedule)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -274,16 +295,21 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             raise ValueError("Mixed teachers require the sixteen-scene ten-step trajectory")
         (train,cal,test),mixed_receipt=bind_mixed_teacher(rt,train,cal,test)
     curved_receipt=None
-    if effect in CURVED_FIELDS:
+    if effect in (*CURVED_FIELDS, *LOCAL_FIELDS):
         if training_scenes!=16 or trajectory_schedule!="studio10":
             raise ValueError("Curved fields require the sixteen-scene ten-step trajectory")
         (train,cal,test),curved_receipt=bind_curved_teacher(rt,train,cal,test)
     scale,reference,actual=train_scale(rt,train,effect)
     # Materialize both held-out target panels before the first optimizer step.
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
+    if effect in LOCAL_FIELDS:
+        for panel, data in ((calibration, cal), (test_panel, test)):
+            outside = (data.mask == 0).expand_as(panel[3])
+            if any(torch.count_nonzero((y - panel[3])[outside]).item() for y in panel[4:]):
+                raise ValueError("Teacher changed the held-out background")
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS):
+        if not extended or recipe not in (*NORM_ARMS, "baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -379,7 +405,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
-                        if recipe in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):
+                        if recipe in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, *NORM_ARMS, "baseline", "units-noise-only"):
                             raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -410,6 +436,13 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if recipe in NORM_ARMS:
+                from lumen_studio_scoped.training import state_sha
+                result["paired_ablation"] = dict(initial=owner.spectral_study_initial,
+                    training_teacher=cache.index["fingerprint"], backbone=rt.identity,
+                    capture_steps=steps, trained_spectral_hooks=sum(hasattr(m,"weight_u") for m in owner.game.critic.modules()),
+                    protected_endpoint_max_error=0., target_sites=int(test.mask[0].sum()), total_sites=test.mask[0].numel(),
+                    nominal_half=response_diagnostics(test_panel[3],test_panel[4],cache_preds[.5],test.mask))
             if mixed_receipt is not None:
                 result["mixed_teacher"]=mixed_receipt
             if curved_receipt is not None:
@@ -462,7 +495,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS),required=True)
+    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS,*LOCAL_FIELDS),required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--fit-seed',type=int)
@@ -483,7 +516,7 @@ if __name__=='__main__':
     try:
         run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed)
     except FloatingPointError as error:
-        if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):raise
+        if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, *NORM_ARMS, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
                     generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.seed if a.fit_seed is None else a.fit_seed))
 

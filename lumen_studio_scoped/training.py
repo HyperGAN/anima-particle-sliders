@@ -359,7 +359,7 @@ class FreshTrainer(EngineTrainer):
             **{name: (name, "shared-disp-g") for name in FIELD_RESIDUALS},
         }
         quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS, *FIELD_RESIDUALS) else pair_trial
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","cycle28-spectral","cycle28-first-matrix","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if quadratic_mode in EDIT_CRITICS:
@@ -384,7 +384,7 @@ class FreshTrainer(EngineTrainer):
             if paired_spectral_norm is not None:
                 geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
                                 critic_width=pair_width, per_position=True, hidden_layers=2,
-                                critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
+                                critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm and pair_trial != "cycle28-first-matrix")
                 if pair_trial in ("shared-relation","shared-relation-null"):
                     geometry.update(critic="learned-pair-relation",relation_features=["signed","absolute","reference"])
                 if quadratic_mode in EDIT_CRITICS:
@@ -482,6 +482,21 @@ class FreshTrainer(EngineTrainer):
                 else:
                     critic = NativeFieldCritic(self.responses.response_shape[1], self.responses.embedding_width + 4, critic_width)
                 critic = critic.to(runtime.device)
+                if pair_trial in ("cycle28-spectral", "cycle28-first-matrix"):
+                    from copy import deepcopy as copy_module
+                    from torch.nn.utils import remove_spectral_norm
+                    shadow = copy_module(critic)
+                    weights = {}
+                    for i in (0, 2, 4):
+                        first = shadow.enc[i]
+                        first(torch.zeros(1, first.in_features, device=runtime.device))
+                        weights[str(i)] = first.weight.detach().clone()
+                        weights[str(i) + ".bias"] = first.bias.detach().clone()
+                        if pair_trial == "cycle28-first-matrix":
+                            layer = remove_spectral_norm(critic.enc[i])
+                            with torch.no_grad():
+                                layer.weight.copy_(weights[str(i)])
+                    self.spectral_study_initial = {"critic_first_effective": state_sha(weights)}
             if mode == 'fresh':
                 receipt = policy.initialize('anima', self.adapter, critic,
                     construction=policy.Construction('fresh', cohort_id,
@@ -507,6 +522,8 @@ class FreshTrainer(EngineTrainer):
                                 **({} if trained_critic is None else dict(FULL_sha256=critic_from.sha256))),
                     optimizers='fresh', selection='raw', ema_decay=None)
             # Resume does not call initialize. Reuse the saved receipt unchanged.
+            if pair_trial in ("cycle28-spectral", "cycle28-first-matrix"):
+                self.spectral_study_initial["generator"] = state_sha(self.adapter.state_dict())
             self.initialization = deepcopy(receipt)
             original = self._attachment.attach(self.adapter)
             backend_type = ImageFieldBackend if architecture else ReceiptBackend

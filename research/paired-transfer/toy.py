@@ -118,6 +118,8 @@ def trajectory(rt, latent, tokens, *, predict=None):
             field = (predict or rt.predict)(x, t, tokens)
             states.append((x, field))
             x = rt.step(scheduler, field, t, x)
+            if predict is not None and hasattr(predict, "after_step"):
+                x = predict.after_step(x, t)
         return states, x.float()
     x = latent.to(rt.dtype)
     states = []
