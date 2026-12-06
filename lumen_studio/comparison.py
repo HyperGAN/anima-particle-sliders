@@ -100,6 +100,33 @@ class ToyFieldBlend(nn.Module):
         return edit.reshape_as(caption), mask
 
 
+class TokenBasisFieldBlend(ToyFieldBlend):
+    """Turn ordered neutral tokens into coefficients of a generic two-dimensional spatial basis."""
+    def __init__(self, *, fixed_mean):
+        super().__init__(spatial=True)
+        del self.mask, self.amplitude
+        self.fixed_mean=fixed_mean
+        self.register_buffer("mean_caption",torch.zeros(1,4,16))
+        self.token=nn.Sequential(nn.LayerNorm(16,elementwise_affine=False),nn.Linear(16,8),nn.GELU())
+        self.coefficients=nn.Linear(32,4)
+        nn.init.normal_(self.coefficients.weight,std=.02)
+        nn.init.zeros_(self.coefficients.bias)
+
+    def mask_for(self,caption,height,width):
+        text=self.mean_caption.expand_as(caption) if self.fixed_mean else caption.float()
+        c=self.coefficients(self.token(text).flatten(1))
+        y,x=torch.meshgrid(torch.linspace(-1,1,height,device=text.device),
+                           torch.linspace(-1,1,width,device=text.device),indexing="ij")
+        grid=torch.stack((torch.ones_like(x),y,x,y*x))
+        logits=torch.einsum("bc,chw->bhw",c,grid)
+        return 2*logits.sigmoid()[:,None,None,:,:]
+
+    def forward(self,caption,branch,particles):
+        flat=caption.float().flatten(1)
+        edit=self.edit(flat)+branch(flat,particles)
+        return edit.reshape_as(caption),self.mask_for(caption,4,4)
+
+
 class NeutralCaptionResidual(nn.Module):
     """Edit the neutral text before frozen attention using token content, order and context."""
 

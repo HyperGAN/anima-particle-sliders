@@ -54,7 +54,7 @@ def publish(owner, dest, result):
             sha = owner.adapter.export(raw, model_identity=owner.runtime.identity,
                     normalization=dict(method='supervised-training-field-diagnostic', response_scale=1.),
                     manifest_hash=identity['identity']['manifest_sha256'], step=result['steps'])
-            atomic_json(stage/'diagnostic.json',dict(optimizer='AdamW', lr=.001, completed_steps=result['steps'],
+            atomic_json(stage/'diagnostic.json',dict(optimizer='AdamW', lr=result['diagnostic_lr'], completed_steps=result['steps'],
                         training_method=result['training_method'], cache_fingerprint=identity['fingerprint']))
         else:
             if owner.step != result['steps']:

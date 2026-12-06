@@ -43,3 +43,11 @@ The mask-only evaluation permutes masks among held-out scenes while preserving e
 
     python research/paired-transfer/precision_reach.py native-precision.json
     python research/paired-transfer/shared_displacement_screen.py study validation.json native-precision.json
+
+## A learned neutral caption over a four-function spatial basis
+
+This diagnostic preserves token order by flattening four learned eight-dimensional token embeddings before predicting the coefficients of a smooth spatial mask. The basis contains a constant, a row coordinate, a column coordinate and their product. The correct caption and training-mean controls have 268 spatial-mask parameters each, the same free caption editor and the same pre-cast path.
+
+Stage zero fits twelve supervised diagnostics across two seeds and three effects for 512 updates at learning rate 0.00075. The receipt labels the optimizer and its actual learning rate. If the corrected mask qualifies on both held-out quadrant seeds, the script opens a matched 448-step adversarial screen on the three effects. Only the five fresh adversarial seeds can qualify a solution.
+
+    python research/paired-transfer/token_basis_screen.py study validation.json native-precision.json
