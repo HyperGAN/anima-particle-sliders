@@ -16,19 +16,23 @@ def command_line(pid):
 
 
 def guard(config, gpu, free):
-    if not config.is_file():
+    extra = config.with_name(f'gpu{gpu}-additional-reservation.json')
+    reservations = [read(p) for p in (config, extra) if p.is_file()]
+    reservations = [r for r in reservations if r['gpu'] == gpu]
+    if not reservations:
         return True
-    reservation = read(config)
-    if gpu != reservation['gpu']:
-        return True
-    rows = subprocess.check_output(['nvidia-smi', '-i', str(gpu), '--query-compute-apps=pid,used_memory',
-                                    '--format=csv,noheader,nounits'], text=True).splitlines()
-    released = 0
-    for row in rows:
-        pid, used = row.split(', ')
-        if reservation['releasing_job'].encode() in command_line(pid):
-            released += int(used)
-    return free + released >= reservation['free_mib'] + 450
+    for reservation in reservations:
+        released = 0
+        if reservation.get('releasing_job'):
+            rows = subprocess.check_output(['nvidia-smi', '-i', str(gpu), '--query-compute-apps=pid,used_memory',
+                                           '--format=csv,noheader,nounits'], text=True).splitlines()
+            for row in rows:
+                pid, used = row.split(', ')
+                if reservation['releasing_job'].encode() in command_line(pid):
+                    released += int(used)
+        if free + released < reservation['free_mib'] + 450:
+            return False
+    return True
 
 
 def native_headroom(gpu, free):
