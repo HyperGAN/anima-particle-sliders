@@ -30,3 +30,28 @@ def test_all_trainable_terms_receive_adversarial_gradient():
     fake = model(noise+.5*(neutral-ref),cond)
     torch.nn.functional.softplus(fake-real).mean().backward()
     assert all(p.grad is not None and p.grad.isfinite().all() and p.grad.abs().max()>0 for p in model.parameters())
+
+
+def test_initial_only_critic_matches_first_score_and_trains_with_unconstrained_matrices():
+    def make_critic():
+        torch.manual_seed(5197)
+        return EditCoordinateCritic(8, 1., mode="edit-quadratic", edit_rms=.04, sigma=.15)
+
+    stock = make_critic()
+    plain = make_critic()
+    plain.materialize_initial_matrices()
+    sample = torch.randn(3, 8, 4, 4)
+    condition = torch.randn(3, 2 * 8 * 4 * 4)
+    torch.testing.assert_close(stock(sample, condition), plain(sample, condition), rtol=0, atol=0)
+    layers = ((stock.self_term, plain.self_term), (stock.cross_term, plain.cross_term))
+    for normalized, unconstrained in layers:
+        torch.testing.assert_close(normalized.weight, unconstrained.weight, rtol=0, atol=0)
+        assert set(unconstrained.state_dict()) == {"weight"}
+        assert unconstrained.weight.requires_grad
+    plain(sample, condition).mean().backward()
+    assert all(layer.weight.grad.abs().sum() > 0 for _, layer in layers)
+    initial = plain.self_term.weight.detach().clone()
+    with torch.no_grad():
+        plain.self_term.weight.mul_(4)
+    plain(sample, condition)
+    torch.testing.assert_close(plain.self_term.weight, 4 * initial, rtol=0, atol=0)
