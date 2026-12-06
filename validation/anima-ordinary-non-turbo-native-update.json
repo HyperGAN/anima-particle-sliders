@@ -1,0 +1,151 @@
+{
+  "schema": "anima-non-turbo-ordinary-native-update-v1",
+  "model_identity": {
+    "model": "anima:non-turbo",
+    "sha256": "0cfb263dd1f704750c94745fd8017df93e4fc653c290f5c058956c14264af9be",
+    "identity_schema": "portable-model-v1",
+    "environment_sha256": "6db7d552954d8941646178e64bc161f242e04dcb0085e5676f81183a84e5c1e2",
+    "runtime_sha256": "15f55e3c5e40dc72488073ee8b6d26c30247d8ae1152b4369cc303f4daf5b5a4"
+  },
+  "base": {
+    "repo": "circlestone-labs/Anima-Base-v1.0-Diffusers",
+    "revision": "073c3a9db359c31ad0e8aa268d15775473c2176c",
+    "transformer_sha256": "b1d90ad9b34c1b5ae05501fb3f177b76381b777dc355c44f3164afe025b989ee"
+  },
+  "sampling": {
+    "mode": "non-turbo",
+    "steps": 35,
+    "cfg": 4.5,
+    "shift": 3.0,
+    "sampler": "dpmpp_2m",
+    "scheduler": "simple"
+  },
+  "training_formulation": "anima-2b-v2",
+  "cohort_id": "anima-study-d0d83b6b2a8c88c65a52afc7f450597cc06fcb43a1153d5711f5206140933c5a",
+  "updates": 1,
+  "native_blocks": 40,
+  "loaded_projections": 320,
+  "options": {
+    "architecture": "anima-v2",
+    "batch_size": 2,
+    "critic_width": 128,
+    "ema_decay": null,
+    "geometry": {
+      "branch_width": 96,
+      "condition": "target-neutral",
+      "critic": "paired-form-mlp",
+      "critic_width": 128,
+      "hidden_layers": 2,
+      "particles": 256,
+      "per_position": true,
+      "rank": 16,
+      "spectral_norm": true
+    },
+    "learning_rates": {
+      "d_lr_mult": 11.999999999999998,
+      "lr": 0.00075,
+      "prior_lr_mult": 40.0
+    },
+    "numerical_profile": null,
+    "preset": "unified_v17",
+    "response_layout": "single-frame-NCHW",
+    "response_scale": 1.0,
+    "seed": 1,
+    "sigma": 0.15,
+    "total_steps": 1024,
+    "variation": "vibe-b92b570ab9d9bbce"
+  },
+  "rates": {
+    "g": 0.00075,
+    "d": 0.009,
+    "particle": 0.03
+  },
+  "teaching": {
+    "method": "winning-prompt-v1",
+    "scene": "teaching-01",
+    "neutral_frame": "03e7fbaf5108c01c10106a76817c6f29e500270d578301e89f2bfd0fa71b5120",
+    "positive_frame": "7e38c04ec00a71b0a9d0d4e94d8cf6279e17e0ee7529928840bc79e58f021492",
+    "seed": 279459,
+    "rows": 70,
+    "edit_scale": 4.5,
+    "cache_fingerprint": "a2c0178c5d6bf3f24d05a59dce65b4f4c8894f59dcb7ef0a47c0c51b922edf95",
+    "slider": "Mage",
+    "source_studio_run": "4c92dd4f-32f1-42ff-9b1d-2784970a3942",
+    "source_teachers_json_sha256": "cc5689e0b51bc147dbcf79005956dfa5446960d7ff56eaf508dc2a1c62193059"
+  },
+  "probe": {
+    "scene": "teaching-05",
+    "seed": 174734,
+    "matching_gain": 0.2222222222222222,
+    "velocity_at_timestep": 1000.0,
+    "detached_baseline_sha256": "98d18cc18ff220869a95425b18740ac082247da1dc5310ac244e6d6d27f748bc",
+    "reloaded_zero_sha256": "98d18cc18ff220869a95425b18740ac082247da1dc5310ac244e6d6d27f748bc",
+    "matching_gain_sha256": "49f7378771e2f7d6eaa4c59b29239a2b0ae5c1162c9f0c278388fff65230c6d3",
+    "delta_rms": 0.005421855021268129,
+    "image_zero_sha256": "7fa58899c8b5baf694e203fcf1c73002d1805a71d084781dcd76e2a345c3488c",
+    "image_matching_gain_sha256": "a2efdf8582750ad68d729bbae800f13269ed3f2c05eadcb647c27a7cb572b7d1",
+    "image_bytes_differ": true
+  },
+  "metrics": {
+    "step": 1,
+    "g_loss": 3.9887359142303467,
+    "g_adv": 3.986933708190918,
+    "prior_regularization": 0.001802177052013576,
+    "d_loss": 1.0296649932861328,
+    "d_adv": 1.0296627283096313,
+    "d_pen": 2.249321141789551e-06,
+    "g_rows": [
+      56,
+      24
+    ],
+    "d_rows": [
+      11,
+      31
+    ],
+    "g_unique_rows": 2,
+    "d_unique_rows": 2,
+    "g_row_exposures": 2,
+    "d_row_exposures": 2,
+    "unified_v17_ell": 0.0,
+    "unified_v17_ell_initialized": false,
+    "unified_v17_chord_phase": 0.6180339887498949,
+    "unified_v17_thermal_scale": 1.0,
+    "unified_v17_step_scale": 1.0,
+    "unified_v17_ema_grad_sq": 5.093540380585182e-07,
+    "unified_v17_num_charts": 0,
+    "unified_v17_cond_strata": 0
+  },
+  "raw_sha256": "d65b7bac9a13b352461dc9b99b1e1be0e0f5781fe0bcb271e4711f3dda51778c",
+  "full_sha256": "fa9e78c55fbd10b430f3299e90235e41ff555b0cc515753e2cf2b4ad546934b8",
+  "cursor_sha256": "bb428c30c3f338a58385f1cb2bd2ed2317fb4d096ef1ff839f072344331def5b",
+  "scoped_raw_sidecar_sha256": "749f5bbb4af3336bc9876b35d9772f2b9e00a49e76233c099920469b8c8f8a89",
+  "date_utc": "2026-12-06",
+  "scope": "One fresh ordinary product update on a pretrained 40-block Anima non-Turbo checkpoint. An existing accepted Mage pair supplied both prompts. The current product regenerated both 35-step CFG trajectories at 512 square and taught the guided edit. The native RAW then ran on an independent scene at the matched seed, zero strength and the training-scale-equivalent gain. The measurements cover training, serialization and inference; artistic quality was not scored.",
+  "product": {
+    "repository": "https://github.com/HyperGAN/anima-particle-sliders",
+    "commit": "80e7af3c6813714138e36781cad238f4d144adb3",
+    "entry": "lumen_studio.study.training.train",
+    "explicit_architecture_argument": null,
+    "teacher_builder": "lumen_studio.study.boss_targets.add_boss_scenes",
+    "inference": "lumen_studio_scoped.open_inference"
+  },
+  "sources": {
+    "core": "53bb63a263b1b568dcb318c621a8693f8852ce19",
+    "particlegan": "0.16.2"
+  },
+  "hardware": {
+    "gpu_model": "NVIDIA RTX A6000",
+    "gpu_index": 0,
+    "start_utc": "2026-12-06T18:44:09.447209+00:00",
+    "end_utc": "2026-12-06T18:46:53.601714+00:00",
+    "wall_seconds_including_startup": 164.154505,
+    "measured_peak_process_gpu_mib": 9944,
+    "peak_device_used_mib_including_other_processes": 25896
+  },
+  "audit_sha256": {
+    "gpu_record": "d8e9cd0daa11d8f6e418ae26ae3fe31594dc73f818bc7a9cac9efdb159542cf6",
+    "gpu_log": "b7ee6bead6acd7654d062f9c5aeba7f49f56567ea490276bd4a97125aa0d006a",
+    "proof_harness": "201bcdd9ccf3b450ee2a545013c413bdf80b5a84355482a02966d323983b3ccb",
+    "target_cache_index": "06ffbec54e038383253f8e8094b76925af59f1fa94504021c0e2ba342bb62283"
+  }
+}
