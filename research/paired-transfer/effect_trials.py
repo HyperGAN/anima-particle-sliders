@@ -15,7 +15,9 @@ EFFECTS = ("constant", "context", "quadrant")
 from lumen_studio.coordinate_gate import ALL_MODES as GATE_MODES
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS
 
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES)
+MATCHED_MIX = "simplex-mix-matched"
+
+RECIPES = (MATCHED_MIX, "baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES)
 
 @dataclass
 class Scenes:
@@ -150,7 +152,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES):
+        if not extended or recipe not in (MATCHED_MIX, "baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -163,7 +165,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
             scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
             teacher_field=train.predictor(rt,1.,scale))
-        if recipe in ('shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
+        if recipe in (MATCHED_MIX, 'shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
             cache.max_shards = len(cache.index['shards'])
         def admit(request):
             if request["cache_fingerprint"]!=cache.index["fingerprint"] or request["model_identity"]!=rt.identity:
@@ -180,9 +182,19 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             return True
         supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle', 'dual-oracle','shared-disp-oracle')
         trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial','shared-disp-oracle':'shared-disp-g'}.get(recipe, recipe)
+        sigma = .03 if recipe in GATE_MODES else .15
+        if recipe == MATCHED_MIX:
+            trial = "simplex-mix"
+            energy, elements = 0., 0
+            for index in range(len(cache)):
+                row = cache[index]
+                delta = row["positive"].double() - row["neutral"].double()
+                energy += delta.square().sum().item()
+                elements += delta.numel()
+            sigma = (energy / elements) ** .5
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial=trial,sigma=.03 if recipe in GATE_MODES else .15,seed=seed,preset='unified_v17',batch_size=8 if recipe in GATE_MODES else 2,response_scale=1.,
+               pair_trial=trial,sigma=sigma,seed=seed,preset='unified_v17',batch_size=8 if recipe in GATE_MODES else 2,response_scale=1.,
                total_steps=max(1024,steps),lr=.003 if recipe in GATE_MODES else .00075,d_lr_mult=3. if recipe in GATE_MODES else 12.,prior_lr_mult=10. if recipe in GATE_MODES else 40.,ema_decay=None,native_admission=admit)
         try:
             if supervised:
@@ -233,7 +245,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                               legacy_at_v1_dial=legacy_held, legacy_calibration=legacy_curve)
                 if effect == 'quadrant':
                     result['trained_permutation'] = permutation_response(rt,test,scale,alpha)
-                    if recipe in ('shared-disp-g','shared-disp-donor','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
+                    if recipe in (MATCHED_MIX, 'shared-disp-g','shared-disp-donor','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
                         from shared_displacement_probe import mask_swap
                         result['mask_swap'] = mask_swap(rt,test,test_panel,references[1],owner,scored,seed)
                     if recipe in ('dual-spatial','dual-bilinear','dual-bilinear-null','shared-disp-g','shared-bilinear','shared-bilinear-null','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
