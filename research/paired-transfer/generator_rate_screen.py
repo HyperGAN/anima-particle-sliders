@@ -15,13 +15,14 @@ from reachability_screen import HERE, PRODUCT, launch_fit, read, save
 from scalar_gain_screen import BASE, SCALAR_GAIN
 
 FACTORS = {"scalar-1x":1, "scalar-2x":2, "scalar-4x":4}
+SCALAR_RATES = {**FACTORS, "scalar-3x":3}
 ARMS = (*FACTORS, FULL, BASE)
 FRESH = (87107,87313,87523,87719,87917)
 
 
 def record(path, seed, effect, arm, steps):
-    recipe = SCALAR_GAIN if arm in FACTORS else arm
-    row = receipt(path,seed,effect,recipe,steps,generator_rate_factor=FACTORS.get(arm,1))
+    recipe = SCALAR_GAIN if arm in SCALAR_RATES else arm
+    row = receipt(path,seed,effect,recipe,steps,generator_rate_factor=SCALAR_RATES.get(arm,1))
     if "score" in row:
         fit=read(path)
         row.update(unit_score=fit["unit"]["score"],selected_dial=fit["selected"]["strength"])
@@ -30,7 +31,7 @@ def record(path, seed, effect, arm, steps):
 
 def matched(rows):
     check_pair(rows)
-    scalars = [r for a,r in rows.items() if a in FACTORS and "score" in r]
+    scalars = [r for a,r in rows.items() if a in SCALAR_RATES and "score" in r]
     for r in scalars[1:]:
         for key in ("generator_parameters","critic_parameters","initial_state","sigma"):
             if r[key] != scalars[0][key]:
@@ -41,7 +42,7 @@ def matched(rows):
 
 def path_for(folder, sources, seed, effect, arm):
     if arm in sources:
-        return sources[arm] / effect / (SCALAR_GAIN if arm in FACTORS else arm) / f"{seed}.json"
+        return sources[arm] / effect / (SCALAR_GAIN if arm in SCALAR_RATES else arm) / f"{seed}.json"
     return folder / effect / arm / f"{seed}.json"
 
 
@@ -52,11 +53,11 @@ def phase(folder,seeds,arms,steps,sources):
         path.parent.mkdir(exist_ok=True,parents=True)
         if not (path.exists() or path.with_suffix(".diverged.json").exists()):
             gpu=(seeds.index(s)+EFFECTS.index(e)+arms.index(a))%2
-            recipe=SCALAR_GAIN if a in FACTORS else a
+            recipe=SCALAR_GAIN if a in SCALAR_RATES else a
             args=[sys.executable,"-u",str(HERE/"effect_trials.py"),"--recipe",recipe,"--effect",e,"--seed",str(s),
                   "--steps",str(steps),"--located","--extended","--output",str(path)]
-            if a in FACTORS:
-                args.extend(["--generator-rate-factor",str(FACTORS[a])])
+            if a in SCALAR_RATES:
+                args.extend(["--generator-rate-factor",str(SCALAR_RATES[a])])
             with path.with_suffix(".log").open("a") as log:
                 launch_fit(args,gpu,dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu)),log)
         record(path,s,e,a,steps)

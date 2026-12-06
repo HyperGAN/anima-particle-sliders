@@ -197,7 +197,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             units = response_units.settings(recipe, response_units.train_rms(cache))
             trial, sigma, response_scale = units["critic"], units["sigma"], units["response_scale"]
         factor = 1 if generator_rate_factor is None else generator_rate_factor
-        if factor not in (1, 2, 4):
+        if factor not in (1, 2, 3, 4):
             raise ValueError("Expected a declared generator learning-rate factor")
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
@@ -314,7 +314,7 @@ if __name__=='__main__':
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--steps',type=int,default=448)
-    p.add_argument('--generator-rate-factor',type=int,choices=(1,2,4))
+    p.add_argument('--generator-rate-factor',type=int,choices=(1,2,3,4))
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
