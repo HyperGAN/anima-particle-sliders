@@ -50,3 +50,5 @@ trains all three arms on all three effects across five disjoint backbones. The t
 pairs, neutral caption inputs and native located transition score are shared across arms.
 
 `spatial_mixture_screen.py OUTPUT ORIGINAL VALIDATION` measures how much of a trained spatial mask's effect comes from the uniform component. It restores the RAW adapter, reproduces its held-out score and mask-reassignment control, then evaluates the uniform, spatial-only and learned mixtures. The spatial temperature is selected on two quadrant calibration panels and applied across the constant and context-dependent effects. The runner records native half- and full-dose responses for each calibrated slider.
+
+`inferred_plateau.py OUTPUT ORIGINAL PRIOR` compares a constant edit over a connected region to an edit over the same number of highest-scoring sites. Both policies use spatial logits from a frozen trained adapter and preserve total mask mass for each scene. The runner selects a common threshold on the two calibration panels and measures the resulting native half- and full-dose edits on the two held-out panels.
