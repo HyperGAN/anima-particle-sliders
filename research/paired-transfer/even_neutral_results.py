@@ -17,9 +17,9 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def verify(path, row):
+def verify(path, row, *, fit_seed=1):
     seed, family, effect, arm, steps = row
-    item = receipt(path, seed, effect, arm, steps, generator_rate_factor=2, fit_seed=1)
+    item = receipt(path, seed, effect, arm, steps, generator_rate_factor=2, fit_seed=fit_seed)
     if "score" not in item:
         return item
     d = read(path)
