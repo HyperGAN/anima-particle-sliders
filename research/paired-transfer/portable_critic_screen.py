@@ -26,12 +26,15 @@ CRITIC = {**{name:"per-site-quadratic" for name in WEIGHTED_SCALARS}, SCALAR_GAI
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
-def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
+def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1, fit_seed=None):
+    training_seed = seed if fit_seed is None else fit_seed
     failed = path.with_suffix(".diverged.json")
     if failed.is_file():
         if path.exists():
             raise ValueError(f"Fit has both a divergence and a result: {path}")
         row = read(failed)
+        if row.get("fit_seed", seed) != training_seed:
+            raise ValueError("Divergence belongs to a different training seed")
         if (row["seed"], row["effect"], row["recipe"], row.get("generator_rate_factor", 1)) != (seed, effect, arm, generator_rate_factor):
             raise ValueError("Divergence belongs to a different fit")
         return dict(diverged=True, reason=row["reason"], sha256=digest(failed))
@@ -42,13 +45,15 @@ def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
     if (row["seed"], row["effect"], row["recipe"], row["protocol"], row["training_method"], row["steps"],
             row["geometry"]["critic"]) != (seed, effect, arm, PROTOCOL, "stock-unified_v17", steps, CRITIC[arm]):
         raise ValueError(f"Wrong fit or critic: {path}")
+    if row.get("fit_seed", seed) != training_seed:
+        raise ValueError("The reported training seed differs")
     if not math.isfinite(row["score"]) or row != read(bundle / "result.json"):
         raise ValueError("Published score differs from the fit archive")
     for name, sha in row["archive"].items():
         if digest(bundle / name) != sha:
             raise ValueError(f"Archived artifact changed: {name}")
     if (opt["seed"], opt["total_steps"], opt["batch_size"], opt["preset"], opt["response_scale"], opt["ema_decay"],
-            opt["learning_rates"]) != (seed, 1024, 2, "unified_v17", 1., None,
+            opt["learning_rates"]) != (training_seed, 1024, 2, "unified_v17", 1., None,
                                       {"lr": .00075*generator_rate_factor, "d_lr_mult": 12./generator_rate_factor,
                                        "prior_lr_mult": 40./generator_rate_factor}):
         raise ValueError("Training options differ")

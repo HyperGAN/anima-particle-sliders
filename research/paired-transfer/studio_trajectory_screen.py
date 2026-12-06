@@ -66,8 +66,8 @@ def fixture(root, native_root):
     return dict(native_jobs=checked, teacher_timesteps=times, legacy_raw=a["raw"], new_pilots=new)
 
 
-def checked_fit(path, seed, effect, arm, times, steps=448, *, backbone=COSMOS):
-    row = record(path, seed, effect, arm, steps)
+def checked_fit(path, seed, effect, arm, times, steps=448, *, backbone=COSMOS, fit_seed=None):
+    row = record(path, seed, effect, arm, steps, fit_seed=fit_seed)
     doc = read(path if "score" in row else path.with_suffix(".diverged.json"))
     if doc.get("trajectory_schedule") != SCHEDULE:
         raise ValueError("Wrong trajectory schedule")
