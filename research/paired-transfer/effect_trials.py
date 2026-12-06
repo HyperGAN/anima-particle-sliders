@@ -143,8 +143,10 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4"):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",critic_rate_factor=1.):
     start=time.monotonic()
+    if critic_rate_factor not in (.5,1.,2.) or (critic_rate_factor!=1. and (recipe!=SCALAR_GAIN or generator_rate_factor not in (2,4))):
+        raise ValueError("Critic-rate comparisons require a registered grid-free generator rate")
     if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
     if backbone == UNET and recipe not in ("baseline", response_units.NOISE, *SCALAR_TRIALS):
@@ -213,7 +215,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=sigma,seed=seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
-               total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12./factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
+               total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12.*critic_rate_factor/factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
         observer=None
         if observe_ticks:
             from stock_loss_paths import LossPathObserver
@@ -222,7 +224,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         try:
             if generator_rate_factor is not None:
                 from lumen_studio.study.training import resolve_rates
-                actual_rates = resolve_rates(owner.game, dict(g=.00075*factor, d=.009, particle=.03))
+                actual_rates = resolve_rates(owner.game, dict(g=.00075*factor, d=.009*critic_rate_factor, particle=.03))
             factor_initial = None
             if recipe in (*CROSSED, *SCALAR_TRIALS, "qkvo-native-noise", "units-noise-only"):
                 from lumen_studio_scoped.training import state_sha
@@ -284,6 +286,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if critic_rate_factor != 1.:
+                result["critic_rate_factor"] = critic_rate_factor
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
@@ -337,15 +341,16 @@ if __name__=='__main__':
     p.add_argument('--located',action='store_true')
     p.add_argument("--training-scenes", type=int, choices=(16,64), default=64)
     p.add_argument("--trajectory-schedule", choices=("legacy4", "studio10"), default="legacy4")
+    p.add_argument("--critic-rate-factor",type=float,choices=(.5,1.,2.),default=1.)
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, critic_rate_factor=a.critic_rate_factor):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, critic_rate_factor=a.critic_rate_factor)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, critic_rate_factor=a.critic_rate_factor))
 
