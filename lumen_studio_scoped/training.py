@@ -351,6 +351,9 @@ class FreshTrainer(EngineTrainer):
         if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
+        if pair_trial in ("shared-relation","shared-relation-null"):
+            from lumen_studio import pair_relation
+            self.sources["pair_relation"] = source_record(pair_relation.__file__)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
         if (type(pair_width) is not int or not 1 <= pair_width <= 512 or pair_coordinates not in ("absolute", "edit")
@@ -368,6 +371,8 @@ class FreshTrainer(EngineTrainer):
                 geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
                                 critic_width=pair_width, per_position=True, hidden_layers=2,
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
+                if pair_trial in ("shared-relation","shared-relation-null"):
+                    geometry.update(critic="learned-pair-relation",relation_features=["signed","absolute","reference"])
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
                 if pair_trial != "baseline":
