@@ -51,3 +51,9 @@ This study tests whether changing both the generator and the critic helps the sa
 ## Effect of common-noise magnitude in the paired game
 
 The aligned shared-displacement arm trains with sigma 0.03 and 0.15 on the same backbones and data. A third arm at 0.03 shuffles the site correspondence in the critic reference. The fourth is the cycle28 paired W128 baseline. Every fit records the effective sigma read directly from the game. Two new development seeds cover all three effects. Each development seed must independently pass the effect and control gates before five separate backbones can qualify the method.
+
+## Actual optimizer steps on the constant effect
+
+The same baseline trains with the usual network rate and a fourfold network rate. Compensating multipliers keep the critic and particle-bank rates at their original values. Every monitored update records optimizer ownership and realized learning rates. Sixteen fixed calibration scenes at native timestep 650 are observed immediately before and after a complete stock update at unit dial. Directional cosine, projected progress, displacement RMS and cumulative gain use each scene’s own target field. The readout does not participate in the loss. A 16-step CPU parity run reproduced every uninstrumented generator tensor exactly.
+
+Two 448-update stock runs on seed 22003 screen this hypothesis. The protocol requires a calibrated constant-score improvement of at least 15 points, unit projected gain of at least 0.40 and mean actual step cosine above 0.10. If three more constant-only fixtures independently replicate the specified margin, all three effects are tested on five further fresh seeds against the original baseline.
