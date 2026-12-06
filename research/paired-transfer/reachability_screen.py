@@ -26,8 +26,8 @@ CANDIDATES = ('pos-seq-448', 'baseline-2048')
 def read(path):
     return json.loads(path.read_text())
 
-def launch_fit(command, gpu, env, log):
-    options = dict(env=env, cwd=PRODUCT, stdout=log, stderr=log)
+def launch_fit(command, gpu, env, log, *, workdir=PRODUCT):
+    options = dict(env=env, cwd=workdir, stdout=log, stderr=log)
     reserve = os.environ.get("ANIMA_TOY_GPU_RESERVE_MIB")
     if not reserve:
         subprocess.run(command, check=True, **options)
