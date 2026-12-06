@@ -1,0 +1,27 @@
+{
+  "question": "Can one mask-free training recipe retain the broad-effect advantage of 4x and the localized advantage of 2x?",
+  "measurement": "Use only native training neutral and target fields. For each field, sum squared channels at each position. Effective support equals squared total energy divided by the number of positions times summed squared position energies. Divide the support of the target-minus-neutral field by the support of its neutral field, then average the ratios across informative training records.",
+  "rule": "Choose 2x when mean relative effective support is below 0.5, else 4x. Freeze the chosen rate before training. The chooser receives no labels, masks, scenes, seeds, model names, token coordinates or evaluation data.",
+  "independent": [
+    89119,
+    89333,
+    89531,
+    89707,
+    89917,
+    90127,
+    90313,
+    90529,
+    90709
+  ],
+  "arms": [
+    "training-support",
+    "scalar-2x",
+    "scalar-3x",
+    "scalar-4x"
+  ],
+  "inputs": "Use the same stock 448-update RAW fit as the chosen constant-rate intervention only after verifying its exact model, training-shard and input fingerprints.",
+  "primary": "Equally weighted mean of the three effects. Require a higher independent mean and seven of nine paired wins over each fixed rate for a relative preference. Report every tie and per-backbone result.",
+  "origin": "Hypothesis from the completed five-seed pair. Its outcomes are exploratory. The nine new backbones are the independent evaluation.",
+  "stage": "Registered before any independent fit or held-out score",
+  "original_sha256": "89512755d7e05fe8784237704358ec5b1c6e91eeb136ea4c72852d930e092b53"
+}
