@@ -38,3 +38,12 @@ Run the paired incumbent and the finalist through the sliders.ntcai.xyz Studio t
 The primary real measure is **effect gain** in points. Subtract each held-out image's OFF effect rating from its ON rating, take the mean across scenes in the ranking and confirmation panels, then multiply by 100. Each scene must have both ratings in both arms. Report each slider separately and weight sliders equally when reporting an overall mean. Scene match, image structure and Studio release qualification remain visible alongside effect gain. The native endpoint measures OFF to the selected strength. The toy additionally measures the midpoint.
 
 In the original Bad Intent trial, paired cycle28 gained 70.17 points and gmix gained 63.33 across the six held-out scenes. Paired led on all six at the strengths Studio selected (2.37 and 1.59 respectively). On the three calibration scenes gmix gave a stronger mean effect at each of the eleven common numeric strengths. A tuned endpoint win and gain per unit of knob travel are distinct measurements.
+
+### Frozen native edit components
+
+`native_edit_components.py OUTPUT TRAINED_SCREEN` replays the 448-update signed-caption quadrant
+generator from seeds 46301 and 46411. It records held-out scores and calibration dials for eight
+interventions at half and full dose. Each run verifies the intact score, the original mask-shuffle
+score and an exact-teacher score of at least 99.99. The exact location, caption norm and caption
+direction interventions use privileged information for diagnosis. Training and model selection
+use the original located transition metric.
