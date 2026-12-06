@@ -27,7 +27,7 @@ def permutation_response(rt, data, scale, strength):
                 teacher_rms=teacher, permuted_token_order=[0,3,2,1])
 
 
-def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None, backbone="toy-random-cosmos-one-block", training_scenes=64):
+def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None, backbone="toy-random-cosmos-one-block", training_scenes=64, trajectory_schedule="legacy4"):
     folder = dest.with_suffix('.weights')
     if not folder.is_dir():
         return False
@@ -36,6 +36,8 @@ def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None, ba
         raise ValueError('Archived run identity differs')
     if result.get("generator_rate_factor", 1) != (generator_rate_factor or 1):
         raise ValueError("Archived generator learning rate differs")
+    if result.get("trajectory_schedule", "legacy4") != trajectory_schedule:
+        raise ValueError("Archived trajectory schedule differs")
     if result.get("training_selection", {}).get("exposed_scenes",64) != training_scenes:
         raise ValueError("Archived teacher count differs")
     if result.get("backbone", "toy-random-cosmos-one-block") != backbone:

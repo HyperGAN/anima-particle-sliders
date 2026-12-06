@@ -142,13 +142,13 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4"):
     start=time.monotonic()
     if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", SCALAR_GAIN)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
     if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
         raise ValueError("Use a registered recipe on the U-Net backbone")
-    rt=runtime(seed,device,backbone)
+    rt=runtime(seed,device,backbone,trajectory_schedule=trajectory_schedule)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
     if recipe=="shared-disp-donor":
         # Independent placebo captions only; no additional teacher observations.
@@ -184,7 +184,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             with torch.no_grad(),rt.mixer.scales({}):
                 last = training_scenes - 1
                 for i in (0, 19 * last // 63, last):
-                    row=cache[i*8+3]
+                    rows_per_scene = cache.index["shards"][i]["count"]
+                    row=cache[i*rows_per_scene+3]
                     x=row["latent"].to(rt.device)
                     ix=slice(i,i+1)
                     reobs=train.predictor(rt,1.,scale,ix)(x,row["timestep"],None)
@@ -282,6 +283,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if trajectory_schedule == "studio10":
+                result["trajectory_schedule"] = trajectory_schedule
+                result["teacher_timesteps"] = list(rt.teacher_times)
             if selection is not None:
                 result["training_selection"] = selection
             if factor_initial is not None:
@@ -331,15 +335,16 @@ if __name__=='__main__':
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
     p.add_argument("--training-scenes", type=int, choices=(16,64), default=64)
+    p.add_argument("--trajectory-schedule", choices=("legacy4", "studio10"), default="legacy4")
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule))
 
