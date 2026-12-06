@@ -1,0 +1,10 @@
+{
+  "schema": "anima-located-transfer-v1",
+  "recipe": "units-noise-only",
+  "sigma_rule": "training-edit-rms",
+  "toy_decision_sha256": "79adea576f2f05ffce0f091c278941715b48470bd7f322372e7d91664d36feec",
+  "development_score": 44.48,
+  "matched_control": 43.5,
+  "backbones": 2,
+  "qualified_on_toy": false
+}

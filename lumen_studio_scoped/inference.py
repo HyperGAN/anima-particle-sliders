@@ -33,7 +33,7 @@ class InferenceOwner(Attachment):
             raise ValueError("Unknown comparison architecture in RAW")
         if (sidecar.get('schema') != RAW_SCHEMA or sidecar.get('profile') != PROFILE
                 or sidecar.get('native_RAW_sha256') != raw.sha256
-                or sidecar.get('sources') != source_identity(architecture)
+                or sidecar.get('sources') != source_identity(architecture, sidecar.get("options", {}).get("generator_profile"))
                 or sidecar.get('selection') != 'raw' or sidecar.get('ema_decay') is not None
                 or sidecar.get('model_identity') != runtime.identity
                 or not isinstance(sidecar.get('initialization'), dict)):
@@ -50,7 +50,7 @@ class InferenceOwner(Attachment):
             devices = [runtime.device.index or 0] if runtime.device.type == 'cuda' else []
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(sidecar['options']['seed'])
-                adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
+                adapter = ParticleAdapter.for_export(runtime.transformer, raw.path).to(runtime.device)
             # Product RAW format remains paired with its exact native loader.
             # No policy.initialize, game, teacher or optimizer on this route.
             self.native_metadata = adapter.load_export(raw.path, model_identity=runtime.identity)
