@@ -11,7 +11,7 @@ from statistics import fmean
 import sys
 import time
 
-from effect_trials import CROSSED, EFFECTS, SCALAR_GAIN
+from effect_trials import CROSSED, EFFECTS, SCALAR_GAIN, INITIAL_NORM_ONLY
 from located_score import PROTOCOL
 from located_screen import digest
 from mask_free_noise_screen import DEV
@@ -22,7 +22,7 @@ PORTABLE, CAPTION = CROSSED
 CELLS = (PROJECTION, FULL, PORTABLE, CAPTION)
 CONTROLS = (PROJECTION, FULL, "baseline")
 FRESH = (77137, 77317, 77527, 77711, 77933)
-CRITIC = {SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
+CRITIC = {INITIAL_NORM_ONLY: "per-site-quadratic", SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
