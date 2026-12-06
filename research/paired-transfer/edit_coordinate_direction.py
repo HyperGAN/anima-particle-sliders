@@ -17,13 +17,13 @@ ARMS = (*MODES, 'centered')
 STATES = {'wrong-site':'wrong-site', 'under':'0.5', 'over':'1.5'}
 
 
-def main(folder):
+def main(folder,seed=SEED):
     folder.mkdir(exist_ok=True, parents=True)
     code = Path(__file__).resolve().parent
     def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
     files = (Path(__file__),code/'dose_shape.py',code/'teaching_direction.py',code.parents[1]/'lumen_studio/edit_coordinate_critic.py')
     passed_controls = 'Minimum .40 wrong-site cosine and .50 intended-site energy, both above W128 and absolute. Under/over residual cosine >=.35. Shuffled wrong-site cosine <=.05 and energy within .10 of .25.'
-    proto=dict(seed=SEED,arms=ARMS,states=STATES,steps=64,g_steps=0,sigma=SIGMA,training=64,heldout=128,common_draws=16,
+    proto=dict(seed=seed,arms=ARMS,states=STATES,steps=64,g_steps=0,sigma=SIGMA,training=64,heldout=128,common_draws=16,
                scaling='All quadratic arms use the same RMS from all 64 training-scene field edits at t650, floored in quadrature by common noise. Reference and neutral in the condition are clean.',
                rule=passed_controls,source={p.name:sha(p) for p in files})
     path = folder/'protocol.json'
@@ -31,7 +31,7 @@ def main(folder):
         raise ValueError('Edit-coordinate diagnostic protocol differs')
     atomic_json(path,proto)
     if (folder/'decision.json').exists():return
-    rt=runtime(SEED,'cpu');train=Scenes.make(SEED+10000,64,rt.device,'quadrant');held=Scenes.make(SEED+30000,128,rt.device,'quadrant')
+    rt=runtime(seed,'cpu');train=Scenes.make(seed+10000,64,rt.device,'quadrant');held=Scenes.make(seed+30000,128,rt.device,'quadrant')
     scale,*_=train_scale(rt,train,'quadrant')
     neutral,ref,fields=native(rt,train,scale,True);eo,er,eval_fields=native(rt,held,scale,True);rt.mixer.close()
     rms=(ref-neutral).double().square().mean().sqrt().item()
@@ -48,10 +48,10 @@ def main(folder):
                 row=json.loads(result.read_text())
                 assert row['arm']==arm and row['state']==state and sha(weights)==row['weights_sha256']
             else:
-                critic,trace=fit(arm,SEED,neutral,ref,fields[key],factory=factory)
-                reading=evaluate(critic,SEED,eo,er,eval_fields[key],held.mask)
+                critic,trace=fit(arm,seed,neutral,ref,fields[key],factory=factory)
+                reading=evaluate(critic,seed,eo,er,eval_fields[key],held.mask)
                 save_file({k:v.detach().cpu().contiguous() for k,v in critic.state_dict().items()},str(weights))
-                row=dict(arm=arm,state=state,seed=SEED,train_edit_rms=rms,reading=reading,trace=trace,weights_sha256=sha(weights))
+                row=dict(arm=arm,state=state,seed=seed,train_edit_rms=rms,reading=reading,trace=trace,weights_sha256=sha(weights))
                 atomic_json(result,row);print(state,arm,reading,flush=True)
             group[arm]=row['reading']
     a,ab,null=MODES
@@ -64,4 +64,5 @@ def main(folder):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('folder',type=Path);main(p.parse_args().folder.resolve())
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('folder',type=Path);p.add_argument('--seed',type=int,default=SEED)
+    a=p.parse_args();main(a.folder.resolve(),a.seed)
