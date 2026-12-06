@@ -5,6 +5,9 @@ import torch
 from torch import nn
 
 
+CAPTION_PATHS = {"scalar-route-quarter": 2, "scalar-route-four": 32}
+
+
 class SharedCaptionDisplacement(nn.Module):
     def __init__(self, *, donor=False, scalar_gain=False):
         super().__init__()

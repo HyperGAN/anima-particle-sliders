@@ -21,6 +21,7 @@ from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.core_source import verify_core, verify_comparison_core
 from lumen_studio.learning_rates import recipe_learning_rates
+from lumen_studio.shared_displacement import CAPTION_PATHS
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.engine_training import EngineTrainer, CachedResponses, NativeFieldCritic
 from . import PROFILE
@@ -355,8 +356,9 @@ class FreshTrainer(EngineTrainer):
             "caption-with-paired": ("shared-disp-g", "baseline"),
             "caption-scalar-gain": ("shared-scalar", "shared-disp-g"),
             **{name: ("shared-scalar", "shared-disp-g") for name in WEIGHTED_SCALARS},
+            **{name: (name, "shared-disp-g") for name in CAPTION_PATHS},
         }
-        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS) else pair_trial
+        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS, *CAPTION_PATHS) else pair_trial
         if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
@@ -402,8 +404,10 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in WEIGHTED_SCALARS:
                     geometry.update(site_reduction="half-uniform-half-reference-edit-energy",
                                     reference_alignment=WEIGHTED_SCALARS[pair_trial])
-                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS):
+                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS, *CAPTION_PATHS):
                     geometry.update(field_gain="one-learned-scalar", spatial_mask=False)
+                if pair_trial in CAPTION_PATHS:
+                    geometry["routed_branch_alpha"] = CAPTION_PATHS[pair_trial]
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
                 if pair_trial != "baseline":
@@ -445,7 +449,7 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in crossed_generators:
                     trial_generator, critic_prefix = crossed_generators[pair_trial]
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar") else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar",*CAPTION_PATHS) else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.
