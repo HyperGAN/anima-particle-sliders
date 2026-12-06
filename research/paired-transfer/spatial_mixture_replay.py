@@ -1,5 +1,6 @@
 """Measure native placement and dose from frozen spatial logits on independent scenes."""
 import argparse
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
@@ -72,8 +73,9 @@ class Evaluator:
         return results
 
 
+@contextmanager
 @torch.no_grad()
-def run(fit_file, output, phase, choice_file=None, calibration=None):
+def frozen_evaluator(fit_file, phase):
     fit = read(fit_file)
     assert fit["recipe"] == "simplex-mix" and fit["steps"] == 448
     raw = fit_file.with_suffix(".weights") / "raw.safetensors"
@@ -104,6 +106,15 @@ def run(fit_file, output, phase, choice_file=None, calibration=None):
         common = dict(fit_sha=digest(fit_file),raw_sha=digest(raw),effect=effect,seed=seed,phase=phase,
                       mixture_quantiles=ev.mixture.quantile(torch.tensor([0.,.25,.5,.75,1.],device=rt.device)).tolist(),
                       temperature=ev.temperature.item())
+        yield ev, common, fit
+    finally:
+        rt.mixer.close()
+
+
+@torch.no_grad()
+def run(fit_file, output, phase, choice_file=None, calibration=None):
+    with frozen_evaluator(fit_file, phase) as (ev, common, fit):
+        donor, seed, effect = ev.donor, common["seed"], common["effect"]
         if phase=="calibration":
             selections={}
             for law,t in POLICIES:
@@ -135,8 +146,7 @@ def run(fit_file, output, phase, choice_file=None, calibration=None):
             if effect=="quadrant" and abs(b["drop"]-fit["mask_swap"]["drop"])>1e-5:
                 raise ValueError("Frozen mask shuffle differs from original")
             save(output,dict(**common,selected=selected,choice_sha=digest(choice_file)))
-    finally:
-        rt.mixer.close()
+
 
 
 if __name__=="__main__":
