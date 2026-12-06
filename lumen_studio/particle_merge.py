@@ -55,14 +55,21 @@ def from_state(state, meta):
 def collect(runtime, names, adapters, strengths, prompt, seed, width, height, rows):
     """Keep only native down-projections. The full transformer activations never leave the device."""
     from contextlib import ExitStack
+    from .model_profiles import sampling
+    trajectory_steps = sampling(runtime).steps
     saved = [[] for _ in names]
     modules = dict(runtime.transformer.named_modules())
     with ExitStack() as stack:
         for i, name in enumerate(names):
             def capture(_module, args, i=i):
+                if runtime.mixer.strengths != strengths:
+                    # A guided runtime runs its negative pass with the rack
+                    # muted (mixer.scales({})). Those inputs never carry the
+                    # rack's effect, so they are not calibration trajectory.
+                    return
                 x = args[0].reshape(-1, args[0].shape[-1])
                 step = len(saved[i])
-                count = (step + 1) * rows // 10 - step * rows // 10
+                count = (step + 1) * rows // trajectory_steps - step * rows // trajectory_steps
                 # Short cross-attention sequences repeat across steps. Preserve their
                 # empirical token distribution, without allocating model-width probes.
                 index = torch.arange(count, device=x.device) * len(x) // count
@@ -70,10 +77,10 @@ def collect(runtime, names, adapters, strengths, prompt, seed, width, height, ro
                 saved[i].append(torch.stack([a.branches[i].down(x) for a in adapters]).cpu())
             stack.callback(modules[name].register_forward_pre_hook(capture).remove)
         with runtime.mixer.scales(strengths):
-            image = runtime.render(prompt, seed, width=width, height=height, steps=10)
-    if any(len(steps) != 10 for steps in saved):
+            image = runtime.render(prompt, seed, width=width, height=height, steps=trajectory_steps)
+    if any(len(captured) != trajectory_steps for captured in saved):
         raise ValueError("Incomplete Anima calibration trajectory")
-    return [torch.cat(steps, dim=1) for steps in saved], image
+    return [torch.cat(captured, dim=1) for captured in saved], image
 
 
 @torch.no_grad()
@@ -81,11 +88,15 @@ def check_export(runtime, exported, sources, scales, strengths, prompt, seed, wi
     """Score the serialized branches on a third, untouched native trajectory."""
     from contextlib import ExitStack
     from particle_slider_merging import retention
+    from .model_profiles import sampling
     totals = torch.zeros(1 + len(sources), 3, device=runtime.device, dtype=torch.float64)
     modules = dict(runtime.transformer.named_modules())
     with ExitStack() as stack:
         for index, name in enumerate(exported.names):
             def observe(_module, args, i=index):
+                if runtime.mixer.strengths != strengths:
+                    # Skip the guided runtime's muted negative pass, as in collect.
+                    return
                 rows = args[0].reshape(-1, args[0].shape[-1])
                 x = rows[::max(1, len(rows) // 64)][:64].float()
                 branch = exported.branches[i]
@@ -102,7 +113,7 @@ def check_export(runtime, exported, sources, scales, strengths, prompt, seed, wi
                     totals[j] += torch.stack((a.square().sum(), (a*b).sum(), b.square().sum())).double()
             stack.callback(modules[name].register_forward_pre_hook(observe).remove)
         with runtime.mixer.scales(strengths):
-            runtime.render(prompt, seed, width=width, height=height, steps=10)
+            runtime.render(prompt, seed, width=width, height=height, steps=sampling(runtime).steps)
     return retention(totals.cpu(), 1.).tolist()
 
 
