@@ -48,3 +48,12 @@ the caption gain and displacement trainable. Both new masks start flat. The sign
 also retrains on the same scenes. After a qualifying two-backbone quadrant screen, the runner
 trains all three arms on all three effects across five disjoint backbones. The training field
 pairs, neutral caption inputs and native located transition score are shared across arms.
+
+### Physical mask-mass witness
+
+`mask_mass_witness.py OUTPUT VALIDATION` evaluates ideal support and native caption direction on
+two development backbones. It compares a fixed unit-mean mask against one calibration-selected
+positive multiplier per fitted slider. Scalar pairs are screened on 64 calibration scenes. A
+single selected pair is evaluated on 128 held-out scenes at half and full dose. An exact teacher
+and a two-axis support permutation verify the physical replay. These scores measure the specified
+oracle interventions and do not qualify an adversarial generator.
