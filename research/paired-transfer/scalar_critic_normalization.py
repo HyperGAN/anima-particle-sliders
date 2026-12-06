@@ -16,12 +16,14 @@ from portable_critic_screen import check_pair, receipt, summarize
 from reachability_screen import HERE, launch_fit, read, save
 
 
-def fit(path, recipe, seed, effect, steps, gpu):
+def fit(path, recipe, seed, effect, steps, gpu, *, backbone=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.with_suffix(".diverged.json").exists():
         return
     args=[sys.executable,"-u",str(HERE/"effect_trials.py"),"--recipe",recipe,"--seed",str(seed),
           "--effect",effect,"--steps",str(steps),"--located","--extended","--generator-rate-factor","2","--output",str(path)]
+    if backbone is not None:
+        args.extend(["--backbone", backbone])
     with path.with_suffix(".log").open("a") as log:
         launch_fit(args,gpu,dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu)),log)
 
