@@ -143,7 +143,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4"):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",fit_seed=None):
     start=time.monotonic()
     if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
@@ -212,7 +212,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             raise ValueError("Expected a declared generator learning-rate factor")
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial=trial,sigma=sigma,seed=seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
+               pair_trial=trial,sigma=sigma,seed=seed if fit_seed is None else fit_seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
                total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12./factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
         observer=None
         if observe_ticks:
@@ -287,6 +287,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if fit_seed is not None:
+                result["fit_seed"] = fit_seed
             if selection is not None:
                 result["training_selection"] = selection
             if factor_initial is not None:
@@ -328,6 +330,7 @@ if __name__=='__main__':
     p.add_argument('--effect',choices=EFFECTS,required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
+    p.add_argument('--fit-seed',type=int)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--steps',type=int,default=448)
     p.add_argument('--generator-rate-factor',type=int,choices=(1,2,4))
@@ -340,12 +343,12 @@ if __name__=='__main__':
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.seed if a.fit_seed is None else a.fit_seed))
 
