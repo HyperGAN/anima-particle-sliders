@@ -98,7 +98,7 @@ def check_pair(rows):
             raise ValueError(f"Initial {component} buffers differ for {first} and {second}")
 
 
-def phase(folder, seeds, sources, *, arms=(*CELLS, "baseline"), workers=4):
+def phase(folder, seeds, sources, *, arms=(*CELLS, "baseline"), workers=4, steps=448):
     def path_for(seed, effect, arm):
         return sources.get(arm, folder) / effect / arm / f"{seed}.json"
     jobs = [(s, e, a) for s in seeds for e in EFFECTS for a in arms if a not in sources]
@@ -109,10 +109,10 @@ def phase(folder, seeds, sources, *, arms=(*CELLS, "baseline"), workers=4):
         if not path.exists() and not path.with_suffix(".diverged.json").exists():
             gpu = (seeds.index(seed) + EFFECTS.index(effect) + arms.index(arm)) % 2
             args = [sys.executable, "-u", str(HERE / "effect_trials.py"), "--seed", str(seed), "--effect", effect,
-                    "--recipe", arm, "--steps", "448", "--located", "--extended", "--output", str(path)]
+                    "--recipe", arm, "--steps", str(steps), "--located", "--extended", "--output", str(path)]
             with path.with_suffix(".log").open("a") as log:
                 launch_fit(args, gpu, dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)), log)
-        return receipt(path, seed, effect, arm)
+        return receipt(path, seed, effect, arm, steps)
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(fit, jobs))
     result = {}
@@ -124,7 +124,7 @@ def phase(folder, seeds, sources, *, arms=(*CELLS, "baseline"), workers=4):
                 path = path_for(seed, effect, arm)
                 while not (path.exists() or path.with_suffix(".diverged.json").exists()):
                     time.sleep(30)
-                cells[arm] = receipt(path, seed, effect, arm)
+                cells[arm] = receipt(path, seed, effect, arm, steps)
             check_pair(cells)
             result[str(seed)][effect] = cells
     return result
