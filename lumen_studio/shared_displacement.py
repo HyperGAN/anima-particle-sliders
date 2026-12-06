@@ -6,6 +6,7 @@ from torch import nn
 
 
 FEATURE_RESIDUALS = ("neutral-field-smooth-even", "neutral-field-matched-odd")
+CYCLE28_READOUTS = {"cycle28-neutral-even": FEATURE_RESIDUALS[0], "cycle28-neutral-odd": FEATURE_RESIDUALS[1]}
 FIELD_RESIDUALS = ("neutral-field-affine", "neutral-field-affine-pooled", *FEATURE_RESIDUALS)
 
 

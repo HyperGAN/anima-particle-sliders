@@ -22,7 +22,7 @@ PORTABLE, CAPTION = CROSSED
 CELLS = (PROJECTION, FULL, PORTABLE, CAPTION)
 CONTROLS = (PROJECTION, FULL, "baseline")
 FRESH = (77137, 77317, 77527, 77711, 77933)
-CRITIC = {**{name:"per-site-quadratic" for name in (*WEIGHTED_SCALARS,*FIELD_RESIDUALS)}, SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
+CRITIC = {"cycle28-neutral-even":"paired-form-mlp","cycle28-neutral-odd":"paired-form-mlp",**{name:"per-site-quadratic" for name in (*WEIGHTED_SCALARS,*FIELD_RESIDUALS)}, SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 

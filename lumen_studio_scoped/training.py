@@ -15,7 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
-from lumen_studio.shared_displacement import FIELD_RESIDUALS
+from lumen_studio.shared_displacement import CYCLE28_READOUTS, FIELD_RESIDUALS
 from lumen_studio.edit_coordinate_critic import WEIGHTED_SCALARS, EditCoordinateCritic, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
@@ -359,7 +359,7 @@ class FreshTrainer(EngineTrainer):
             **{name: (name, "shared-disp-g") for name in FIELD_RESIDUALS},
         }
         quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS, *FIELD_RESIDUALS) else pair_trial
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators,*CYCLE28_READOUTS) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if quadratic_mode in EDIT_CRITICS:
@@ -401,6 +401,8 @@ class FreshTrainer(EngineTrainer):
                                     critic_width=difference.shape[1], training_edit_rms=edit_rms,
                                     feature_scale=math.hypot(edit_rms,sigma*response_scale),
                                     sample_normalization='all training field pairs')
+                if pair_trial in CYCLE28_READOUTS:
+                    geometry.update(neutral_readout=pair_trial, spatial_mask=False)
                 if pair_trial in FIELD_RESIDUALS:
                     geometry.update(neutral_field=pair_trial)
                 if pair_trial in WEIGHTED_SCALARS:
@@ -449,7 +451,7 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in crossed_generators:
                     trial_generator, critic_prefix = crossed_generators[pair_trial]
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar",*FIELD_RESIDUALS) else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar",*FIELD_RESIDUALS,*CYCLE28_READOUTS) else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.

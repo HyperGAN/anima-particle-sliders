@@ -23,14 +23,14 @@ from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_
 import response_units
 
 SCALAR_GAIN = "caption-scalar-gain"
-from lumen_studio.shared_displacement import FIELD_RESIDUALS
+from lumen_studio.shared_displacement import CYCLE28_READOUTS, FIELD_RESIDUALS
 
 SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS, *FIELD_RESIDUALS)
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
 FIXED_LOW = (0.031669738990386324 + 0.032823316979519256) / 2
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS)
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS, *CYCLE28_READOUTS)
 
 def layout_shift(tokens,shift,effect):
     """Place the same teacher-only semantic edit in a different part of the neutral caption."""
@@ -264,9 +264,9 @@ def train_scale(rt, data, effect):
 
 def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",fit_seed=None):
     start=time.monotonic()
-    if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS)):
+    if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS, *CYCLE28_READOUTS)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
-    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, *SCALAR_TRIALS):
+    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, *SCALAR_TRIALS, *CYCLE28_READOUTS):
         raise ValueError("Use a registered recipe on the U-Net backbone")
     rt=runtime(seed,device,backbone,trajectory_schedule=trajectory_schedule)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -289,7 +289,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS, *CYCLE28_READOUTS):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -343,6 +343,31 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=sigma,seed=seed if fit_seed is None else fit_seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
                total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12./factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
+        native_readout = None
+        if recipe in (*CYCLE28_READOUTS, "baseline") and effect in ALL_CURVED_FIELDS:
+            from lumen_studio.comparison import PairedFormCritic, WinnerBranch
+            from lumen_studio_scoped.training import state_sha
+            def check_profile():
+                geometry = owner.options["geometry"]
+                if (geometry["critic"] != "paired-form-mlp" or not geometry["spectral_norm"]
+                        or owner.game.sigma != .15 or owner.game.response_scale != 1.
+                        or not isinstance(owner.game.critic, PairedFormCritic)
+                        or sum(hasattr(m, "weight_orig") for m in owner.game.critic.modules()) != 3
+                        or not owner.adapter.branches or not all(isinstance(b, WinnerBranch) for b in owner.adapter.branches)
+                        or tuple(owner.adapter.particles.shape) != (256, 4) or owner.adapter.field_blend is not None):
+                    raise ValueError("The experimental study must preserve the released G and normalized paired critic")
+            check_profile()
+            with torch.no_grad(), rt.mixer.scales({}):
+                off = rt.predict(train.x[:2], rt.teacher_times[0], train.tokens[:2])
+            with torch.no_grad(), rt.mixer.scales({VARIATION: 1.}):
+                fresh_on = rt.predict(train.x[:2], rt.teacher_times[0], train.tokens[:2])
+            if not torch.equal(fresh_on, off):
+                raise ValueError("Fresh gain-one readout changed a native field")
+            native_readout = dict(common_G=state_sha({k:v for k,v in owner.adapter.state_dict().items()
+                                  if not k.startswith("neutral_field.")}), critic=state_sha(owner.game.critic.state_dict()),
+                                  fresh_native_field=state_sha({"field":off}), fresh_exact=True,
+                                  projection_names=list(owner.adapter.names), extra_parameters=sum(
+                                  v.numel() for k,v in owner.adapter.named_parameters() if k.startswith("neutral_field.")))
         observer=None
         if observe_ticks:
             from stock_loss_paths import LossPathObserver
@@ -385,12 +410,12 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
-                        if recipe in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):
+                        if recipe in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, *CYCLE28_READOUTS, "baseline", "units-noise-only"):
                             raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             off_exact = None
-            if recipe in FIELD_RESIDUALS:
+            if recipe in (*FIELD_RESIDUALS, *CYCLE28_READOUTS) or (recipe == "baseline" and effect in ALL_CURVED_FIELDS):
                 with torch.no_grad(), rt.mixer.scales({VARIATION: 0.}):
                     _, after_off = trajectory(rt, test.x, test.tokens)
                 off_exact = torch.equal(after_off, test_panel[3])
@@ -423,6 +448,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if native_readout is not None:
+                result["cycle28_readout_check"] = native_readout
             if off_exact is not None:
                 result["off_bit_exact"] = off_exact
             if mixed_receipt is not None:
@@ -498,7 +525,7 @@ if __name__=='__main__':
     try:
         run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed)
     except FloatingPointError as error:
-        if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):raise
+        if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, *CYCLE28_READOUTS, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
                     generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.seed if a.fit_seed is None else a.fit_seed))
 

@@ -11,7 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
-from .shared_displacement import FIELD_RESIDUALS, NeutralFieldResidual, SharedCaptionDisplacement
+from .shared_displacement import CYCLE28_READOUTS, FIELD_RESIDUALS, NeutralFieldResidual, SharedCaptionDisplacement
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -39,7 +39,7 @@ SHARED_FORMAT = "anima-toy-shared-caption-precast-v1"
 SCALAR_FORMAT = "anima-toy-shared-caption-scalar-v1"
 DONOR_FORMAT = "anima-toy-shared-caption-precast-donor-v1"
 PRECAST_FORMAT = "anima-toy-dual-mlp-precast-v1"
-GENERATOR_FORMATS = {**{mode: "anima-toy-"+mode+"-v1" for mode in FIELD_RESIDUALS}, "baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
+GENERATOR_FORMATS = {**{mode: "anima-toy-"+mode+"-v1" for mode in (*FIELD_RESIDUALS, *CYCLE28_READOUTS)}, "baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
@@ -47,6 +47,7 @@ GENERATOR_FORMATS = {**{mode: "anima-toy-"+mode+"-v1" for mode in FIELD_RESIDUAL
                      "dual-precast":PRECAST_FORMAT, "shared-disp-g":SHARED_FORMAT, "shared-disp-donor":DONOR_FORMAT}
 GENERATOR_GEOMETRY = {**{GENERATOR_FORMATS[mode]: dict(V2_ARCHITECTURE, targets=[], field_blend=mode,
                            caption_tokens=4, edit_before_cast=True) for mode in FIELD_RESIDUALS},
+                      **{GENERATOR_FORMATS[mode]: dict(V2_ARCHITECTURE, neutral_readout=mode) for mode in CYCLE28_READOUTS},
                       V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALAR_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared-scalar", caption_tokens=4, edit_before_cast=True),
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
@@ -116,6 +117,8 @@ class ParticleAdapter(nn.Module):
             raise ValueError("No Anima attention targets found")
         modules = dict(transformer.named_modules())
         self.branches = nn.ModuleList([branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+        if generator_variant in CYCLE28_READOUTS:
+            self.neutral_field = NeutralFieldResidual(transformer.config.out_channels, CYCLE28_READOUTS[generator_variant])
         self.caption_residual = None
         if "caption_residual_width" in self.architecture:
             with torch.random.fork_rng(devices=[]):
@@ -172,7 +175,8 @@ class ParticleAdapter(nn.Module):
 class Mixer(RoutedMixer):
     def add(self, name, adapter):
         super().add(name, adapter)
-        if getattr(adapter,"architecture",{}).get("edit_before_cast"):
+        if (getattr(adapter,"architecture",{}).get("edit_before_cast")
+                or getattr(adapter,"architecture",{}).get("neutral_readout")):
             self.uses_input_field = True
         if getattr(adapter,"field_blend",None) is not None and getattr(self,"_blend_hook",None) not in self.handles:
             self._blend_hook = self.transformer.register_forward_hook(self._blend_fields,with_kwargs=True)
@@ -187,6 +191,16 @@ class Mixer(RoutedMixer):
     def input_field(self, caption, model_dtype, predict):
         """Mix dual fields from the caller's original neutral caption before model precision conversion."""
         active = [(self.adapters[k],self.strengths[k]) for k in sorted(self.adapters) if self.strengths.get(k,0.)]
+        readouts = [(a.neutral_field, strength) for a, strength in active if a.architecture.get("neutral_readout")]
+        if readouts:
+            if any(a.field_blend is not None for a, _ in active):
+                raise ValueError("The native-velocity readout requires the projection-based runtime")
+            with self.scales({}), torch.no_grad():
+                neutral = predict(caption)
+            field = predict(caption)
+            for head, strength in readouts:
+                field = field + strength * head(neutral)
+            return field.to(model_dtype).float()
         if not any(getattr(a,"architecture",{}).get("edit_before_cast") for a,_ in active):
             return predict(caption)
         # The shared mixer requires compatible projection targets. Dual field
