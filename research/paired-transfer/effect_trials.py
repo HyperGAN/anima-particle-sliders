@@ -136,7 +136,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=()):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -183,12 +183,17 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
                total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
+        observer=None
+        if observe_ticks:
+            from stock_loss_paths import LossPathObserver
+            observer=LossPathObserver(owner.game,owner.adapter,observe_ticks)
         try:
             if supervised:
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
                 for tick in range(1,steps+1):
                     metrics=owner.update()
+                    if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -216,6 +221,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if observer is not None:result['loss_paths']=observer.rows
             result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
             result['schedule_horizon'] = owner.options['total_steps']
             if supervised:
@@ -237,6 +243,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                 atomic_json(dest,result)
             print('done',recipe,effect,seed,result['score'],flush=True)
         finally:
+            if observer is not None:observer.close()
             owner.close()
 
 if __name__=='__main__':
