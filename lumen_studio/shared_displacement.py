@@ -49,3 +49,26 @@ class SharedCaptionDisplacement(nn.Module):
         gate=self.gate(text).exp().reshape(-1,1,1)
         delta=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*delta,self._field_gain(text)
+
+
+TWO_DIRECTIONS = {"caption-two-directions": "own", "caption-two-directions-donor": "unrelated"}
+
+
+class TwoCaptionDirections(SharedCaptionDisplacement):
+    """Blend two global caption edit directions using the neutral caption."""
+    def __init__(self, mode):
+        if mode not in TWO_DIRECTIONS.values():
+            raise ValueError("Unknown second-direction condition")
+        super().__init__(donor=mode=="unrelated", scalar_gain=True)
+        # Inherit a seeded random direction without changing the critic's constructor RNG.
+        self.key = nn.Parameter(self.gate[0].weight[0].detach().clone())
+        self.extra_direction = nn.Parameter(torch.zeros_like(self.displacement))
+
+    def forward(self, caption, branch, particles):
+        condition = self.conditioner(caption).flatten(1)
+        text = caption.float().flatten(1)
+        key = nn.functional.normalize(self.key, dim=0)
+        mixture = torch.tanh(condition @ key).reshape(-1,1,1)
+        primary = self.displacement + branch(self.query, particles).reshape_as(self.displacement)
+        gate = self.gate(text).exp().reshape(-1,1,1)
+        return gate*(primary + mixture*self.extra_direction), self._field_gain(text)

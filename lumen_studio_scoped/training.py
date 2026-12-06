@@ -15,6 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
+from lumen_studio.shared_displacement import TWO_DIRECTIONS
 from lumen_studio.edit_coordinate_critic import WEIGHTED_SCALARS, EditCoordinateCritic, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
@@ -354,9 +355,10 @@ class FreshTrainer(EngineTrainer):
             "projection-with-quadratic": ("baseline", "shared-disp-g"),
             "caption-with-paired": ("shared-disp-g", "baseline"),
             "caption-scalar-gain": ("shared-scalar", "shared-disp-g"),
+            **{name: (name, "shared-disp-g") for name in TWO_DIRECTIONS},
             **{name: ("shared-scalar", "shared-disp-g") for name in WEIGHTED_SCALARS},
         }
-        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS) else pair_trial
+        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS, *TWO_DIRECTIONS) else pair_trial
         if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
@@ -402,7 +404,9 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in WEIGHTED_SCALARS:
                     geometry.update(site_reduction="half-uniform-half-reference-edit-energy",
                                     reference_alignment=WEIGHTED_SCALARS[pair_trial])
-                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS):
+                if pair_trial in TWO_DIRECTIONS:
+                    geometry.update(caption_directions=2,second_direction_condition=TWO_DIRECTIONS[pair_trial])
+                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS, *TWO_DIRECTIONS):
                     geometry.update(field_gain="one-learned-scalar", spatial_mask=False)
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
@@ -445,8 +449,8 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in crossed_generators:
                     trial_generator, critic_prefix = crossed_generators[pair_trial]
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar") else "baseline").to(runtime.device)
-                if pair_trial == "shared-disp-donor":
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar",*TWO_DIRECTIONS) else "baseline").to(runtime.device)
+                if pair_trial in ("shared-disp-donor","caption-two-directions-donor"):
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.
                     donors = getattr(runtime,"toy_neutral_donors",None)
