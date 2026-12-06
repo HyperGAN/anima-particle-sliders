@@ -250,6 +250,17 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
 def load_for_runtime(runtime, path):
     from particle_io import ParticleNetwork
     from .provenance import checkpoint_identity_accepted
+    from safetensors import safe_open
+    from .response_noise import FORMAT as field_format
+    import json
+    with safe_open(str(path), framework="pt", device="cpu") as f:
+        header = f.metadata() or {}
+        native = json.loads(header.get("anima", "{}"))
+    if native.get("format") == field_format:
+        from .particles import ParticleAdapter
+        adapter = ParticleAdapter.for_export(runtime.transformer, path)
+        adapter.load_export(path, model_identity=runtime.identity)
+        return adapter.to(runtime.device)
     adapter, metadata = ParticleNetwork.load(path)
     if not checkpoint_identity_accepted(metadata["model_identity"], runtime.identity):
         raise ValueError("The adapter belongs to a different Anima runtime")

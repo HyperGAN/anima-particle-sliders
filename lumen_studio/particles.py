@@ -9,6 +9,7 @@ from safetensors.torch import load_file, save_file
 from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
+from . import response_noise
 from .comparison import ARCHITECTURES, V2, WinnerBranch
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
@@ -30,12 +31,23 @@ if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] !
 
 
 class ParticleAdapter(nn.Module):
-    def __init__(self, transformer, *, winner=False):
+    def __init__(self, transformer, *, winner=False, generator_profile=None):
         super().__init__()
         self.architecture = V2_ARCHITECTURE if winner else ARCHITECTURE
         self.format = V2_FORMAT if winner else FORMAT
         branch = WinnerBranch if winner else Branch
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
+        if generator_profile is not None:
+            if generator_profile != response_noise.PROFILE or not winner:
+                raise ValueError("Unknown caption-field generator profile")
+            width = transformer.config.text_embed_dim
+            self.format = response_noise.FORMAT
+            self.architecture = dict(V2_ARCHITECTURE, targets=[], generator=generator_profile,
+                                     caption_bins=response_noise.BINS, caption_width=width, spatial_bins=4)
+            self.names = []
+            self.branches = nn.ModuleList([WinnerBranch(4 * width, 4 * width)])
+            self.spatial = response_noise.SharedCaptionEdit(width)
+            return
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
         if not self.names:
@@ -48,6 +60,8 @@ class ParticleAdapter(nn.Module):
         from safetensors import safe_open
         with safe_open(str(path), framework="pt", device="cpu") as handle:
             meta = json.loads(handle.metadata()["anima"])
+        if meta["format"] == response_noise.FORMAT:
+            return cls(transformer, winner=True, generator_profile=response_noise.PROFILE)
         return cls(transformer, winner=meta["format"] == V2_FORMAT)
 
     def export(self, path, *, model_identity, normalization, manifest_hash, step, ema=None):
@@ -82,6 +96,20 @@ class ParticleAdapter(nn.Module):
 
 
 class Mixer(RoutedMixer):
+    def input_field(self, caption, predict, dtype):
+        active = [(self.adapters[k], strength) for k, strength in self.strengths.items()
+                  if strength and k in self.adapters and hasattr(self.adapters[k], "spatial")]
+        if not active:
+            return predict(caption)
+        caption = caption.to(active[0][0].particles.device)
+        base = predict(caption).detach()
+        field = base.float()
+        for adapter, strength in active:
+            delta, mask = adapter.spatial(caption, base.shape[-2:], adapter.branches[0], adapter.particles)
+            edited = predict(caption.float() + strength * delta)
+            field = field + mask * (edited.float() - base.float())
+        return field.to(dtype).float()
+
     def set_mix(self, mix, energy):
         strengths = normalized_strengths(mix, energy)
         if any(value and name not in self.adapters for name, value in strengths.items()):

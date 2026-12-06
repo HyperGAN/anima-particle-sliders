@@ -39,7 +39,7 @@ def source_record(path):
     return dict(file=path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
 
 
-def source_identity(architecture=None):
+def source_identity(architecture=None, generator_profile=None):
     # verify_core() independently checks the complete installed core.
     from lumen_studio import particles, engine_training, response_binding
     from particle_sliders import backends, engine, lifecycle
@@ -52,6 +52,10 @@ def source_identity(architecture=None):
         from lumen_studio import comparison
         sources["comparison_core"] = verify_comparison_core()
         sources["comparison"] = source_record(comparison.__file__)
+    if generator_profile is not None:
+        from lumen_studio import response_noise, edit_coordinate_critic
+        sources["response_noise"] = source_record(response_noise.__file__)
+        sources["edit_coordinate_critic"] = source_record(edit_coordinate_critic.__file__)
     return sources
 
 
@@ -314,7 +318,7 @@ class FreshTrainer(EngineTrainer):
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
                  prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
-                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute"):
+                 paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute", generator_profile=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
             raise ValueError('explicit fresh|resume|fork mode and new-profile cohort_id required')
@@ -342,12 +346,20 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        self.sources = source_identity(architecture)
+        self.sources = source_identity(architecture, generator_profile)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
         if (type(pair_width) is not int or not 1 <= pair_width <= 512 or pair_coordinates not in ("absolute", "edit")
                 or (paired_spectral_norm is None and (pair_width != 128 or pair_coordinates != "absolute"))):
             raise ValueError("Invalid paired critic settings")
+        if generator_profile is not None:
+            from lumen_studio import response_noise
+            if generator_profile != response_noise.PROFILE or architecture != V2 or paired_spectral_norm is not True:
+                raise ValueError("Spatial transfer requires the paired Anima v2 recipe")
+            if response_scale != 1.:
+                raise ValueError("Native response-noise transfer requires unscaled engine samples")
+            sigma = response_noise.training_edit_rms(cache)
+            self.options.update(generator_profile=generator_profile, sigma=sigma)
         if architecture is None:
             verify_core()
         else:
@@ -362,7 +374,13 @@ class FreshTrainer(EngineTrainer):
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
-                self.options.update(geometry=geometry, critic_width=pair_width)
+                if generator_profile:
+                    channels = cache[0]["positive"].shape[1]
+                    geometry.update(generator="shared-caption-displacement", spatial_mask="independent-sigmoid-4x4",
+                        critic="per-site-quadratic", coordinate_mode="edit-quadratic", hidden_layers=0,
+                        critic_width=channels, training_edit_rms=sigma, feature_scale=math.hypot(sigma,sigma),
+                        response_scale=1., sigma_rule="training-edit-rms")
+                self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -393,8 +411,12 @@ class FreshTrainer(EngineTrainer):
             # Original bank→branches→critic constructor order and host laws stay.
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
-                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2).to(runtime.device)
-                if paired_spectral_norm is not None:
+                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2, generator_profile=generator_profile).to(runtime.device)
+                if generator_profile:
+                    from lumen_studio.edit_coordinate_critic import EditCoordinateCritic
+                    critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
+                        mode="edit-quadratic", edit_rms=sigma, sigma=sigma)
+                elif paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,
                                               coordinates=pair_coordinates)

@@ -6,6 +6,12 @@ BASE = dict(sigma=.15, width=128, coordinates="absolute")
 
 
 def options(receipt=None):
+    if isinstance(receipt, dict) and receipt.get("schema") == "anima-located-transfer-v1":
+        from .response_noise import PROFILE
+        if (receipt.get("recipe") != PROFILE or receipt.get("sigma_rule") != "training-edit-rms"
+                or not re.fullmatch("[a-f0-9]{64}", str(receipt.get("toy_decision_sha256", "")))):
+            raise ValueError("Unrecognized native response-noise configuration")
+        return dict(generator_profile=PROFILE, paired_spectral_norm=True, response_scale=1.)
     recipe = BASE
     if receipt is not None:
         if (not isinstance(receipt, dict) or receipt.get("schema") != "anima-paired-challenger-v1"
