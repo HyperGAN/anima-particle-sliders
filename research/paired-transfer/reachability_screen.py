@@ -32,6 +32,20 @@ def launch_fit(command, gpu, env, log):
     if not reserve:
         subprocess.run(command, check=True, **options)
         return
+    max_fits = int(env.get("ANIMA_TOY_MAX_ACTIVE_FITS", "0"))
+    def active_toy_fits():
+        pids = subprocess.check_output(["nvidia-smi", "-i", str(gpu), "--query-compute-apps=pid",
+                                         "--format=csv,noheader,nounits"], text=True).split()
+        count = 0
+        for pid in pids:
+            try:
+                args = (Path("/proc") / pid / "cmdline").read_bytes().split(b"\0")
+            except (FileNotFoundError, PermissionError):
+                continue
+            if any(arg.endswith(b"/research/paired-transfer/effect_trials.py") for arg in args):
+                count += 1
+        return count
+
     # Allow the second card to start while a native worker holds memory on the first.
     # Serialize process admissions on each card until CUDA accounts for the new worker.
     lock_dir = Path(os.environ["XDG_RUNTIME_DIR"]) / 'anima-toy-admission'
@@ -44,7 +58,8 @@ def launch_fit(command, gpu, env, log):
             with open('/proc/meminfo') as memory:
                 available_kib = next(int(line.split()[1]) for line in memory if line.startswith('MemAvailable:'))
             if free >= int(reserve) + 450 and available_kib >= 20*1024*1024:
-                break
+                if not max_fits or active_toy_fits() < max_fits:
+                    break
             time.sleep(4)
         child = subprocess.Popen(command, **options)
         while child.poll() is None:
