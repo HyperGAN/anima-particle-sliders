@@ -90,8 +90,15 @@ class TurboRuntime:
             raise ValueError("Anima image latents must retain the singleton time axis")
         t = torch.as_tensor(timestep, device=self.device).reshape(-1).expand(latent.shape[0])
         t = t.to(self.dtype) / self.pipe.scheduler.config.num_train_timesteps
-        def field(text):
-            return self.transformer(hidden_states=latent.to(self.dtype), timestep=t,
+        def field(text, *, copies=1):
+            x = latent.to(self.dtype)
+            steps = t
+            if copies != 1:
+                if len(text) != copies * len(x):
+                    raise ValueError("Each caption perturbation needs the same batch of native latents")
+                x = x.repeat(copies, 1, 1, 1, 1)
+                steps = t.repeat(copies)
+            return self.transformer(hidden_states=x, timestep=steps,
                 encoder_hidden_states=text.to(device=self.device,dtype=self.dtype),
                 padding_mask=torch.zeros(1,1,latent.shape[-2]*self.scale,latent.shape[-1]*self.scale,
                                          device=self.device,dtype=self.dtype),return_dict=False)[0].float()

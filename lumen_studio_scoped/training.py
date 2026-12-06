@@ -15,6 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
+from lumen_studio.tangent_basis import MODES as TANGENT_TRIALS
 from lumen_studio.edit_coordinate_critic import EditCoordinateCritic, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
@@ -349,7 +350,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS) or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*TANGENT_TRIALS) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if pair_trial in EDIT_CRITICS:
@@ -393,6 +394,9 @@ class FreshTrainer(EngineTrainer):
                                     sample_normalization='all training field pairs')
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
+                if pair_trial in TANGENT_TRIALS:
+                    geometry.update(tangent_directions=4, tangent_dose=.5, response_basis="neutral-caption",
+                                    tied_sites=pair_trial=="tangent-tied", reference_head="aligned")
                 if pair_trial != "baseline":
                     geometry["pair_trial"] = pair_trial
                 self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
@@ -430,7 +434,7 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in ("shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS):
                     trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor",*TANGENT_TRIALS) else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.
@@ -450,7 +454,8 @@ class FreshTrainer(EngineTrainer):
                                               coordinates=pair_coordinates, spatial=pair_trial == "spatial",
                                               shuffle_neutral=pair_trial == "shuffle",
                                               reference_head={"dual-bilinear":"aligned","dual-bilinear-null":"shuffled",
-                                                              "shared-bilinear":"aligned","shared-bilinear-null":"shuffled"}.get(pair_trial),
+                                                              "shared-bilinear":"aligned","shared-bilinear-null":"shuffled",
+                                                              **dict.fromkeys(TANGENT_TRIALS,"aligned")}.get(pair_trial),
                                               time_mode={"time":"aligned","time-shuffle":"shuffled"}.get(pair_trial))
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
