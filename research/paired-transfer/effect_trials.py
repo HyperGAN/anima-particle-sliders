@@ -142,8 +142,10 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,noise_factor=1.):
     start=time.monotonic()
+    if noise_factor not in (.5, 1., 2.) or (noise_factor != 1. and recipe != SCALAR_GAIN):
+        raise ValueError("Relative-noise comparisons require the single-gain caption model")
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
     if recipe=="shared-disp-donor":
@@ -193,6 +195,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             sigma = training_rms if recipe == "qkvo-native-noise" else FIXED_LOW
         if recipe in (*CROSSED, SCALAR_GAIN):
             sigma = response_units.train_rms(cache)
+            if recipe == SCALAR_GAIN:
+                sigma *= noise_factor
         if recipe in response_units.ARMS:
             units = response_units.settings(recipe, response_units.train_rms(cache))
             trial, sigma, response_scale = units["critic"], units["sigma"], units["response_scale"]
@@ -275,6 +279,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
             if factor_initial is not None:
                 result["factor_initial"] = factor_initial
+            if recipe == SCALAR_GAIN and noise_factor != 1.:
+                result["noise_factor"] = noise_factor
             if recipe in MASK_FREE:
                 result["mask_free"]=dict(projection_targets=owner.adapter.names,training_edit_rms=training_rms,
                                          sigma=owner.game.sigma,response_scale=owner.game.response_scale)
@@ -318,15 +324,16 @@ if __name__=='__main__':
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument('--noise-factor',type=float,choices=(.5,1.,2.),default=1.)
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor,noise_factor=a.noise_factor):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor,noise_factor=a.noise_factor)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1))
+                    generator_rate_factor=a.generator_rate_factor or 1,noise_factor=a.noise_factor))
 
