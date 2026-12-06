@@ -30,7 +30,7 @@ def checked(path, seed, effect, arm, family, times, steps=448):
     return row
 
 
-def run_fit(path, seed, effect, arm, family, gpu, steps):
+def run_fit(path, seed, effect, arm, family, gpu, steps, *, teacher_mixture="all-full"):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.with_suffix(".diverged.json").exists():
         return
@@ -39,6 +39,8 @@ def run_fit(path, seed, effect, arm, family, gpu, steps):
                "--recipe", "baseline" if arm==BASE else SCALAR_GAIN, "--steps", str(steps),
                "--training-scenes", "16", "--trajectory-schedule", "studio10", "--extended", "--located",
                "--output", str(path)]
+    if teacher_mixture != "all-full":
+        command += ["--teacher-mixture",teacher_mixture]
     if arm != BASE:
         command += ["--generator-rate-factor", "2" if arm==TWO else "4"]
     with path.with_suffix(".log").open("a") as log:

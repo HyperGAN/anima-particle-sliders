@@ -18,6 +18,8 @@ CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
 import response_units
 
+from partial_teachers import MIXTURES, apply as mix_teachers
+
 SCALAR_GAIN = "caption-scalar-gain"
 SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS)
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
@@ -190,7 +192,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",fit_seed=None):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64,trajectory_schedule="legacy4",fit_seed=None,teacher_mixture="all-full"):
     start=time.monotonic()
     if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", *SCALAR_TRIALS)):
         raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
@@ -203,6 +205,11 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         _,rt.toy_neutral_donors,_,_=scenes(seed+910000,64,rt.device)
     train,cal,test=(Scenes.make(seed+offset,n,rt.device,effect) for offset,n in ((10000,64),(20000,64),(30000,128)))
     scale,reference,actual=train_scale(rt,train,effect)
+    mixture = None
+    if teacher_mixture != "all-full":
+        if training_scenes != 16 or effect not in ("constant","quadrant"):
+            raise ValueError("Unregistered exposure for partial teachers")
+        train, mixture = mix_teachers(train,seed,teacher_mixture)
     # Materialize both held-out target panels before the first optimizer step.
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
@@ -334,6 +341,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if mixture is not None:
+                result["teacher_mixture"] = mixture
             if effect in FIELD_EFFECTS:
                 result["teacher_field_effect"] = dict(effect=effect, destination_channel=0,
                     source_channel=1 if effect=="field-shear" else None,
@@ -395,15 +404,16 @@ if __name__=='__main__':
     p.add_argument('--located',action='store_true')
     p.add_argument("--training-scenes", type=int, choices=(16,64), default=64)
     p.add_argument("--trajectory-schedule", choices=("legacy4", "studio10"), default="legacy4")
+    p.add_argument("--teacher-mixture",choices=("all-full", *MIXTURES), default="all-full")
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed, teacher_mixture=a.teacher_mixture):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.fit_seed, teacher_mixture=a.teacher_mixture)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, *SCALAR_TRIALS, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.seed if a.fit_seed is None else a.fit_seed))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes, trajectory_schedule=a.trajectory_schedule, fit_seed=a.seed if a.fit_seed is None else a.fit_seed, teacher_mixture=a.teacher_mixture))
 

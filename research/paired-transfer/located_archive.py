@@ -27,13 +27,15 @@ def permutation_response(rt, data, scale, strength):
                 teacher_rms=teacher, permuted_token_order=[0,3,2,1])
 
 
-def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None, backbone="toy-random-cosmos-one-block", training_scenes=64, trajectory_schedule="legacy4", fit_seed=None):
+def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None, backbone="toy-random-cosmos-one-block", training_scenes=64, trajectory_schedule="legacy4", fit_seed=None, teacher_mixture="all-full"):
     folder = dest.with_suffix('.weights')
     if not folder.is_dir():
         return False
     result = json.loads((folder/'result.json').read_text())
     if (result['recipe'],result['effect'],result['seed'],result['steps']) != (recipe,effect,seed,steps):
         raise ValueError('Archived run identity differs')
+    if result.get("teacher_mixture",{}).get("mode","all-full") != teacher_mixture:
+        raise ValueError("Archived training teachers differ from the requested mixture")
     if result.get("generator_rate_factor", 1) != (generator_rate_factor or 1):
         raise ValueError("Archived generator learning rate differs")
     if result.get("fit_seed", seed) != (seed if fit_seed is None else fit_seed):
