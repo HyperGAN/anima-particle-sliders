@@ -15,6 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
+from lumen_studio.edit_coordinate_critic import EditCoordinateCritic, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
@@ -348,9 +349,12 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
+        if pair_trial in EDIT_CRITICS:
+            from lumen_studio import edit_coordinate_critic
+            self.sources["edit_coordinate_critic"] = source_record(edit_coordinate_critic.__file__)
         if pair_trial in ("shared-relation","shared-relation-null"):
             from lumen_studio import pair_relation
             self.sources["pair_relation"] = source_record(pair_relation.__file__)
@@ -373,11 +377,25 @@ class FreshTrainer(EngineTrainer):
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
                 if pair_trial in ("shared-relation","shared-relation-null"):
                     geometry.update(critic="learned-pair-relation",relation_features=["signed","absolute","reference"])
+                if pair_trial in EDIT_CRITICS:
+                    energy, elements = 0., 0
+                    for idx in range(len(cache)):
+                        row = cache[idx]
+                        difference = row['positive'].double() - row['neutral'].double()
+                        energy += difference.square().sum().item()
+                        elements += difference.numel()
+                    if not elements or energy <= 0:
+                        raise ValueError('The edit-coordinate training cache needs a nonzero observed edit')
+                    edit_rms = math.sqrt(energy/elements)
+                    geometry.update(critic='per-site-quadratic', coordinate_mode=pair_trial, hidden_layers=0,
+                                    critic_width=difference.shape[1], training_edit_rms=edit_rms,
+                                    feature_scale=math.hypot(edit_rms,sigma*response_scale),
+                                    sample_normalization='all training field pairs')
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
                 if pair_trial != "baseline":
                     geometry["pair_trial"] = pair_trial
-                self.options.update(geometry=geometry, critic_width=pair_width)
+                self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
             if (packet['cohort_id'] != cohort_id or packet['options'] != self.options
@@ -409,7 +427,7 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 trial_generator = "dual-spatial" if pair_trial in ("dual-bilinear","dual-bilinear-null") else pair_trial
-                if pair_trial in ("shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null"):
+                if pair_trial in ("shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS):
                     trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
                                                generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
@@ -420,7 +438,10 @@ class FreshTrainer(EngineTrainer):
                     if not isinstance(donors,torch.Tensor) or donors.shape != (64,4,16) or not torch.isfinite(donors).all():
                         raise ValueError("The toy donor control requires 64 frozen independent neutral captions")
                     self.adapter.field_blend.donors.copy_(donors.detach())
-                if pair_trial in ("shared-relation","shared-relation-null"):
+                if pair_trial in EDIT_CRITICS:
+                    critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
+                                                 mode=pair_trial, edit_rms=edit_rms, sigma=sigma)
+                elif pair_trial in ("shared-relation","shared-relation-null"):
                     critic = LearnedPairRelation(self.responses.response_shape[1],response_scale,width=pair_width,
                                                  shuffled=pair_trial=="shared-relation-null")
                 elif paired_spectral_norm is not None:
