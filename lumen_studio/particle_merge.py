@@ -1,5 +1,6 @@
 """Anima block-union fitting on native diffusion trajectories."""
 from copy import deepcopy
+import json
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,10 +10,11 @@ from torch import nn
 from safetensors.torch import save_file
 
 from .contracts import canonical
-from .particles import ARCHITECTURE
+from .particles import ARCHITECTURE, V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch
 from .checkpoint_validation import validated_tensor_state
 
 FORMAT = "anima-turbo-routed-particle-union-v3"
+V2_UNION_FORMAT = "anima-turbo-routed-particle-union-v4"
 
 
 class MergedAdapter(nn.Module):
@@ -25,21 +27,23 @@ class MergedAdapter(nn.Module):
 
 def from_state(state, meta):
     from particle_slider_merging import Budget, CompactBlock, CompactBranch
-    from .particles import Branch
+    arch = V2_ARCHITECTURE if meta["format"] == V2_UNION_FORMAT else ARCHITECTURE
+    rank = arch["rank"]
     n = meta["blocks"]
     budget = Budget.for_count(n, meta["profile"])
-    if meta["architecture"] != ARCHITECTURE or meta["alpha"] not in (0.5, 0.75, 1., 1.25, 1.5):
+    if meta["architecture"] != arch or meta["alpha"] not in (0.5, 0.75, 1., 1.25, 1.5):
         raise ValueError("Invalid Anima union architecture or alpha")
     branches = []
     for i in range(len(meta["targets"])):
         prefix = f"branches.{i}."
         inputs = state[prefix + "blocks.0.down.weight"].shape[1]
         outputs, k = state[prefix + "up.weight"].shape
-        if max(inputs, outputs) > 8192 or k != min(budget.up, outputs, 8*n):
+        if max(inputs, outputs) > 8192 or k != min(budget.up, outputs, rank*n):
             raise ValueError("Invalid union dimensions")
-        router = Branch(8, 8).routed.router
-        blocks = [CompactBlock(inputs, 8, 4, deepcopy(router), budget) for _ in range(n)]
-        branches.append(CompactBranch(blocks, outputs, 8, k))
+        branch_type = WinnerBranch if arch == V2_ARCHITECTURE else Branch
+        router = branch_type(rank, rank).routed.router
+        blocks = [CompactBlock(inputs, rank, 4, deepcopy(router), budget) for _ in range(n)]
+        branches.append(CompactBranch(blocks, outputs, rank, k))
     net = MergedAdapter(meta["targets"], torch.empty(budget.particles, 4), branches)
     if any(v.dtype != torch.float16 for v in state.values()):
         raise ValueError("Expected FP16 union storage")
@@ -115,6 +119,38 @@ def expand_hidden(net, rank):
     return wide.requires_grad_(False)
 
 
+@torch.no_grad()
+def pad_branch(branch, rank):
+    """Embed a legacy routed branch in rank-16 coordinates for the shared solver."""
+    # Its teacher is still the original signed rack. Copy its old rank coordinates
+    # and leave the extra coordinates identically zero.
+    old = branch.down.out_features
+    def pad_input(layer, extra_at):
+        padded = nn.Linear(layer.in_features + rank - old, layer.out_features).to(layer.weight)
+        padded.weight.zero_()
+        padded.weight[:, :extra_at].copy_(layer.weight[:, :extra_at])
+        padded.weight[:, extra_at + rank - old:].copy_(layer.weight[:, extra_at:])
+        padded.bias.copy_(layer.bias)
+        return padded
+
+    result = deepcopy(branch)
+    result.down = nn.Linear(branch.down.in_features, rank, bias=False).to(branch.down.weight)
+    result.down.weight.zero_()
+    result.down.weight[:old].copy_(branch.down.weight)
+    result.up = nn.Linear(rank, branch.up.out_features, bias=False).to(branch.up.weight)
+    result.up.weight.zero_()
+    result.up.weight[:, :old].copy_(branch.up.weight)
+    result.routed.router[0] = pad_input(branch.routed.router[0], old)
+    result.routed.net[0] = pad_input(branch.routed.net[0], old)
+    end = branch.routed.net[-1]
+    result.routed.net[-1] = nn.Linear(end.in_features, rank).to(end.weight)
+    result.routed.net[-1].weight.zero_()
+    result.routed.net[-1].bias.zero_()
+    result.routed.net[-1].weight[:old].copy_(end.weight)
+    result.routed.net[-1].bias[:old].copy_(end.bias)
+    return result.eval().requires_grad_(False)
+
+
 def apply_merge_alpha(packed, alpha):
     """Scale the serialized projection factors at their actual storage precision."""
     scaled = dict(packed)
@@ -137,13 +173,13 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
         if isinstance(source, MergedAdapter):
             # Convert the already fitted factors to ordinary routed blocks for
             # the new teacher. No original checkpoint files are needed.
-            from .particles import Branch
             for j in range(len(source.branches[0].blocks)):
                 branches = []
                 for merged in source.branches:
                     part = merged.blocks[j]
                     rank = part.expand.out_features
-                    native = Branch(part.down.in_features, merged.up.out_features).to(runtime.device)
+                    branch_type = WinnerBranch if rank == V2_ARCHITECTURE["rank"] else Branch
+                    native = branch_type(part.down.in_features, merged.up.out_features).to(runtime.device)
                     with torch.no_grad():
                         native.down.weight.copy_(part.expand.weight @ part.down.weight)
                         native.up.weight.copy_(merged.up.weight @ merged.reduce.weight[:, j*rank:(j+1)*rank])
@@ -156,6 +192,13 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
             adapters.append(source)
             scales.append(strengths[key] * getattr(source, "source_gain", 1.))
     names = adapters[0].names
+    if not names or any(a.names != names for a in adapters):
+        raise ValueError("Anima unions require matching native attention projections")
+    rank = max(a.branches[0].down.out_features for a in adapters)
+    for index, adapter in enumerate(adapters):
+        if adapter.branches[0].down.out_features < rank:
+            adapters[index] = MergedAdapter(names, adapter.particles,
+                                             [pad_branch(branch, rank) for branch in adapter.branches])
     Budget.for_count(len(adapters))
     clouds = [a.particles.detach() for a in adapters]
     progress(1, "Collecting activation probes from the slider rack")
@@ -197,7 +240,9 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
     with torch.no_grad():
         for branch in branches:
             branch.up.weight.mul_(alpha)
-    metadata = dict(format=FORMAT, architecture=ARCHITECTURE, targets=names,
+    winner = rank == V2_ARCHITECTURE["rank"]
+    metadata = dict(format=V2_UNION_FORMAT if winner else FORMAT,
+                    architecture=V2_ARCHITECTURE if winner else ARCHITECTURE, targets=names,
                     model_identity=runtime.identity, blocks=len(adapters), alpha=alpha, profile=profile,
                     merge_scores=scores, source_strengths=scales)
     packed = {k: v.half().contiguous() for k, v in net.state_dict().items()}
@@ -247,12 +292,21 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
     return scores, teacher
 
 
+def rack_identity_accepted(metadata, current):
+    from .provenance import ROOT, checkpoint_identity_accepted
+
+    source = metadata["model_identity"]
+    if checkpoint_identity_accepted(source, current):
+        return True
+    profiles = json.loads((ROOT / "configs/anima/rack-inference-profiles.json").read_text())["profiles"]
+    return any(row["source"] == source and row["current"] == current and row["format"] == metadata["format"]
+               for row in profiles)
+
+
 def load_for_runtime(runtime, path):
     from particle_io import ParticleNetwork
-    from .provenance import checkpoint_identity_accepted
     from safetensors import safe_open
     from .response_noise import FORMAT as field_format, SCALAR_FORMAT
-    import json
     with safe_open(str(path), framework="pt", device="cpu") as f:
         header = f.metadata() or {}
         native = json.loads(header.get("anima", "{}"))
@@ -262,13 +316,15 @@ def load_for_runtime(runtime, path):
         adapter.load_export(path, model_identity=runtime.identity)
         return adapter.to(runtime.device)
     adapter, metadata = ParticleNetwork.load(path)
-    if not checkpoint_identity_accepted(metadata["model_identity"], runtime.identity):
+    if not rack_identity_accepted(metadata, runtime.identity):
         raise ValueError("The adapter belongs to a different Anima runtime")
     modules = dict(runtime.transformer.named_modules())
     for name, branch in zip(adapter.names, adapter.branches, strict=True):
         down = branch.blocks[0].down if hasattr(branch, "blocks") else branch.down
         if tuple(modules[name].weight.shape) != (branch.up.out_features, down.in_features):
             raise ValueError("Adapter projection dimensions differ from the transformer")
-    if "network_alpha" in metadata:
+    if metadata["format"] == V2_FORMAT:
+        adapter.source_gain = V2_ARCHITECTURE["alpha"] / V2_ARCHITECTURE["rank"]
+    elif "network_alpha" in metadata:
         adapter.source_gain = metadata["network_alpha"] / ARCHITECTURE["rank"]
     return adapter.to(runtime.device)

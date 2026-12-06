@@ -20,7 +20,7 @@ def test_finished_image_alpha_is_baked_into_the_saved_merge(tmp_path, monkeypatc
     class Mixer:
         def __init__(self):
             self.adapters = {name: SimpleNamespace(names=["projection"],
-                              branches=[object()], particles=torch.zeros(1, 4)) for name in ("a", "b")}
+                              branches=[SimpleNamespace(down=nn.Linear(8, 8))], particles=torch.zeros(1, 4)) for name in ("a", "b")}
             self.strengths = {}
 
         def add(self, key, adapter):

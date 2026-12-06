@@ -60,10 +60,12 @@ class ParticleNetwork(nn.Module):
             from .lumen_studio import particle_merge
         except ImportError:
             from lumen_studio import particle_merge
-        merged = metadata['format'] == particle_merge.FORMAT
+        merged = metadata['format'] in (particle_merge.FORMAT, particle_merge.V2_UNION_FORMAT)
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
+        winner = metadata["format"] in (V2_FORMAT, particle_merge.V2_UNION_FORMAT)
+        expected_arch = SINGLE_ARCH if single else V2_ARCHITECTURE if winner else ARCHITECTURE
         if (not merged and metadata['format'] not in (FORMAT,V2_FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-                or metadata['architecture']!=(SINGLE_ARCH if single else V2_ARCHITECTURE if metadata['format'] == V2_FORMAT else ARCHITECTURE)):
+                or metadata['architecture'] != expected_arch):
             raise ValueError('Expected a native Anima particle adapter')
         model = metadata['model_identity']['model']
         names = metadata['targets']
