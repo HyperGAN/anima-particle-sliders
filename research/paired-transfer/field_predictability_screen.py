@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import torch
 
 from caption_layout_transfer import COSMOS, FAMILIES, SEEDS, UNET, check, files
-from effect_trials import FIELD_EFFECTS, MIXED_FIELDS, Scenes, bind_mixed_teacher, train_scale
+from effect_trials import CURVED_FIELDS, FIELD_EFFECTS, MIXED_FIELDS, Scenes, bind_curved_teacher, bind_mixed_teacher, train_scale
 from field_predictability import choose
 from field_teacher_transfer import ARMS, checked as checked_field
 from located_score import PROTOCOL
@@ -32,6 +32,8 @@ def assignment(seed,effect,family, *, diagnostic=None):
         train=Scenes.make(seed+10000,64,model.device,effect)
         if effect in MIXED_FIELDS:
             (train,),_=bind_mixed_teacher(model,train)
+        if effect in CURVED_FIELDS:
+            (train,),_=bind_curved_teacher(model,train)
         scale,_,_=train_scale(model,train,effect)
         with TemporaryDirectory() as name:
             folder=Path(name)
