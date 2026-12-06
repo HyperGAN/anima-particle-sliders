@@ -434,6 +434,8 @@ class FreshTrainer(EngineTrainer):
                     trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
                                                generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor",*coordinate_gate.ALL_MODES) else "baseline").to(runtime.device)
+                if pair_trial == coordinate_gate.CONJUNCTION_PERMUTED:
+                    self.adapter.field_blend.configure_site_order(seed)
                 if pair_trial in ("shared-disp-donor","factor-donor","factor-split-donor","factor-linear-donor"):
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.

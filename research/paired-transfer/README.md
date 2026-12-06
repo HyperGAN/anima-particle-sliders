@@ -38,3 +38,13 @@ Run the paired incumbent and the finalist through the sliders.ntcai.xyz Studio t
 The primary real measure is **effect gain** in points. Subtract each held-out image's OFF effect rating from its ON rating, take the mean across scenes in the ranking and confirmation panels, then multiply by 100. Each scene must have both ratings in both arms. Report each slider separately and weight sliders equally when reporting an overall mean. Scene match, image structure and Studio release qualification remain visible alongside effect gain. The native endpoint measures OFF to the selected strength. The toy additionally measures the midpoint.
 
 In the original Bad Intent trial, paired cycle28 gained 70.17 points and gmix gained 63.33 across the six held-out scenes. Paired led on all six at the strengths Studio selected (2.37 and 1.59 respectively). On the three calibration scenes gmix gave a stronger mean effect at each of the eleven common numeric strengths. A tuned endpoint win and gain per unit of knob travel are distinct measurements.
+
+### Row and column intersection
+
+`conjunction_screen.py OUTPUT VALIDATION FEATURE_REPLAY` trains three matched 1024-update quadrant
+fits per development backbone. The treatment multiplies the two row and column sigmoid activations.
+The additive control applies a sigmoid to their sum. Both heads have the same eight affine outputs,
+initial parameter draws, caption edit path and trainable field amplitude. The third arm applies a
+seeded derangement of all sixteen cells after the product. The product and sum agree at zero logits
+and have the same local derivative there. Only the terminal score counts. A qualifying screen
+triggers matched training across all three toy effects on five untouched backbones.
