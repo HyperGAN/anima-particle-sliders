@@ -137,7 +137,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,caption_basis=None):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -185,6 +185,11 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                pair_trial=trial,sigma=.03 if recipe in GATE_MODES else .15,seed=seed,preset='unified_v17',batch_size=8 if recipe in GATE_MODES else 2,response_scale=1.,
                total_steps=max(1024,steps),lr=.003 if recipe in GATE_MODES else .00075,d_lr_mult=3. if recipe in GATE_MODES else 12.,prior_lr_mult=10. if recipe in GATE_MODES else 40.,ema_decay=None,native_admission=admit)
         try:
+            from lumen_studio.coordinate_gate import CAPTION_MAPS
+            caption_probe = None
+            if recipe in CAPTION_MAPS:
+                from conditioned_caption_probe import CaptionProbe
+                caption_probe = CaptionProbe(owner, rt, test, scale, seed, CAPTION_MAPS[recipe], caption_basis)
             if supervised:
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
@@ -195,6 +200,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                         raise FloatingPointError(f"Native update {tick}: {error}") from error
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
+                    if caption_probe is not None:
+                        caption_probe.observe(tick)
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             predictions={}
             gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
@@ -220,6 +227,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if caption_probe is not None:
+                result["caption_probe"] = caption_probe.report()
             if recipe in GATE_MODES:
                 support=owner.adapter.field_blend.weights().detach()
                 result['coordinate_gate']=dict(nonzero=int((support>0).sum()),weights=support.cpu().tolist(),batch=owner.game.batch_size,row_exposures=metrics['g_row_exposures'])
@@ -257,13 +266,14 @@ if __name__=='__main__':
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
     p.add_argument('--record-divergence',action='store_true')
+    p.add_argument('--caption-basis', type=Path)
     a=p.parse_args()
     if a.located:
         from located_archive import recover
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,a.caption_basis)
     except FloatingPointError as error:
         if not a.record_divergence:raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(recipe=a.recipe,effect=a.effect,seed=a.seed,requested_steps=a.steps,reason=str(error)))

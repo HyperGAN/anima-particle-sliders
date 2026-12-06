@@ -9,7 +9,9 @@ SPLIT, REVERSE, SPLIT_DONOR = "factor-split", "factor-reverse", "factor-split-do
 LINEAR_DONOR = "factor-linear-donor"
 SIMPLEX_MIX = "simplex-mix"
 UNIFORM_MIX = "simplex-uniform"
-MIX_MODES = (SIMPLEX_MIX, UNIFORM_MIX)
+CAPTION_MAPS = {f"caption-{kind}": kind for kind in ("identity", "neutral", "misoriented", "diagonal")}
+SOFTMAX_MODES = (SIMPLEX_MIX, *CAPTION_MAPS)
+MIX_MODES = (*SOFTMAX_MODES, UNIFORM_MIX)
 ALL_MODES = (*MODES, SPLIT, REVERSE, SPLIT_DONOR, LINEAR_DONOR, *MIX_MODES)
 FORMATS={name:f'anima-toy-neutral-{name}-v1' for name in ALL_MODES}
 
@@ -42,7 +44,7 @@ class CoordinateGate(nn.Module):
             # The stock engine requires every registered generator parameter to affect the response.
             # Constructing the common head above preserves the matched initialization sequence.
             del self.mask
-        elif mode == SIMPLEX_MIX:
+        elif mode in SOFTMAX_MODES:
             # Start with identical, flat masks and keep the base generator's RNG sequence.
             nn.init.zeros_(self.mask.weight)
             self.mixture_weight = nn.Parameter(torch.zeros(64))
@@ -50,6 +52,17 @@ class CoordinateGate(nn.Module):
             self.temperature_logit = nn.Parameter(torch.tensor(-2.))
         else:
             self.log_amplitude=nn.Parameter(torch.zeros(()))
+
+        if mode in CAPTION_MAPS:
+            self.register_buffer("caption_map", torch.eye(64))
+            self.register_buffer("edit_anchor", self.displacement.detach().clone())
+
+    def shared_edit(self, branch, particles):
+        residual = branch(self.query, particles).reshape_as(self.displacement)
+        if self.mode in CAPTION_MAPS:
+            relative = (self.displacement - self.edit_anchor) + residual
+            return self.edit_anchor + (self.caption_map @ relative.flatten()).reshape_as(relative)
+        return self.displacement + residual
 
     def spatial_allocation(self, logits, neutral):
         if self.mode == UNIFORM_MIX:
@@ -86,10 +99,10 @@ class CoordinateGate(nn.Module):
         else:
             row, column = self.mask(mask_features).chunk(2, dim=1)
             logits = row.unsqueeze(2) + column.unsqueeze(1)
-            if self.mode == SIMPLEX_MIX:
+            if self.mode in SOFTMAX_MODES:
                 mask = self.spatial_allocation(logits, x)
             else:
                 mask = self.log_amplitude.exp() * logits.sigmoid()
         gate=(2*(self.gate(gain_features)/2).tanh()).exp().reshape(-1,1,1)
-        edit=self.displacement+branch(self.query,particles).reshape(4,16)
+        edit=self.shared_edit(branch,particles)
         return gate*edit,mask.reshape(-1,1,1,4,4)
