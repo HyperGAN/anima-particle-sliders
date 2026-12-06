@@ -15,7 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
-from lumen_studio.edit_coordinate_critic import WEIGHTED_SCALARS, EditCoordinateCritic, MODES as EDIT_CRITICS
+from lumen_studio.edit_coordinate_critic import PAIR_SCALARS, WEIGHTED_SCALARS, EditCoordinateCritic, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
@@ -354,9 +354,9 @@ class FreshTrainer(EngineTrainer):
             "projection-with-quadratic": ("baseline", "shared-disp-g"),
             "caption-with-paired": ("shared-disp-g", "baseline"),
             "caption-scalar-gain": ("shared-scalar", "shared-disp-g"),
-            **{name: ("shared-scalar", "shared-disp-g") for name in WEIGHTED_SCALARS},
+            **{name: ("shared-scalar", "shared-disp-g") for name in (*WEIGHTED_SCALARS,*PAIR_SCALARS)},
         }
-        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS) else pair_trial
+        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", *WEIGHTED_SCALARS, *PAIR_SCALARS) else pair_trial
         if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
@@ -385,16 +385,23 @@ class FreshTrainer(EngineTrainer):
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
                 if pair_trial in ("shared-relation","shared-relation-null"):
                     geometry.update(critic="learned-pair-relation",relation_features=["signed","absolute","reference"])
+                neutral_rms = None
                 if quadratic_mode in EDIT_CRITICS:
+                    wants_neutral = pair_trial in PAIR_SCALARS and PAIR_SCALARS[pair_trial][0] == "neutral"
+                    neutral_energy = 0.
                     energy, elements = 0., 0
                     for idx in range(len(cache)):
                         row = cache[idx]
                         difference = row['positive'].double() - row['neutral'].double()
                         energy += difference.square().sum().item()
+                        if wants_neutral:
+                            neutral_energy += row["neutral"].double().square().sum().item()
                         elements += difference.numel()
                     if not elements or energy <= 0:
                         raise ValueError('The edit-coordinate training cache needs a nonzero observed edit')
                     edit_rms = math.sqrt(energy/elements)
+                    if wants_neutral:
+                        neutral_rms = math.sqrt(neutral_energy/elements)
                     geometry.update(critic='per-site-quadratic', coordinate_mode=quadratic_mode, hidden_layers=0,
                                     critic_width=difference.shape[1], training_edit_rms=edit_rms,
                                     feature_scale=math.hypot(edit_rms,sigma*response_scale),
@@ -402,7 +409,10 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in WEIGHTED_SCALARS:
                     geometry.update(site_reduction="half-uniform-half-reference-edit-energy",
                                     reference_alignment=WEIGHTED_SCALARS[pair_trial])
-                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS):
+                if pair_trial in PAIR_SCALARS:
+                    context_name, subtract = PAIR_SCALARS[pair_trial]
+                    geometry.update(quadratic_context=context_name, subtract_reference=subtract, training_neutral_rms=neutral_rms)
+                if pair_trial in ("caption-scalar-gain", *WEIGHTED_SCALARS, *PAIR_SCALARS):
                     geometry.update(field_gain="one-learned-scalar", spatial_mask=False)
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
@@ -461,7 +471,8 @@ class FreshTrainer(EngineTrainer):
                 if quadratic_mode in EDIT_CRITICS:
                     critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
                                                  mode=quadratic_mode, edit_rms=edit_rms, sigma=sigma,
-                                                 weighting=WEIGHTED_SCALARS.get(pair_trial))
+                                                 weighting=WEIGHTED_SCALARS.get(pair_trial),
+                                               pair_variant=pair_trial if pair_trial in PAIR_SCALARS else None,neutral_rms=neutral_rms)
                 elif pair_trial in ("shared-relation","shared-relation-null"):
                     critic = LearnedPairRelation(self.responses.response_shape[1],response_scale,width=pair_width,
                                                  shuffled=pair_trial=="shared-relation-null")
