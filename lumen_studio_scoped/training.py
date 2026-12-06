@@ -16,6 +16,7 @@ from safetensors.torch import load_file
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
+from lumen_studio.particles import PROBE_MODES
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.core_source import verify_core, verify_comparison_core
 from lumen_studio.learning_rates import recipe_learning_rates
@@ -347,9 +348,12 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null",*PROBE_MODES) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
+        if pair_trial in PROBE_MODES:
+            from lumen_studio import sparse_probes
+            self.sources['sparse_probes']=source_record(sparse_probes.__file__)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
         if (type(pair_width) is not int or not 1 <= pair_width <= 512 or pair_coordinates not in ("absolute", "edit")
@@ -406,7 +410,7 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in ("shared-bilinear","shared-bilinear-null"):
                     trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor",*PROBE_MODES) else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.
@@ -420,7 +424,7 @@ class FreshTrainer(EngineTrainer):
                                               coordinates=pair_coordinates, spatial=pair_trial == "spatial",
                                               shuffle_neutral=pair_trial == "shuffle",
                                               reference_head={"dual-bilinear":"aligned","dual-bilinear-null":"shuffled",
-                                                              "shared-bilinear":"aligned","shared-bilinear-null":"shuffled"}.get(pair_trial),
+                                                              "shared-bilinear":"aligned","shared-bilinear-null":"shuffled",**dict.fromkeys(PROBE_MODES,"aligned")}.get(pair_trial),
                                               time_mode={"time":"aligned","time-shuffle":"shuffled"}.get(pair_trial))
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
