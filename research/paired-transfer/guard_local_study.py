@@ -31,6 +31,39 @@ def guard(config, gpu, free):
     return free + released >= reservation['free_mib'] + 450
 
 
+def native_headroom(gpu, free):
+    """Reserve each pending native job on a card it is allowed to use."""
+    fleet = Path('/mnt/nvme/sliders/studio-cycle28-fleet-20261206')
+    if not fleet.is_dir():
+        return True
+    projected = [int(v) for v in subprocess.check_output(
+        ['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'], text=True).split()]
+    for path in (fleet/'checks').glob('*.gpu.json'):
+        active = read(path)
+        if active.get('status') != 'running' or 'index' not in active:
+            continue
+        card = active['index']
+        if card == gpu:
+            processes = subprocess.check_output(['nvidia-smi','-i',str(card),'--query-compute-apps=pid,used_memory',
+                                                 '--format=csv,noheader,nounits'], text=True).splitlines()
+            allocated = sum(int(r.split(',')[1]) for r in processes if r.split(',')[0].strip() == str(active['pid']))
+            if free < max(0, active['admission_mib'] - allocated) + 450:
+                return False
+        projected[card] = max(projected[card], active['start_free_mib'] - 450 * 3)
+    for path in (fleet/'proof-queue').glob('*.json'):
+        pending = read(path)
+        allowed = pending.get('cards', [0, 1])
+        if gpu not in allowed or (fleet/'checks'/(pending['job']+'.gpu.json')).exists():
+            continue
+        # A dedicated-card proof can never fall back to the other card.
+        alternatives = [projected[i] for i in allowed if i != gpu]
+        best_other = max(alternatives, default=-1)
+        threshold = pending['free_mib']
+        if projected[gpu] >= best_other and best_other < threshold and projected[gpu] < threshold + 450:
+            return False
+    return True
+
+
 def existing_workers(root):
     workers = {}
     for proc in Path('/proc').glob('[0-9]*'):
@@ -59,7 +92,7 @@ def main(root):
                 return
             raise RuntimeError(f'Adopted process {pid} exited without a result: {path}')
         launch(command, gpu, env, log,
-               can_start=lambda g, free: guard(root/'gpu-reservation.json', g, free) and can_start(g, free))
+               can_start=lambda g, free: guard(root/'gpu-reservation.json', g, free) and native_headroom(g, free))
 
     study.launch_fit = bounded
     study.run(root)
