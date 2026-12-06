@@ -11,7 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
-from .shared_displacement import SharedCaptionDisplacement
+from .shared_displacement import FIELD_RESIDUALS, NeutralFieldResidual, SharedCaptionDisplacement
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -39,13 +39,15 @@ SHARED_FORMAT = "anima-toy-shared-caption-precast-v1"
 SCALAR_FORMAT = "anima-toy-shared-caption-scalar-v1"
 DONOR_FORMAT = "anima-toy-shared-caption-precast-donor-v1"
 PRECAST_FORMAT = "anima-toy-dual-mlp-precast-v1"
-GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
+GENERATOR_FORMATS = {**{mode: "anima-toy-"+mode+"-v1" for mode in FIELD_RESIDUALS}, "baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
                      "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT,
                      "dual-precast":PRECAST_FORMAT, "shared-disp-g":SHARED_FORMAT, "shared-disp-donor":DONOR_FORMAT}
-GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
+GENERATOR_GEOMETRY = {**{GENERATOR_FORMATS[mode]: dict(V2_ARCHITECTURE, targets=[], field_blend=mode,
+                           caption_tokens=4, edit_before_cast=True) for mode in FIELD_RESIDUALS},
+                      V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALAR_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared-scalar", caption_tokens=4, edit_before_cast=True),
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -89,6 +91,7 @@ class ParticleAdapter(nn.Module):
                              position_code="position_code" in self.architecture)
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.field_blend = None
+        self.neutral_field = None
         if "field_blend" in self.architecture:
             caption_width = getattr(transformer.config, "text_embed_dim", None)
             if caption_width is None:
@@ -98,7 +101,10 @@ class ParticleAdapter(nn.Module):
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
             mode=self.architecture["field_blend"]
-            if mode in ("shared","shared-donor","shared-scalar"):
+            if mode in FIELD_RESIDUALS:
+                self.field_blend = SharedCaptionDisplacement(scalar_gain=True)
+                self.neutral_field = NeutralFieldResidual(transformer.config.out_channels, mode)
+            elif mode in ("shared","shared-donor","shared-scalar"):
                 self.field_blend = SharedCaptionDisplacement(donor=mode=="shared-donor", scalar_gain=mode=="shared-scalar")
             else:
                 self.field_blend = ToyFieldBlend(spatial=mode=="spatial")
@@ -191,12 +197,14 @@ class Mixer(RoutedMixer):
             base = predict(caption).detach()
             mixed=base
             for adapter,strength in active:
-                if adapter.format != SCALAR_FORMAT and base.shape[-3:] != (1,4,4):
+                if adapter.format != SCALAR_FORMAT and adapter.neutral_field is None and base.shape[-3:] != (1,4,4):
                     raise ValueError("This spatial comparison requires a 4x4 toy field")
                 source=caption.float() if adapter.architecture.get("edit_before_cast") else caption.to(model_dtype)
                 edit,mask=adapter.field_blend(source,adapter.branches[0],adapter.particles)
                 edited=source.float()+strength*edit
                 mixed=mixed+mask*(predict(edited)-base)
+                if adapter.neutral_field is not None:
+                    mixed = mixed + strength * adapter.neutral_field(base)
             return mixed.to(model_dtype).float()
 
     def _blend_fields(self, module, args, kwargs, output):
