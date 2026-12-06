@@ -13,10 +13,12 @@ license-files = ["LICENSE", "NOTICE", "ANIMA-LICENSE.md"]
 dependencies = [
   "safetensors>=0.4,<1",
   "packaging>=24",
-  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@317e0c1c1a234db5d440ab3fad97f50b62e0a04b#subdirectory=packages/particle-sliders-core",
+  "particle-sliders-core>=0.16",
 ]
 
 [project.optional-dependencies]
+cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@53bb63a263b1b568dcb318c621a8693f8852ce19#subdirectory=packages/particle-sliders-core", "particlegan==0.16.2"]
+native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@317e0c1c1a234db5d440ab3fad97f50b62e0a04b#subdirectory=packages/particle-sliders-core", "particlegan==0.16.0"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@70d98a31177c440e23497ae988e235cc502def20#subdirectory=packages/particle-slider-merging"]
 vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@7d1784c0088eb4375c24e6039fd1078a1c8d67d5#subdirectory=packages/particle-sliders-vibe"]
 native = [

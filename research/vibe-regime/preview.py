@@ -17,6 +17,7 @@ sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
 from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.study.outputs import Outputs, read
+from lumen_studio.paired_profile import study_formulation
 from retained import checkpoint
 
 from campaign import PARENT_STUDY, ROOT, open_runtime
@@ -59,7 +60,8 @@ def preview(root, step, alphas):
     directory.mkdir(exist_ok=True)
     with (directory / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        rt = open_runtime()
+        ordinary = {} if (root / "comparison.json").is_file() else dict(training_formulation=study_formulation(training))
+        rt = open_runtime(**ordinary)
         try:
             out = Outputs(directory, rt, "preview", {})
             off = {key: case.get("off") or asdict(out.image(case["prompt"], case["seed"]))

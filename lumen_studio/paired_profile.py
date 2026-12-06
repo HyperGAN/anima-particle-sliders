@@ -1,10 +1,46 @@
 """The incumbent recipe for Anima transfer experiments and its measured toy challengers."""
+import fcntl
+import json
 import math
+import os
+from pathlib import Path
 import re
 
+from .contracts import atomic_json
+
+DEFAULT_FORMULATION = "anima-2b-v2"
+LEGACY_FORMULATION = "native-field-v1"
 SCALAR_RATES = {"caption-scalar-2x": 2, "caption-scalar-4x": 4}
 
 BASE = dict(sigma=.15, width=128, coordinates="absolute")
+
+
+def study_formulation(root, *, fork=False):
+    """Bind ordinary fresh training once for every rate arm in the same study."""
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    requested = os.environ.get("ANIMA_TRAINING_FORMULATION")
+    known = (DEFAULT_FORMULATION, LEGACY_FORMULATION)
+    if requested is not None and requested not in known:
+        raise ValueError("Unknown ordinary Anima training formulation")
+    path = root / "training-formulation.json"
+    with (root / "training-formulation.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.is_file():
+            record = json.loads(path.read_text())
+            name = record.get("formulation")
+            if name not in known or record != {"schema": 1, "formulation": name}:
+                raise ValueError("Invalid saved Anima training formulation")
+        else:
+            # Original ordinary studies issued no formulation receipt. Their
+            # FULL, study configuration and inherited RAW belong to the old stack.
+            historical = fork or (root / "data-config.json").is_file() or any(root.glob("rates/*/cursor.json"))
+            name = LEGACY_FORMULATION if historical else requested or DEFAULT_FORMULATION
+        if requested is not None and requested != name:
+            raise ValueError("Requested Anima formulation differs from the existing study")
+        if not path.is_file():
+            atomic_json(path, {"schema": 1, "formulation": name})
+        return name
 
 
 def options(receipt=None):

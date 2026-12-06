@@ -119,10 +119,17 @@ def verify_environment():
         return
 
     from packaging.requirements import Requirement
-    for line in (ROOT / "configs/anima/requirements.lock").read_text().splitlines():
-        if not line or line.startswith("#"):
-            continue
-        requirement = Requirement(line)
+    locks = [ROOT / "configs/anima/requirements.lock"]
+    if importlib.metadata.version("particlegan") == "0.16.2":
+        # Only the two training packages differ from the original environment.
+        locks.append(ROOT / "configs/anima/requirements-cycle28.lock")
+    pinned = {}
+    for lock in locks:
+        for line in lock.read_text().splitlines():
+            if line and not line.startswith("#"):
+                requirement = Requirement(line)
+                pinned[requirement.name] = requirement
+    for requirement in pinned.values():
         dist = importlib.metadata.distribution(requirement.name)
         if requirement.specifier and dist.version not in requirement.specifier:
             raise ValueError(f"Pinned environment mismatch: {requirement.name} {dist.version}")

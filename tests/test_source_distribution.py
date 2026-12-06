@@ -43,7 +43,7 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
                  'tests/lumen_studio/test_image_lifecycle081.py'):
         assert (unpacked / name).read_bytes() == (ROOT / name).read_bytes(), name
     requirements = (unpacked / 'requirements.txt').read_text().splitlines()
-    assert [line for line in requirements if line and not line.startswith('#')] == ['.']
+    assert [line for line in requirements if line and not line.startswith('#')] == ['.[native-field]']
     # Build a wheel from only the extracted sdist and exercise its release helper.
     wheels = tmp_path / 'wheels'
     output = tmp_path / 'plugin'
@@ -63,6 +63,7 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
     wheel, = wheels.glob('*.whl')
     with zipfile.ZipFile(wheel) as file:
         assert 'lumen_studio/lifecycle.py' in file.namelist()
+        assert 'configs/anima/requirements-cycle28.lock' in file.namelist()
         assert 'configs/anima/released-identity.json' in file.namelist()
         assert 'lumen_studio/hndl_lifecycle.py' not in file.namelist()
         assert not any(name.startswith('anima_hndl/') for name in file.namelist())
@@ -104,7 +105,7 @@ def test_candidate_native_dependencies_preserve_the_current_model_cohort():
     default = tomllib.loads((ROOT / 'pyproject.toml').read_text())
     candidate = tomllib.loads((ROOT / 'cohorts/hypergan-hndl/pyproject.toml').read_text())
     assert candidate['project']['optional-dependencies']['native'] == default['project']['optional-dependencies']['native']
-    core, = [dep for dep in default['project']['dependencies']
+    core, = [dep for dep in default['project']['optional-dependencies']['native-field']
              if Requirement(dep).name == 'particle-sliders-core']
     candidate_core, = [dep for dep in candidate['project']['dependencies']
                        if Requirement(dep).name == 'particle-sliders-core']

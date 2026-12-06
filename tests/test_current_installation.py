@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_current_installer_resolves_exact_public_core_and_particlegan():
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
-    dependency, = [Requirement(value) for value in project['dependencies']
+    dependency, = [Requirement(value) for value in project['optional-dependencies']['native-field']
                    if Requirement(value).name == 'particle-sliders-core']
     commit = dependency.url.split('@')[-1].split('#')[0]
     lock = json.loads((ROOT / 'core.lock.json').read_text())

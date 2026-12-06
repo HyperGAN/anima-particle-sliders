@@ -16,6 +16,7 @@ sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.model_profiles import sampling
 from lumen_studio.particles import ParticleAdapter
+from lumen_studio.paired_profile import study_formulation
 from lumen_studio.study.boss_targets import (
     BLENDED_SCENE_LAYOUT, BLENDED_SCENE_METHOD, SCENE_LAYOUT, SCENE_METHOD, add_boss_scenes,
 )
@@ -737,7 +738,8 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     if question_path.exists() and read(question_path) != asked:
         raise ValueError("The scoring questions changed under this run")
     atomic_json(question_path, asked)
-    rt = open_runtime(checkpointing=not (verify_saved or requested))
+    ordinary = {} if architecture else dict(training_formulation=study_formulation(training_root))
+    rt = open_runtime(checkpointing=not (verify_saved or requested), **ordinary)
     try:
         if rt.identity != model:
             raise ValueError("Loaded runtime differs from the selected training model")

@@ -16,19 +16,24 @@ def parent_arm():
     return PARENT_STUDY / POLICY["parent"]["arm"]
 
 
-def open_runtime(**options):
+def open_runtime(*, training_formulation=None, **options):
     from importlib.metadata import version
 
     import torch
     from lumen_studio.model_profiles import load_runtime
 
     comparison = os.environ.get("ANIMA_COMPARISON_ARCHITECTURE")
-    if comparison:
+    from lumen_studio.paired_profile import DEFAULT_FORMULATION, LEGACY_FORMULATION
+    formulation = training_formulation or os.environ.get("ANIMA_TRAINING_FORMULATION")
+    if comparison or formulation == DEFAULT_FORMULATION:
         from lumen_studio.comparison import ARCHITECTURES
         from lumen_studio.core_source import verify_comparison_core
-        if comparison not in ARCHITECTURES:
+        if comparison and comparison not in ARCHITECTURES:
             raise ValueError("Unknown Anima comparison architecture")
         verify_comparison_core()
+    elif formulation == LEGACY_FORMULATION:
+        from lumen_studio.core_source import verify_core
+        verify_core()
     elif version("particlegan") != POLICY["pg"]:
         raise RuntimeError(f"Expected ParticleGAN {POLICY['pg']} for this campaign")
     torch.backends.cuda.matmul.allow_tf32 = False
