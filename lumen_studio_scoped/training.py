@@ -349,10 +349,16 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS) or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        # Off-diagonal cells use each component's original constructor seed sequence.
+        crossed_generators = {
+            "projection-with-quadratic": ("baseline", "shared-disp-g"),
+            "caption-with-paired": ("shared-disp-g", "baseline"),
+        }
+        quadratic_mode = "edit-quadratic" if pair_trial == "projection-with-quadratic" else pair_trial
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
-        if pair_trial in EDIT_CRITICS:
+        if quadratic_mode in EDIT_CRITICS:
             from lumen_studio import edit_coordinate_critic
             self.sources["edit_coordinate_critic"] = source_record(edit_coordinate_critic.__file__)
         if pair_trial in ("shared-relation","shared-relation-null"):
@@ -377,7 +383,7 @@ class FreshTrainer(EngineTrainer):
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
                 if pair_trial in ("shared-relation","shared-relation-null"):
                     geometry.update(critic="learned-pair-relation",relation_features=["signed","absolute","reference"])
-                if pair_trial in EDIT_CRITICS:
+                if quadratic_mode in EDIT_CRITICS:
                     energy, elements = 0., 0
                     for idx in range(len(cache)):
                         row = cache[idx]
@@ -387,7 +393,7 @@ class FreshTrainer(EngineTrainer):
                     if not elements or energy <= 0:
                         raise ValueError('The edit-coordinate training cache needs a nonzero observed edit')
                     edit_rms = math.sqrt(energy/elements)
-                    geometry.update(critic='per-site-quadratic', coordinate_mode=pair_trial, hidden_layers=0,
+                    geometry.update(critic='per-site-quadratic', coordinate_mode=quadratic_mode, hidden_layers=0,
                                     critic_width=difference.shape[1], training_edit_rms=edit_rms,
                                     feature_scale=math.hypot(edit_rms,sigma*response_scale),
                                     sample_normalization='all training field pairs')
@@ -429,6 +435,8 @@ class FreshTrainer(EngineTrainer):
                 trial_generator = "dual-spatial" if pair_trial in ("dual-bilinear","dual-bilinear-null") else pair_trial
                 if pair_trial in ("shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS):
                     trial_generator="shared-disp-g"
+                if pair_trial in crossed_generators:
+                    trial_generator, critic_prefix = crossed_generators[pair_trial]
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
                                                generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
@@ -438,9 +446,14 @@ class FreshTrainer(EngineTrainer):
                     if not isinstance(donors,torch.Tensor) or donors.shape != (64,4,16) or not torch.isfinite(donors).all():
                         raise ValueError("The toy donor control requires 64 frozen independent neutral captions")
                     self.adapter.field_blend.donors.copy_(donors.detach())
-                if pair_trial in EDIT_CRITICS:
+                if pair_trial in crossed_generators:
+                    # Both native constructors draw their initial weights on CPU. Consume
+                    # the diagonal cell's generator draws before building the same critic.
+                    torch.random.default_generator.manual_seed(seed)
+                    ParticleAdapter(runtime.transformer, winner=True, generator_variant=critic_prefix)
+                if quadratic_mode in EDIT_CRITICS:
                     critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
-                                                 mode=pair_trial, edit_rms=edit_rms, sigma=sigma)
+                                                 mode=quadratic_mode, edit_rms=edit_rms, sigma=sigma)
                 elif pair_trial in ("shared-relation","shared-relation-null"):
                     critic = LearnedPairRelation(self.responses.response_shape[1],response_scale,width=pair_width,
                                                  shuffled=pair_trial=="shared-relation-null")
