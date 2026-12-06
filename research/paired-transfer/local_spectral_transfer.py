@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from statistics import fmean, stdev
 import sys
+import subprocess
 
 from effect_trials import LOCAL_FIELDS, NORM_ARMS
 from reachability_screen import HERE, PRODUCT, launch_fit
@@ -36,7 +37,7 @@ def write(path, value):
 
 def protocol(root):
     code = (HERE/"toy.py", HERE/"effect_trials.py", HERE/"local_spectral_transfer.py",
-            HERE/"located_score.py", PRODUCT/"lumen_studio_scoped/training.py")
+            HERE/"located_score.py", HERE/"reachability_screen.py", PRODUCT/"lumen_studio_scoped/training.py")
     record = json.loads(json.dumps(dict(RULE, source={str(p.relative_to(PRODUCT)):sha256(p.read_bytes()).hexdigest() for p in code})))
     path = root/"protocol.json"
     if path.exists():
@@ -49,6 +50,35 @@ def protocol(root):
 
 def path_for(root, family, effect, arm, seed):
     return root/family/effect/arm/f"{seed}.json"
+
+
+def native_headroom(gpu, free):
+    """Keep the serialized native queue's requested GPU memory ahead of new toys."""
+    fleet = Path("/mnt/nvme/sliders/studio-cycle28-fleet-20261206")
+    if not fleet.is_dir():
+        return True
+    current = [int(s) for s in subprocess.check_output(
+        ["nvidia-smi","--query-gpu=memory.free","--format=csv,noheader,nounits"], text=True).split()]
+    projected = current.copy()
+    for p in (fleet/"checks").glob("*.gpu.json"):
+        r = json.loads(p.read_text())
+        if r.get("status") == "running" and "index" in r:
+            i = r["index"]
+            if i == gpu:
+                own = sum(int(line.split(",")[1]) for line in subprocess.check_output(
+                    ["nvidia-smi","-i",str(i),"--query-compute-apps=pid,used_memory",
+                     "--format=csv,noheader,nounits"],text=True).splitlines()
+                    if line.split(",")[0].strip() == str(r["pid"]))
+                if free < max(0, r["admission_mib"] - own) + 450:
+                    return False
+            # This card is available to the next serial proof after release.
+            projected[i] = max(projected[i],r["start_free_mib"]-450*3)
+    pending = [d["free_mib"] for p in (fleet/"proof-queue").glob("*.json")
+               if not (fleet/"checks"/((d:=json.loads(p.read_text()))["job"]+".gpu.json")).exists()]
+    if pending and projected[gpu] >= projected[1-gpu] and projected[1-gpu] < max(pending):
+        if projected[gpu] < max(pending) + 450:
+            return False
+    return True
 
 
 def run(root):
@@ -72,7 +102,7 @@ def run(root):
                     "--seed",str(seed),"--fit-seed","1","--steps","448","--backbone",family,
                     "--training-scenes","16","--trajectory-schedule","studio10","--extended","--located","--output",str(path)]
             with path.with_suffix(".log").open("a") as log:
-                launch_fit(args,gpu,env,log)
+                launch_fit(args,gpu,env,log,can_start=native_headroom)
     with (root/"study.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         with ThreadPoolExecutor(10) as pool:

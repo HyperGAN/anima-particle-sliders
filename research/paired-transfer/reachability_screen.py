@@ -26,7 +26,7 @@ CANDIDATES = ('pos-seq-448', 'baseline-2048')
 def read(path):
     return json.loads(path.read_text())
 
-def launch_fit(command, gpu, env, log):
+def launch_fit(command, gpu, env, log, *, can_start=None):
     options = dict(env=env, cwd=PRODUCT, stdout=log, stderr=log)
     reserve = os.environ.get("ANIMA_TOY_GPU_RESERVE_MIB")
     if not reserve:
@@ -58,7 +58,7 @@ def launch_fit(command, gpu, env, log):
             with open('/proc/meminfo') as memory:
                 available_kib = next(int(line.split()[1]) for line in memory if line.startswith('MemAvailable:'))
             if free >= int(reserve) + 450 and available_kib >= 20*1024*1024:
-                if not max_fits or active_toy_fits() < max_fits:
+                if (not max_fits or active_toy_fits() < max_fits) and (can_start is None or can_start(gpu, free)):
                     break
             time.sleep(4)
         child = subprocess.Popen(command, **options)
