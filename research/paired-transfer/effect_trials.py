@@ -202,6 +202,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             observer=LossPathObserver(owner.game,owner.adapter,observe_ticks)
         units_trace = None
         try:
+            if recipe in MASK_FREE and (not owner.adapter.names or owner.adapter.field_blend is not None
+                    or owner.options["geometry"]["critic"] != "paired-form-mlp"):
+                raise ValueError("Expected the shipped projection adapter and paired MLP critic")
             if units is not None:
                 units["equivalence"] = response_units.check_units(owner.game, cache, units)
                 units_trace = response_units.UpdateTrace(owner.game)
@@ -223,6 +226,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
+                        if recipe in (*MASK_FREE, "baseline"):
+                            raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             predictions={}
@@ -250,8 +255,6 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
             if recipe in MASK_FREE:
-                if owner.adapter.names == [] or hasattr(owner.adapter, "field_blend") or owner.options["geometry"]["critic"] != "paired-form-mlp":
-                    raise ValueError("Expected the shipped projection adapter and paired MLP critic")
                 result["mask_free"]=dict(projection_targets=owner.adapter.names,training_edit_rms=training_rms,
                                          sigma=owner.game.sigma,response_scale=owner.game.response_scale)
             if units_trace is not None:result['response_units'] = dict(units, trace=units_trace.rows)
