@@ -9,8 +9,6 @@ import sys
 import time
 
 from guard_local_study import command_line, existing_workers, guard, native_headroom
-import local_spectral_transfer
-import reachability_screen
 
 
 LIMITS = (8, 7)
@@ -82,6 +80,8 @@ def dispatch(command, preferred, env, log, reservation, ledger):
 
 
 def main(root,original,source,mode):
+    import local_spectral_transfer
+    import reachability_screen
     inherited=existing_workers(root)
     print('Existing fit PIDs', {str(p):v[0] for p,v in inherited.items()}, flush=True)
     def launch(command,preferred,env,log,*,can_start):

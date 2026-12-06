@@ -1,11 +1,12 @@
 """Add an external native GPU reservation to the registered toy launcher's admissions."""
+import json
 from pathlib import Path
 import subprocess
 import sys
 import time
 
-import local_spectral_transfer as study
-from reachability_screen import read
+def read(path):
+    return json.loads(path.read_text())
 
 
 def command_line(pid):
@@ -81,6 +82,7 @@ def existing_workers(root):
 
 
 def main(root):
+    import local_spectral_transfer as study
     study.protocol(root)
     originals = existing_workers(root)
     print('Adopting existing fits:', {str(p): pid for p, (pid, _) in originals.items()}, flush=True)
