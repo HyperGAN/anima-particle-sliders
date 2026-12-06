@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-from lumen_studio.coordinate_gate import MODES as GATE_MODES
+from lumen_studio.coordinate_gate import ALL_MODES as GATE_MODES
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS
 
 RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS,*GATE_MODES)
@@ -141,7 +141,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
-    if recipe in ("shared-disp-donor","factor-donor"):
+    if recipe in ("shared-disp-donor","factor-donor","factor-split-donor","factor-linear-donor"):
         # Independent placebo captions only; no additional teacher observations.
         _,rt.toy_neutral_donors,_,_=scenes(seed+910000,64,rt.device)
     train,cal,test=(Scenes.make(seed+offset,n,rt.device,effect) for offset,n in ((10000,64),(20000,64),(30000,128)))
@@ -189,7 +189,10 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
                 for tick in range(1,steps+1):
-                    metrics=owner.update()
+                    try:
+                        metrics=owner.update()
+                    except FloatingPointError as error:
+                        raise FloatingPointError(f"Native update {tick}: {error}") from error
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -253,9 +256,15 @@ if __name__=='__main__':
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument('--record-divergence',action='store_true')
     a=p.parse_args()
     if a.located:
         from located_archive import recover
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
             raise SystemExit(0)
-    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+    try:
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+    except FloatingPointError as error:
+        if not a.record_divergence:raise
+        atomic_json(a.output.with_suffix(".diverged.json"),dict(recipe=a.recipe,effect=a.effect,seed=a.seed,requested_steps=a.steps,reason=str(error)))
+        print("diverged",a.recipe,a.effect,a.seed,str(error),flush=True)
