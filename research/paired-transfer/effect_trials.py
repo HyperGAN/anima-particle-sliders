@@ -13,10 +13,11 @@ from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_trai
 
 EFFECTS = ("constant", "context", "quadrant")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
+from lumen_studio.shared_displacement import CAPTION_PATHS
 import response_units
 
 SCALAR_GAIN = "caption-scalar-gain"
-SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS)
+SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS, *CAPTION_PATHS)
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
