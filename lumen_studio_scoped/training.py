@@ -347,7 +347,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","token-basis-gate","token-basis-mean") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -404,7 +404,10 @@ class FreshTrainer(EngineTrainer):
                 torch.manual_seed(seed)
                 trial_generator = "dual-spatial" if pair_trial in ("dual-bilinear","dual-bilinear-null") else pair_trial
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","token-basis-gate","token-basis-mean") else "baseline").to(runtime.device)
+                if pair_trial == "token-basis-mean":
+                    captions=torch.cat([cache[i]['embedding'].float() for i in range(len(cache))])
+                    self.adapter.field_blend.mean_caption.copy_(captions.mean(0,keepdim=True))
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.

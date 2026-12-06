@@ -301,3 +301,25 @@ def test_unrelated_caption_control_works_in_singleton_forwards():
     torch.testing.assert_close(joined,torch.cat([model.conditioner(t[None]) for t in neutral]))
     assert not (joined==neutral).flatten(1).all(1).any()
     assert torch.unique(joined.flatten(1),dim=0).shape[0]>1
+
+
+def test_token_basis_order_geometry_and_fixed_mean():
+    from lumen_studio.comparison import TokenBasisFieldBlend
+    torch.manual_seed(28501)
+    model=TokenBasisFieldBlend(fixed_mean=False)
+    text=torch.randn(3,4,16)
+    mask=model.mask_for(text,3,5)
+    assert mask.shape==(3,1,1,3,5) and (mask>0).all() and (mask<2).all()
+    coefficients=model.coefficients(model.token(text).flatten(1))
+    for iy,y in enumerate((-1.,0.,1.)):
+        for ix,x in enumerate((-1.,-.5,0.,.5,1.)):
+            expected=2*(coefficients@torch.tensor([1.,y,x,y*x])).sigmoid()
+            torch.testing.assert_close(mask[:,0,0,iy,ix],expected)
+    assert (mask-model.mask_for(text[:,[0,3,2,1]],3,5)).abs().max()>1e-3
+    (mask*torch.randn_like(mask)).sum().backward()
+    trainables=list(model.token.parameters())+list(model.coefficients.parameters())
+    assert sum(p.numel() for p in trainables)==268 and all(p.grad.norm()>0 for p in trainables)
+    null=TokenBasisFieldBlend(fixed_mean=True)
+    null.load_state_dict(model.state_dict())
+    null.mean_caption.copy_(text.mean(0,keepdim=True))
+    torch.testing.assert_close(null.mask_for(text,3,5),null.mask_for(text.flip(0),3,5))
