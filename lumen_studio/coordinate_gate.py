@@ -9,7 +9,12 @@ SPLIT, REVERSE, SPLIT_DONOR = "factor-split", "factor-reverse", "factor-split-do
 LINEAR_DONOR = "factor-linear-donor"
 SIMPLEX_MIX = "simplex-mix"
 UNIFORM_MIX = "simplex-uniform"
-MIX_MODES = (SIMPLEX_MIX, UNIFORM_MIX)
+SEPARATE_MIX = "decoupled-simplex-mix"
+SHARED_MIX = "shared-simplex-split"
+SEPARATE_DONOR = "decoupled-simplex-donor"
+QUADRATIC_GAIN_MIX = (SEPARATE_MIX, SHARED_MIX, SEPARATE_DONOR)
+LEARNED_MIX_MODES = (SIMPLEX_MIX, *QUADRATIC_GAIN_MIX)
+MIX_MODES = (*LEARNED_MIX_MODES, UNIFORM_MIX)
 ALL_MODES = (*MODES, SPLIT, REVERSE, SPLIT_DONOR, LINEAR_DONOR, *MIX_MODES)
 FORMATS={name:f'anima-toy-neutral-{name}-v1' for name in ALL_MODES}
 
@@ -28,11 +33,13 @@ class CoordinateGate(nn.Module):
         super().__init__()
         if mode not in ALL_MODES:raise ValueError('Unknown coordinate gate')
         self.mode=mode
-        self.donor=mode in ('factor-donor', SPLIT_DONOR, LINEAR_DONOR)
+        self.donor=mode in ('factor-donor', SPLIT_DONOR, LINEAR_DONOR, SEPARATE_DONOR)
         self.register_buffer('query',torch.ones(1,64))
         self.register_buffer('donors',torch.zeros(64,4,16) if self.donor else torch.empty(0,4,16))
         self.displacement=nn.Parameter(torch.randn(4,16)*.05)
         self.importance=nn.Parameter(torch.zeros(64))
+        if mode in (SEPARATE_MIX, SEPARATE_DONOR):
+            self.gain_importance = nn.Parameter(torch.zeros(64))
         self.gate=nn.Linear(128,1)
         self.mask=nn.Linear(128,8)
         for layer in (self.gate,self.mask):
@@ -42,7 +49,7 @@ class CoordinateGate(nn.Module):
             # The stock engine requires every registered generator parameter to affect the response.
             # Constructing the common head above preserves the matched initialization sequence.
             del self.mask
-        elif mode == SIMPLEX_MIX:
+        elif mode in LEARNED_MIX_MODES:
             # Start with identical, flat masks and keep the base generator's RNG sequence.
             nn.init.zeros_(self.mask.weight)
             self.mixture_weight = nn.Parameter(torch.zeros(64))
@@ -80,13 +87,16 @@ class CoordinateGate(nn.Module):
         linear=torch.cat((signed,torch.zeros_like(signed)),1)
         quadratic=torch.cat((signed,(x.square()-1)*weight),1)
         mask_features=linear if self.mode in ("factor-linear",SPLIT,SPLIT_DONOR,LINEAR_DONOR,*MIX_MODES) else quadratic
-        gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR,*MIX_MODES) else quadratic
+        gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR,SIMPLEX_MIX,UNIFORM_MIX) else quadratic
+        if self.mode in (SEPARATE_MIX, SEPARATE_DONOR):
+            gain_weight = self.gain_importance.numel() * simplex_projection(self.gain_importance)
+            gain_features = torch.cat((x * gain_weight, (x.square() - 1) * gain_weight), dim=1)
         if self.mode == UNIFORM_MIX:
             mask = x.new_ones((len(x), 4, 4))
         else:
             row, column = self.mask(mask_features).chunk(2, dim=1)
             logits = row.unsqueeze(2) + column.unsqueeze(1)
-            if self.mode == SIMPLEX_MIX:
+            if self.mode in LEARNED_MIX_MODES:
                 mask = self.spatial_allocation(logits, x)
             else:
                 mask = self.log_amplitude.exp() * logits.sigmoid()
