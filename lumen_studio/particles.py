@@ -11,7 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
-from .shared_displacement import SharedCaptionDisplacement
+from .shared_displacement import TWO_DIRECTIONS, SharedCaptionDisplacement, TwoCaptionDirections
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
 
@@ -37,15 +37,17 @@ DUAL_SPATIAL_FORMAT = "anima-toy-dual-field-spatial-v1"
 DUAL_GLOBAL_FORMAT = "anima-toy-dual-field-global-v1"
 SHARED_FORMAT = "anima-toy-shared-caption-precast-v1"
 SCALAR_FORMAT = "anima-toy-shared-caption-scalar-v1"
+SECOND_FORMATS = {k:"anima-toy-"+k+"-v1" for k in TWO_DIRECTIONS}
 DONOR_FORMAT = "anima-toy-shared-caption-precast-donor-v1"
 PRECAST_FORMAT = "anima-toy-dual-mlp-precast-v1"
-GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
+GENERATOR_FORMATS = {**SECOND_FORMATS, "baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT, "shared-scalar":SCALAR_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
                      "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT,
                      "dual-precast":PRECAST_FORMAT, "shared-disp-g":SHARED_FORMAT, "shared-disp-donor":DONOR_FORMAT}
-GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
+GENERATOR_GEOMETRY = {**{tag:dict(V2_ARCHITECTURE,targets=[],field_blend=name,caption_tokens=4,edit_before_cast=True)
+                          for name,tag in SECOND_FORMATS.items()}, V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALAR_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared-scalar", caption_tokens=4, edit_before_cast=True),
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
                       ROUTER_FORMAT:dict(V2_ARCHITECTURE, router_input_norm="layernorm-no-affine"),
@@ -98,7 +100,9 @@ class ParticleAdapter(nn.Module):
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
             mode=self.architecture["field_blend"]
-            if mode in ("shared","shared-donor","shared-scalar"):
+            if mode in TWO_DIRECTIONS:
+                self.field_blend = TwoCaptionDirections(TWO_DIRECTIONS[mode])
+            elif mode in ("shared","shared-donor","shared-scalar"):
                 self.field_blend = SharedCaptionDisplacement(donor=mode=="shared-donor", scalar_gain=mode=="shared-scalar")
             else:
                 self.field_blend = ToyFieldBlend(spatial=mode=="spatial")
@@ -191,7 +195,7 @@ class Mixer(RoutedMixer):
             base = predict(caption).detach()
             mixed=base
             for adapter,strength in active:
-                if adapter.format != SCALAR_FORMAT and base.shape[-3:] != (1,4,4):
+                if adapter.format not in (SCALAR_FORMAT,*SECOND_FORMATS.values()) and base.shape[-3:] != (1,4,4):
                     raise ValueError("This spatial comparison requires a 4x4 toy field")
                 source=caption.float() if adapter.architecture.get("edit_before_cast") else caption.to(model_dtype)
                 edit,mask=adapter.field_blend(source,adapter.branches[0],adapter.particles)
