@@ -22,7 +22,7 @@ from portable_critic_screen import check_pair, receipt
 from reachability_screen import HERE, PRODUCT, launch_fit, read, save
 from sixteen_teacher_screen import cache_index
 
-LOCAL, POOLED = FIELD_RESIDUALS
+LOCAL, POOLED = FIELD_RESIDUALS[:2]
 TWO = "scalar-2x"
 LEGACY = (*EFFECTS, "caption-salient")
 TASKS = (*LEGACY, *FIELD_EFFECTS)

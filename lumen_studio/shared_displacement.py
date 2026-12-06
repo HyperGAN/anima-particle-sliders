@@ -5,11 +5,12 @@ import torch
 from torch import nn
 
 
-FIELD_RESIDUALS = ("neutral-field-affine", "neutral-field-affine-pooled")
+FEATURE_RESIDUALS = ("neutral-field-smooth-even", "neutral-field-matched-odd")
+FIELD_RESIDUALS = ("neutral-field-affine", "neutral-field-affine-pooled", *FEATURE_RESIDUALS)
 
 
 class NeutralFieldResidual(nn.Module):
-    """Apply one learned affine map to neutral output channels, shared at every position."""
+    """Mix neutral output channels and optional site-local features with zero-initialized weights."""
 
     def __init__(self, channels, mode):
         super().__init__()
@@ -18,6 +19,8 @@ class NeutralFieldResidual(nn.Module):
         self.pooled = mode == "neutral-field-affine-pooled"
         self.weight = nn.Parameter(torch.zeros(channels, channels))
         self.bias = nn.Parameter(torch.zeros(channels))
+        self.feature_weight = nn.Parameter(torch.zeros(channels, channels)) if mode in FEATURE_RESIDUALS else None
+        self.odd_feature = mode == "neutral-field-matched-odd"
 
     def forward(self, base):
         if base.ndim < 3 or base.shape[1] != self.bias.numel():
@@ -26,6 +29,11 @@ class NeutralFieldResidual(nn.Module):
         if self.pooled:
             source = source.mean(dim=tuple(range(2, source.ndim)), keepdim=True)
         edited = nn.functional.linear(source.movedim(1, -1), self.weight, self.bias)
+        if self.feature_weight is not None:
+            feature = source * (source / torch.hypot(source, torch.ones_like(source)))
+            if self.odd_feature:
+                feature = feature * source.sign()
+            edited = edited + nn.functional.linear(feature.movedim(1, -1), self.feature_weight)
         return edited.movedim(-1, 1)
 
 

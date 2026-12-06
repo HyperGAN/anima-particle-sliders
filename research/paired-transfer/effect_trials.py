@@ -16,6 +16,8 @@ EFFECTS = ("constant", "context", "quadrant")
 MIXED_FIELDS = {"caption-shear-25": .25, "caption-shear-75": .75}
 FIELD_EFFECTS = ("field-bias", "field-shear")
 CURVED_FIELDS = ("field-saturating", "field-magnitude")
+GATED_SHEAR = "field-two-channel-product"
+ALL_CURVED_FIELDS = (*CURVED_FIELDS, GATED_SHEAR)
 CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
 import response_units
@@ -84,7 +86,7 @@ class Scenes:
         shift=positive-tokens
         if effect in CAPTION_LAYOUTS:
             shift=layout_shift(tokens,shift,effect)
-        return cls(x,tokens,group,mask,gate,shift,effect if effect in (*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS) else None)
+        return cls(x,tokens,group,mask,gate,shift,effect if effect in (*FIELD_EFFECTS,*MIXED_FIELDS,*ALL_CURVED_FIELDS) else None)
 
     @property
     def teacher_tokens(self):
@@ -110,13 +112,15 @@ class Scenes:
                 transformed = base.float().clone()
                 # The two teachers share the destination channel. The shear also
                 # depends on the unedited response at the same latent position.
-                if self.field_effect in CURVED_FIELDS:
+                if self.field_effect in ALL_CURVED_FIELDS:
                     if self.curve is None:
                         raise ValueError("Nonlinear fields require the measured neutral-channel scale")
                     center, spread, mean_square = self.curve
                     source = torch.tanh(2 * (base[:, 1].float() - center) / spread)
                     if self.field_effect == "field-magnitude":
                         source = source.square() - mean_square
+                    elif self.field_effect == GATED_SHEAR:
+                        source = source * base[:, 2].float().tanh()
                 else:
                     source = 1.0 if self.field_effect == "field-bias" else base[:, 1].float()
                 transformed[:, 0] += dose * scale * source
@@ -219,7 +223,7 @@ def bind_mixed_teacher(rt, train, *other_panels):
 
 @torch.no_grad()
 def bind_curved_teacher(rt, train, *other_panels):
-    if train.field_effect not in CURVED_FIELDS or any(p.field_effect != train.field_effect for p in other_panels):
+    if train.field_effect not in ALL_CURVED_FIELDS or any(p.field_effect != train.field_effect for p in other_panels):
         raise ValueError("Expected the same curved field operator on each panel")
     states, _ = trajectory(rt, train.x[:16], train.tokens[:16])
     if len(states) != 10:
@@ -235,6 +239,8 @@ def bind_curved_teacher(rt, train, *other_panels):
     record = dict(effect=train.field_effect, source_channel=1, destination_channel=0, center=center,
                   spread=spread, mean_square=mean_square, neutral_values=values.numel(),
                   training_scenes=16, neutral_timesteps=10)
+    if train.field_effect == GATED_SHEAR:
+        record["gate_channel"] = 2
     return [replace(panel, curve=params) for panel in (train, *other_panels)], record
 
 
@@ -274,7 +280,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             raise ValueError("Mixed teachers require the sixteen-scene ten-step trajectory")
         (train,cal,test),mixed_receipt=bind_mixed_teacher(rt,train,cal,test)
     curved_receipt=None
-    if effect in CURVED_FIELDS:
+    if effect in ALL_CURVED_FIELDS:
         if training_scenes!=16 or trajectory_schedule!="studio10":
             raise ValueError("Curved fields require the sixteen-scene ten-step trajectory")
         (train,cal,test),curved_receipt=bind_curved_teacher(rt,train,cal,test)
@@ -383,6 +389,13 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                             raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
+            off_exact = None
+            if recipe in FIELD_RESIDUALS:
+                with torch.no_grad(), rt.mixer.scales({VARIATION: 0.}):
+                    _, after_off = trajectory(rt, test.x, test.tokens)
+                off_exact = torch.equal(after_off, test_panel[3])
+                if not off_exact:
+                    raise ValueError("Zero gain failed to reproduce the frozen held-out trajectory")
             predictions={}
             gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
             curve=[measure(rt,calibration,a,predictions) for a in gains]
@@ -410,6 +423,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if off_exact is not None:
+                result["off_bit_exact"] = off_exact
             if mixed_receipt is not None:
                 result["mixed_teacher"]=mixed_receipt
             if curved_receipt is not None:
@@ -462,7 +477,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS,*MIXED_FIELDS,*CURVED_FIELDS),required=True)
+    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS,*MIXED_FIELDS,*ALL_CURVED_FIELDS),required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--fit-seed',type=int)
