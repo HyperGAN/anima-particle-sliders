@@ -12,7 +12,9 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null")
+from lumen_studio.even_pair import MODES as PARITY_TRIALS
+
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *PARITY_TRIALS)
 
 @dataclass
 class Scenes:
@@ -147,7 +149,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null"):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *PARITY_TRIALS):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -160,7 +162,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
             scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
             teacher_field=train.predictor(rt,1.,scale))
-        if recipe in ('shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null'):
+        if recipe in ('shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*PARITY_TRIALS):
             cache.max_shards = len(cache.index['shards'])
         def admit(request):
             if request["cache_fingerprint"]!=cache.index["fingerprint"] or request["model_identity"]!=rt.identity:
@@ -179,7 +181,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
         trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial','shared-disp-oracle':'shared-disp-g'}.get(recipe, recipe)
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
+               pair_trial=trial,sigma=.03 if recipe in PARITY_TRIALS else .15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
                total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
         try:
             if supervised:
@@ -213,7 +215,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
-                        data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],seconds=time.monotonic()-start)
+                        data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
             result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
             result['schedule_horizon'] = owner.options['total_steps']
             if supervised:
@@ -224,10 +226,10 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                               legacy_at_v1_dial=legacy_held, legacy_calibration=legacy_curve)
                 if effect == 'quadrant':
                     result['trained_permutation'] = permutation_response(rt,test,scale,alpha)
-                    if recipe in ('shared-disp-g','shared-disp-donor','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null'):
+                    if recipe in ('shared-disp-g','shared-disp-donor','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*PARITY_TRIALS):
                         from shared_displacement_probe import mask_swap
                         result['mask_swap'] = mask_swap(rt,test,test_panel,references[1],owner,scored,seed)
-                    if recipe in ('dual-spatial','dual-bilinear','dual-bilinear-null','shared-disp-g','shared-bilinear','shared-bilinear-null','shared-relation','shared-relation-null'):
+                    if recipe in ('dual-spatial','dual-bilinear','dual-bilinear-null','shared-disp-g','shared-bilinear','shared-bilinear-null','shared-relation','shared-relation-null',*PARITY_TRIALS):
                         from reference_gradient import probe
                         result['reference_gradient'] = probe(rt,owner,test,scale,seed)
                 publish(owner,dest,result)

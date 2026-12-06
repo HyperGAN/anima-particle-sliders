@@ -86,7 +86,8 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
     from lumen_studio.engine_training import NativeFieldCritic
     from lumen_studio.comparison import ComparisonCritic, PairedFormCritic
     from lumen_studio.pair_relation import LearnedPairRelation
-    if type(adapter) is not ParticleAdapter or type(critic) not in (NativeFieldCritic, ComparisonCritic, PairedFormCritic, LearnedPairRelation):
+    from lumen_studio.even_pair import FeatureParityCritic
+    if type(adapter) is not ParticleAdapter or type(critic) not in (NativeFieldCritic, ComparisonCritic, PairedFormCritic, LearnedPairRelation, FeatureParityCritic):
         raise ValueError("exact original Anima adapter and critic classes required")
     rows, by_id, storages = [], {}, set()
     for prefix, root in (("adapter", adapter), ("critic", critic)):
