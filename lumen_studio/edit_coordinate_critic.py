@@ -7,13 +7,36 @@ from torch import nn
 MODES = ('edit-quadratic', 'absolute-quadratic', 'permuted-quadratic')
 
 
+WEIGHTED_SCALARS = {
+    "scalar-edit-energy": "aligned",
+    "scalar-misplaced-energy": "shifted",
+}
+
+
+def reference_weights(reference, alignment):
+    """Allocate half the critic reduction to the observed edit energy, within each example."""
+    energy = reference.detach().float().square().mean(dim=-1)
+    total = energy.sum(dim=1, keepdim=True)
+    n = energy.shape[1]
+    relative = energy * n / torch.where(total > 0, total, torch.ones_like(total))
+    weights = torch.where(total > 0, 0.5 + 0.5 * relative, torch.ones_like(energy))
+    if alignment == "shifted":
+        return weights.roll(n // 2, dims=1)
+    if alignment != "aligned":
+        raise ValueError("Unknown reference-weight alignment")
+    return weights
+
+
 class EditCoordinateCritic(nn.Module):
     score_bound = 0
 
-    def __init__(self, channels, response_scale, *, mode, edit_rms, sigma):
+    def __init__(self, channels, response_scale, *, mode, edit_rms, sigma, weighting=None):
         super().__init__()
         if mode not in MODES or not all(math.isfinite(v) and v>0 for v in (response_scale, sigma, edit_rms)):
             raise ValueError('Invalid native edit-coordinate configuration')
+        if weighting is not None and (mode != "edit-quadratic" or weighting not in WEIGHTED_SCALARS.values()):
+            raise ValueError("Edit weighting requires the signed edit-coordinate critic")
+        self.weighting = weighting
         self.mode = mode
         self.response_scale = response_scale
         self.register_buffer('training_edit_rms', torch.tensor(float(edit_rms)))
@@ -49,4 +72,7 @@ class EditCoordinateCritic(nn.Module):
             v = v[:,self.site_order]
         # u^T A u uses only the symmetric part of A without a second SN call.
         quadratic = self.gains[0]*self.self_term(u) + self.gains[1]*self.cross_term(v)
-        return ((u*quadratic).mean(-1) + (u@self.linear)/math.sqrt(u.shape[-1])).mean(1)
+        sites = (u*quadratic).mean(-1) + (u@self.linear)/math.sqrt(u.shape[-1])
+        if self.weighting is not None:
+            sites = sites * reference_weights(v, self.weighting)
+        return sites.mean(1)
