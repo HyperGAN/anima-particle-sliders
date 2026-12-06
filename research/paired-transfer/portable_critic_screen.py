@@ -22,7 +22,7 @@ PORTABLE, CAPTION = CROSSED
 CELLS = (PROJECTION, FULL, PORTABLE, CAPTION)
 CONTROLS = (PROJECTION, FULL, "baseline")
 FRESH = (77137, 77317, 77527, 77711, 77933)
-CRITIC = {SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
+CRITIC = {"output-channel-gain": "per-site-quadratic", SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
