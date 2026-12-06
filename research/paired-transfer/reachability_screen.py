@@ -57,8 +57,8 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
-    jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False,effects=EFFECTS):
+    jobs = [(e, a, s) for e in effects for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
         gpu = (slot % 2 + slot // 4) % 2
