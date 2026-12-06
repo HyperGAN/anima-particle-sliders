@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from effect_trials import CURVED_FIELDS, Scenes
+from effect_trials import ALL_CURVED_FIELDS, CURVED_FIELDS, GATED_SHEAR, Scenes
 
 
-@pytest.mark.parametrize("effect", CURVED_FIELDS)
+@pytest.mark.parametrize("effect", ALL_CURVED_FIELDS)
 def test_known_curves_are_local_and_use_the_unedited_input(effect):
     target = replace(Scenes.make(731, 16, "cpu", effect), curve=(.25, 2., .4))
     runtime = SimpleNamespace(predict=lambda x, t, text: x)
@@ -15,6 +15,8 @@ def test_known_curves_are_local_and_use_the_unedited_input(effect):
     response = torch.tanh(original[:, 1] - .25)
     if effect == "field-magnitude":
         response = response.square() - .4
+    if effect == GATED_SHEAR:
+        response = response * original[:, 2].tanh()
     for dose in (0., .5, 1.):
         actual = target.predictor(runtime, dose, .8)(target.x, 0, target.tokens)
         expect = original.clone()

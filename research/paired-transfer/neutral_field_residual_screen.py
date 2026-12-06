@@ -14,7 +14,7 @@ import time
 from safetensors import safe_open
 
 from caption_layout_transfer import COSMOS, FIT_SEED, SEEDS, check, files
-from effect_trials import EFFECTS, FIELD_EFFECTS, FIELD_RESIDUALS, SCALAR_GAIN
+from effect_trials import EFFECTS, FIELD_EFFECTS, SCALAR_GAIN
 from field_teacher_transfer import ARMS as CONTROLS, checked as checked_field
 from located_score import PROTOCOL
 from located_screen import digest
@@ -22,7 +22,7 @@ from portable_critic_screen import check_pair, receipt
 from reachability_screen import HERE, PRODUCT, launch_fit, read, save
 from sixteen_teacher_screen import cache_index
 
-LOCAL, POOLED = FIELD_RESIDUALS[:2]
+LOCAL, POOLED = AFFINE_ARMS = ("neutral-field-affine", "neutral-field-affine-pooled")
 TWO = "scalar-2x"
 LEGACY = (*EFFECTS, "caption-salient")
 TASKS = (*LEGACY, *FIELD_EFFECTS)
@@ -52,7 +52,7 @@ def initial_shapes(path, arm):
             new[key] = policy
         else:
             unchanged[key] = policy["after_sha256"]
-    expected = {"adapter.neutral_field.weight":[8,8],"adapter.neutral_field.bias":[8]} if arm in FIELD_RESIDUALS else {}
+    expected = {"adapter.neutral_field.weight":[8,8],"adapter.neutral_field.bias":[8]} if arm in AFFINE_ARMS else {}
     if {k:v["shape"] for k,v in new.items()} != expected:
         raise ValueError("The residual layer added different parameters")
     return unchanged
@@ -86,7 +86,7 @@ def candidate(path, seed, effect, arm, times, steps, *, family=COSMOS):
 
 def audit_group(rows, paths):
     check_pair(rows)
-    valid = {a:r for a,r in rows.items() if "score" in r and (a==TWO or a in FIELD_RESIDUALS)}
+    valid = {a:r for a,r in rows.items() if "score" in r and (a==TWO or a in AFFINE_ARMS)}
     reference = valid.get(TWO)
     if not reference:
         return
@@ -99,7 +99,7 @@ def audit_group(rows, paths):
 
 
 def preflight(root, sources, times):
-    paths = {arm:root/"pilot"/(arm+".json") for arm in (TWO,*FIELD_RESIDUALS)}
+    paths = {arm:root/"pilot"/(arm+".json") for arm in (TWO,*AFFINE_ARMS)}
     seed,effect = 75131,"field-shear"
     control = checked_field(paths[TWO],seed,effect,TWO,COSMOS,times,2)
     prior = checked_field(sources/"cycle-off-caption-field-teachers/pilot"/COSMOS/(effect+".json"),
@@ -107,7 +107,7 @@ def preflight(root, sources, times):
     for key in ("teacher","inputs","initial_state","model","sigma"):
         if control[key] != prior[key]:
             raise ValueError("The original two-update control changed its start or train data")
-    rows = {TWO:control, **{arm:candidate(paths[arm],seed,effect,arm,times,2) for arm in FIELD_RESIDUALS}}
+    rows = {TWO:control, **{arm:candidate(paths[arm],seed,effect,arm,times,2) for arm in AFFINE_ARMS}}
     if any("score" not in r for r in rows.values()):
         raise ValueError("A native two-update preflight diverged")
     audit_group(rows,paths)
@@ -122,10 +122,10 @@ def evidence(root,sources,times):
             origin = ("cycle-off-caption-field-teachers" if effect in FIELD_EFFECTS else
                       "cycle-caption-layout-transfer" if effect=="caption-salient" else "cycle-studio-fit-seed")
             paths = {arm:files(sources/origin/COSMOS,seed,effect,arm) for arm in CONTROLS}
-            paths.update({arm:files(root/COSMOS,seed,effect,arm) for arm in FIELD_RESIDUALS})
+            paths.update({arm:files(root/COSMOS,seed,effect,arm) for arm in AFFINE_ARMS})
             checked = checked_field if effect in FIELD_EFFECTS else check
             cell = {arm:checked(paths[arm],seed,effect,arm,COSMOS,times) for arm in CONTROLS}
-            cell.update({arm:candidate(paths[arm],seed,effect,arm,times,448) for arm in FIELD_RESIDUALS})
+            cell.update({arm:candidate(paths[arm],seed,effect,arm,times,448) for arm in AFFINE_ARMS})
             audit_group(cell,paths)
             rows[str(seed)][effect]=cell
     return rows
@@ -133,7 +133,7 @@ def evidence(root,sources,times):
 
 def summarize(rows):
     groups={"earlier tasks":LEGACY, "direct fields":FIELD_EFFECTS}
-    arms=(*CONTROLS,*FIELD_RESIDUALS)
+    arms=(*CONTROLS,*AFFINE_ARMS)
     if any("score" not in row for cells in rows.values() for cell in cells.values() for row in cell.values()):
         return dict(complete=False,advances=False)
     summary={}
@@ -161,7 +161,7 @@ def main(root,sources):
     with (root/"study.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         protocol=dict(metric=PROTOCOL,seeds=list(DEVELOPMENT),fit_seed=FIT_SEED,backbone=COSMOS,
-            earlier=list(LEGACY),direct=list(FIELD_EFFECTS),controls=list(CONTROLS),new=list(FIELD_RESIDUALS),
+            earlier=list(LEGACY),direct=list(FIELD_EFFECTS),controls=list(CONTROLS),new=list(AFFINE_ARMS),
             design="Add one zero-initialized, shared affine map on the neutral velocity channels to the 2× grid-free caption generator. Scale its residual by the dial. The pooled control has the same 72 parameters and averages the neutral velocity over spatial and temporal dimensions before applying the map. The critic, noise rule, optimizer settings and 16 native teachers remain matched.",
             rule="For the position-wise affine arm to advance, require at least one calibrated point and two of three model wins over fixed 2× on four already existing tasks, losing at most one point at nominal strength. Also require at least five points over 2× on the two direct-field tasks and two points over the pooled control on field shear with two of three paired wins. The direct teachers lie inside this architecture by construction so gains there alone do not justify advancing.",
             source={str(p.relative_to(PRODUCT)):digest(p) for p in (Path(__file__),HERE/"effect_trials.py",HERE/"field_teacher_transfer.py",
@@ -172,14 +172,14 @@ def main(root,sources):
         times=read(sources/"cycle-studio-tenstep/pilot.json")["teacher_timesteps"]
         with ThreadPoolExecutor(3) as pool:
             jobs=[pool.submit(fit,root/"pilot"/(arm+".json"),75131,"field-shear",arm,gpu,2)
-                  for arm,gpu in zip((TWO,*FIELD_RESIDUALS),(0,1,1),strict=True)]
+                  for arm,gpu in zip((TWO,*AFFINE_ARMS),(0,1,1),strict=True)]
             for job in jobs:
                 job.result()
         save(root/"pilot.json",preflight(root,sources,times))
         queue=Queue()
         for seed in DEVELOPMENT:
             for effect in TASKS:
-                for arm in FIELD_RESIDUALS:
+                for arm in AFFINE_ARMS:
                     queue.put((seed,effect,arm))
         def worker(gpu):
             while True:
