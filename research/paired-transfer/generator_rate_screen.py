@@ -45,7 +45,7 @@ def path_for(folder, sources, seed, effect, arm):
     return folder / effect / arm / f"{seed}.json"
 
 
-def phase(folder,seeds,arms,steps,sources):
+def phase(folder,seeds,arms,steps,sources,*,backbone=None,workers=4):
     def fit(job):
         s,e,a=job
         path=path_for(folder,sources,s,e,a)
@@ -55,13 +55,15 @@ def phase(folder,seeds,arms,steps,sources):
             recipe=SCALAR_GAIN if a in FACTORS else a
             args=[sys.executable,"-u",str(HERE/"effect_trials.py"),"--recipe",recipe,"--effect",e,"--seed",str(s),
                   "--steps",str(steps),"--located","--extended","--output",str(path)]
+            if backbone is not None:
+                args.extend(["--backbone",backbone])
             if a in FACTORS:
                 args.extend(["--generator-rate-factor",str(FACTORS[a])])
             with path.with_suffix(".log").open("a") as log:
                 launch_fit(args,gpu,dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu)),log)
         record(path,s,e,a,steps)
     jobs=[(s,e,a) for s in seeds for e in EFFECTS for a in arms if a not in sources]
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         list(pool.map(fit,jobs))
     rows={}
     for seed in seeds:
@@ -73,6 +75,11 @@ def phase(folder,seeds,arms,steps,sources):
                 while not (path.exists() or path.with_suffix(".diverged.json").exists()):
                     time.sleep(15)
                 cell[a]=record(path,seed,effect,a,steps)
+                if backbone is not None:
+                    doc = read(path if "score" in cell[a] else path.with_suffix(".diverged.json"))
+                    if doc.get("backbone") != backbone or ("score" in cell[a] and
+                            cell[a]["model"] != dict(model=backbone,seed=seed,protocol="multi-effect-v1")):
+                        raise ValueError("Unexpected frozen backbone in the rate comparison")
             matched(cell)
             rows[str(seed)][effect]=cell
     return rows,summarize(rows,arms)

@@ -90,7 +90,10 @@ class ParticleAdapter(nn.Module):
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         self.field_blend = None
         if "field_blend" in self.architecture:
-            if transformer.config.text_embed_dim != 16:
+            caption_width = getattr(transformer.config, "text_embed_dim", None)
+            if caption_width is None:
+                caption_width = getattr(transformer.config, "cross_attention_dim", None)
+            if caption_width != 16:
                 raise ValueError("The dual-field experiment requires the four-token toy runtime")
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
