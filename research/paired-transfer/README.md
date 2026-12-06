@@ -57,3 +57,12 @@ positive multiplier per fitted slider. Scalar pairs are screened on 64 calibrati
 single selected pair is evaluated on 128 held-out scenes at half and full dose. An exact teacher
 and a two-axis support permutation verify the physical replay. These scores measure the specified
 oracle interventions and do not qualify an adversarial generator.
+
+### Spatial feature ranking on frozen generators
+
+`spatial_feature_pruning.py OUTPUT ORIGINAL_SCREEN INDEPENDENT_SCREEN` ranks neutral-caption coordinates
+by their learned importance times the norm of their location-head coefficients. It tests how many
+coordinates the trained mask needs at inference. It changes only the spatial head. Equal-size
+random supports use the same calibration budget, and an all-feature arm controls for temperature and
+dose. Each policy is frozen on 64 calibration scenes before any of the 128 held-out scenes are scored.
+The three development backbones are 46301, 46411 and 47101.
