@@ -26,7 +26,7 @@ CRITIC = {**{name:"per-site-quadratic" for name in WEIGHTED_SCALARS}, SCALAR_GAI
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
-def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
+def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1, critic_rate_factor=1.):
     failed = path.with_suffix(".diverged.json")
     if failed.is_file():
         if path.exists():
@@ -34,6 +34,8 @@ def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
         row = read(failed)
         if (row["seed"], row["effect"], row["recipe"], row.get("generator_rate_factor", 1)) != (seed, effect, arm, generator_rate_factor):
             raise ValueError("Divergence belongs to a different fit")
+        if row.get("critic_rate_factor",1.) != critic_rate_factor:
+            raise ValueError("Diverged fit used a different critic rate")
         return dict(diverged=True, reason=row["reason"], sha256=digest(failed))
     row = read(path)
     bundle = path.with_suffix(".weights")
@@ -49,13 +51,15 @@ def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
             raise ValueError(f"Archived artifact changed: {name}")
     if (opt["seed"], opt["total_steps"], opt["batch_size"], opt["preset"], opt["response_scale"], opt["ema_decay"],
             opt["learning_rates"]) != (seed, 1024, 2, "unified_v17", 1., None,
-                                      {"lr": .00075*generator_rate_factor, "d_lr_mult": 12./generator_rate_factor,
+                                      {"lr": .00075*generator_rate_factor, "d_lr_mult": 12.*critic_rate_factor/generator_rate_factor,
                                        "prior_lr_mult": 40./generator_rate_factor}):
         raise ValueError("Training options differ")
+    if row.get("critic_rate_factor",1.) != critic_rate_factor:
+        raise ValueError("Recorded critic rate differs")
     if row.get("generator_rate_factor",1) != generator_rate_factor:
         raise ValueError("Recorded generator rate differs")
     if "observed_initial_rates" in row or generator_rate_factor != 1:
-        expected = dict(g=.00075*generator_rate_factor, d=.009, particle=.03)
+        expected = dict(g=.00075*generator_rate_factor, d=.009*critic_rate_factor, particle=.03)
         actual = row["observed_initial_rates"]
         if actual.keys() != expected.keys() or any(not math.isclose(actual[k], v, rel_tol=1e-12) for k,v in expected.items()):
             raise ValueError("Native optimizer rates differ")
