@@ -1,5 +1,6 @@
 """Run one independently fitted effect/recipe/seed of the three-effect transfer benchmark."""
 import argparse
+import math
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -12,6 +13,7 @@ from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_trai
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
+CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
 import response_units
 
@@ -22,6 +24,30 @@ MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
 FIXED_LOW = (0.031669738990386324 + 0.032823316979519256) / 2
 RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, *SCALAR_TRIALS)
+
+def layout_shift(tokens,shift,effect):
+    """Place the same teacher-only semantic edit in a different part of the neutral caption."""
+    direction = shift[:,0:1]
+    if effect == "caption-spread":
+        return direction.expand_as(tokens).contiguous() / math.sqrt(tokens.shape[1])
+    if effect == "caption-last":
+        slots = torch.full((len(tokens),),tokens.shape[1]-1,device=tokens.device,dtype=torch.long)
+    elif effect == "caption-salient":
+        slots = tokens[:,:,7].argmax(dim=1)
+    else:
+        raise ValueError("Unknown caption layout")
+    result = torch.zeros_like(tokens)
+    result[torch.arange(len(tokens),device=tokens.device),slots] = direction[:,0]
+    return result
+
+
+def layout_record(data, count):
+    shift=data.shift[:count].detach().float().cpu().contiguous()
+    affected=shift.square().sum(dim=-1)>0
+    return dict(sha256=hashlib.sha256(shift.numpy().tobytes()).hexdigest(),
+                scenes=len(shift),changed_at_each_token=affected.sum(dim=0).tolist(),
+                minimum_tokens=int(affected.sum(dim=1).min()),maximum_tokens=int(affected.sum(dim=1).max()))
+
 
 @dataclass
 class Scenes:
@@ -47,7 +73,10 @@ class Scenes:
             left = (tokens[:, 1, 5] > 0).long()
             mask = ((coords[None, :, None] == top[:, None, None]) &
                     (coords[None, None, :] == left[:, None, None]))[:, None, None].to(x.dtype)
-        return cls(x,tokens,group,mask,gate,positive-tokens)
+        shift=positive-tokens
+        if effect in CAPTION_LAYOUTS:
+            shift=layout_shift(tokens,shift,effect)
+        return cls(x,tokens,group,mask,gate,shift)
 
     def predictor(self, rt, dose, scale, indices=slice(None)):
         neutral = self.tokens[indices]
@@ -287,6 +316,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if effect in CAPTION_LAYOUTS:
+                result["teacher_caption_layout"]={name:layout_record(panel,n) for name,panel,n in
+                    (("exposed",train,training_scenes),("calibration",cal,len(cal.x)),("heldout",test,len(test.x)))}
             if fit_seed is not None:
                 result["fit_seed"] = fit_seed
             if selection is not None:
@@ -327,7 +359,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--effect',choices=EFFECTS,required=True)
+    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS),required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--fit-seed',type=int)
