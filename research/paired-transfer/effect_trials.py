@@ -15,7 +15,10 @@ EFFECTS = ("constant", "context", "quadrant")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS
 import response_units
 
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS)
+MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
+# Median training-field RMS of the six original units-noise-only development fits.
+FIXED_LOW = (0.031669738990386324 + 0.032823316979519256) / 2
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE)
 
 @dataclass
 class Scenes:
@@ -150,7 +153,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -182,6 +185,10 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial','shared-disp-oracle':'shared-disp-g'}.get(recipe, recipe)
         units = None
         sigma, response_scale = .15, 1.
+        if recipe in MASK_FREE:
+            trial = "baseline"
+            training_rms = response_units.train_rms(cache)
+            sigma = training_rms if recipe == "qkvo-native-noise" else FIXED_LOW
         if recipe in response_units.ARMS:
             units = response_units.settings(recipe, response_units.train_rms(cache))
             trial, sigma, response_scale = units["critic"], units["sigma"], units["response_scale"]
@@ -242,6 +249,11 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if recipe in MASK_FREE:
+                if owner.adapter.names == [] or hasattr(owner.adapter, "field_blend") or owner.options["geometry"]["critic"] != "paired-form-mlp":
+                    raise ValueError("Expected the shipped projection adapter and paired MLP critic")
+                result["mask_free"]=dict(projection_targets=owner.adapter.names,training_edit_rms=training_rms,
+                                         sigma=owner.game.sigma,response_scale=owner.game.response_scale)
             if units_trace is not None:result['response_units'] = dict(units, trace=units_trace.rows)
             if observer is not None:result['loss_paths']=observer.rows
             result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
@@ -284,4 +296,9 @@ if __name__=='__main__':
         from located_archive import recover
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
             raise SystemExit(0)
-    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+    try:
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+    except FloatingPointError as error:
+        if a.recipe not in (*MASK_FREE, "baseline"):raise
+        atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe))
+
