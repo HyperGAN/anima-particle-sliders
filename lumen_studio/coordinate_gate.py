@@ -7,7 +7,10 @@ from torch import nn
 MODES=('factor-sparse','factor-dense','factor-linear','factor-donor')
 SPLIT, REVERSE, SPLIT_DONOR = "factor-split", "factor-reverse", "factor-split-donor"
 LINEAR_DONOR = "factor-linear-donor"
-ALL_MODES = (*MODES, SPLIT, REVERSE, SPLIT_DONOR, LINEAR_DONOR)
+SIMPLEX_MIX = "simplex-mix"
+UNIFORM_MIX = "simplex-uniform"
+MIX_MODES = (SIMPLEX_MIX, UNIFORM_MIX)
+ALL_MODES = (*MODES, SPLIT, REVERSE, SPLIT_DONOR, LINEAR_DONOR, *MIX_MODES)
 FORMATS={name:f'anima-toy-neutral-{name}-v1' for name in ALL_MODES}
 
 
@@ -35,7 +38,23 @@ class CoordinateGate(nn.Module):
         for layer in (self.gate,self.mask):
             nn.init.normal_(layer.weight,std=.005)
             nn.init.zeros_(layer.bias)
-        self.log_amplitude=nn.Parameter(torch.zeros(()))
+        if mode in MIX_MODES:
+            # Start with identical, flat masks and keep the base generator's RNG sequence.
+            nn.init.zeros_(self.mask.weight)
+            self.mixture_weight = nn.Parameter(torch.zeros(64))
+            self.mixture_bias = nn.Parameter(torch.zeros(()))
+            self.temperature_logit = nn.Parameter(torch.tensor(-2.))
+        else:
+            self.log_amplitude=nn.Parameter(torch.zeros(()))
+
+    def spatial_allocation(self, logits, neutral):
+        if self.mode == UNIFORM_MIX:
+            return torch.ones_like(logits)
+        flat = logits.flatten(1)
+        temperature = 1 + nn.functional.softplus(self.temperature_logit)
+        shares = (temperature * flat).softmax(dim=1).reshape_as(logits)
+        mix = torch.sigmoid(neutral @ self.mixture_weight + self.mixture_bias)
+        return 1 + mix[:, None, None] * (flat.shape[1] * shares - 1)
 
     def conditioner(self,caption):
         if caption.shape[1:]!=(4,16):raise ValueError('Expected four neutral caption tokens of width sixteen')
@@ -56,10 +75,14 @@ class CoordinateGate(nn.Module):
         signed=x*weight
         linear=torch.cat((signed,torch.zeros_like(signed)),1)
         quadratic=torch.cat((signed,(x.square()-1)*weight),1)
-        mask_features=linear if self.mode in ("factor-linear",SPLIT,SPLIT_DONOR,LINEAR_DONOR) else quadratic
-        gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR) else quadratic
+        mask_features=linear if self.mode in ("factor-linear",SPLIT,SPLIT_DONOR,LINEAR_DONOR,*MIX_MODES) else quadratic
+        gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR,*MIX_MODES) else quadratic
         row,column=self.mask(mask_features).chunk(2,dim=1)
-        mask=self.log_amplitude.exp()*(row.unsqueeze(2)+column.unsqueeze(1)).sigmoid()
+        logits = row.unsqueeze(2) + column.unsqueeze(1)
+        if self.mode in MIX_MODES:
+            mask = self.spatial_allocation(logits, x)
+        else:
+            mask = self.log_amplitude.exp() * logits.sigmoid()
         gate=(2*(self.gate(gain_features)/2).tanh()).exp().reshape(-1,1,1)
         edit=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*edit,mask.reshape(-1,1,1,4,4)
