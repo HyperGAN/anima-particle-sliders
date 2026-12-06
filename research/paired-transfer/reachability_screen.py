@@ -57,7 +57,7 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8, record_divergence=False):
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8, record_divergence=False, milestones=()):
     jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
@@ -73,7 +73,7 @@ def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, workers=8, 
                 with path.with_suffix('.log').open('a') as log:
                     launch_fit([sys.executable, str(HERE/'effect_trials.py'), '--effect', effect,
                                     '--recipe', recipe, '--seed', str(seed), '--steps', str(steps),
-                                    '--extended', '--output', str(path), *(['--located'] if located else []), *(['--record-divergence'] if record_divergence else [])], gpu, env, log)
+                                    '--extended', '--output', str(path), *(['--milestones', *map(str, milestones)] if milestones else []), *(['--located'] if located else []), *(['--record-divergence'] if record_divergence else [])], gpu, env, log)
             if record_divergence and failure.exists():
                 continue
             row = read(path)

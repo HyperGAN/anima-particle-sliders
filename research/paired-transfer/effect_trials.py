@@ -137,7 +137,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,milestone_ticks=()):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -160,9 +160,25 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             set_hash.update(v.cpu().numpy().tobytes())
     with TemporaryDirectory() as tmp:
         root=Path(tmp)
-        cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
-            scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
-            teacher_field=train.predictor(rt,1.,scale))
+        def build_cache(path):
+            return training_cache(path,rt,seed+10000,teacher_id=effect,
+                scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
+                teacher_field=train.predictor(rt,1.,scale))[0]
+        history=None
+        resume=None
+        metrics={}
+        previous_elapsed=0.
+        if milestone_ticks:
+            from native_milestones import Milestones
+            if not located or recipe not in GATE_MODES:raise ValueError("Long training requires a declared stock gate generator")
+            history=Milestones(dest,milestone_ticks,recipe=recipe,seed=seed,effect=effect,horizon=steps)
+            cache=history.cache(build_cache)
+            resume,metrics=history.latest()
+            if resume is not None:
+                import json
+                previous_elapsed=json.loads((Path(resume.path).parent/"receipt.json").read_text())["elapsed_seconds"]
+        else:
+            cache=build_cache(root/'teachers')
         if recipe in ('shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS,*GATE_MODES):
             cache.max_shards = len(cache.index['shards'])
         def admit(request):
@@ -180,7 +196,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             return True
         supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle', 'dual-oracle','shared-disp-oracle')
         trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial','shared-disp-oracle':'shared-disp-g'}.get(recipe, recipe)
-        owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
+        owner=open_training(rt,cache,root/'fit',VARIATION,mode='resume' if resume is not None else 'fresh',resume=resume,cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=.03 if recipe in GATE_MODES else .15,seed=seed,preset='unified_v17',batch_size=8 if recipe in GATE_MODES else 2,response_scale=1.,
                total_steps=max(1024,steps),lr=.003 if recipe in GATE_MODES else .00075,d_lr_mult=3. if recipe in GATE_MODES else 12.,prior_lr_mult=10. if recipe in GATE_MODES else 40.,ema_decay=None,native_admission=admit)
@@ -188,13 +204,14 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             if supervised:
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
-                for tick in range(1,steps+1):
+                for tick in range(owner.step+1,steps+1):
                     try:
                         metrics=owner.update()
                     except FloatingPointError as error:
                         raise FloatingPointError(f"Native update {tick}: {error}") from error
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
-                        raise ValueError(f'Non-finite adversarial update at step {tick}')
+                        raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
+                    if history is not None:history.capture(owner,tick,metrics,previous_elapsed+time.monotonic()-start)
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
             predictions={}
             gains = (*GAINS,6.,7.,8.,9.,10.) if extended else GAINS
@@ -219,7 +236,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
             result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
-                        data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+                        data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=previous_elapsed+time.monotonic()-start)
             if recipe in GATE_MODES:
                 support=owner.adapter.field_blend.weights().detach()
                 result['coordinate_gate']=dict(nonzero=int((support>0).sum()),weights=support.cpu().tolist(),batch=owner.game.batch_size,row_exposures=metrics['g_row_exposures'])
@@ -256,6 +273,7 @@ if __name__=='__main__':
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument('--milestones',type=int,nargs='+')
     p.add_argument('--record-divergence',action='store_true')
     a=p.parse_args()
     if a.located:
@@ -263,7 +281,7 @@ if __name__=='__main__':
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,milestone_ticks=a.milestones or ())
     except FloatingPointError as error:
         if not a.record_divergence:raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(recipe=a.recipe,effect=a.effect,seed=a.seed,requested_steps=a.steps,reason=str(error)))

@@ -38,3 +38,13 @@ Run the paired incumbent and the finalist through the sliders.ntcai.xyz Studio t
 The primary real measure is **effect gain** in points. Subtract each held-out image's OFF effect rating from its ON rating, take the mean across scenes in the ranking and confirmation panels, then multiply by 100. Each scene must have both ratings in both arms. Report each slider separately and weight sliders equally when reporting an overall mean. Scene match, image structure and Studio release qualification remain visible alongside effect gain. The native endpoint measures OFF to the selected strength. The toy additionally measures the midpoint.
 
 In the original Bad Intent trial, paired cycle28 gained 70.17 points and gmix gained 63.33 across the six held-out scenes. Paired led on all six at the strengths Studio selected (2.37 and 1.59 respectively). On the three calibration scenes gmix gave a stronger mean effect at each of the eleven common numeric strengths. A tuned endpoint win and gain per unit of knob travel are distinct measurements.
+
+### Signed-caption training duration
+
+`linear_horizon_screen.py OUTPUT VALIDATION` trains the signed spatial gate, a matched donor-caption
+control and the squared-feature control with a fixed 3000-update schedule on three effects. OUTPUT must
+contain the Neon design receipt and answer under `neon/`. The scheduler saves RAW inference weights and
+FULL optimizer checkpoints at 448, 1024, 2048 and 3000 updates. A restart verifies the retained
+state and reuses the exact training cache. Historical scores are computed after training completes.
+Each checkpoint selects a dial on the 64 calibration scenes and reports its transition on 128
+held-out scenes. Only the 3000-update terminal score can qualify for independent confirmation.
