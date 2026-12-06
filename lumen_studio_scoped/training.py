@@ -14,6 +14,7 @@ from particlegan.recipes import DEFAULT_RECIPE
 from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
+from lumen_studio.pair_relation import LearnedPairRelation
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
@@ -347,7 +348,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -403,7 +404,7 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 trial_generator = "dual-spatial" if pair_trial in ("dual-bilinear","dual-bilinear-null") else pair_trial
-                if pair_trial in ("shared-bilinear","shared-bilinear-null"):
+                if pair_trial in ("shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null"):
                     trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
                                                generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
@@ -414,7 +415,10 @@ class FreshTrainer(EngineTrainer):
                     if not isinstance(donors,torch.Tensor) or donors.shape != (64,4,16) or not torch.isfinite(donors).all():
                         raise ValueError("The toy donor control requires 64 frozen independent neutral captions")
                     self.adapter.field_blend.donors.copy_(donors.detach())
-                if paired_spectral_norm is not None:
+                if pair_trial in ("shared-relation","shared-relation-null"):
+                    critic = LearnedPairRelation(self.responses.response_shape[1],response_scale,width=pair_width,
+                                                 shuffled=pair_trial=="shared-relation-null")
+                elif paired_spectral_norm is not None:
                     critic = PairedFormCritic(self.responses.response_shape[1], response_scale,
                                               spectral_norm=paired_spectral_norm, width=pair_width,
                                               coordinates=pair_coordinates, spatial=pair_trial == "spatial",
