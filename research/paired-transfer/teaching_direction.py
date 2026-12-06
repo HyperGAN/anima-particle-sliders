@@ -44,9 +44,9 @@ class SceneIntercept(PairedFormCritic):
         return base + gain * bias
 
 
-def fit(arm, seed, neutral, reference, generated):
+def fit(arm, seed, neutral, reference, generated, *, factory=SceneIntercept):
     torch.manual_seed(seed + 41)
-    critic = SceneIntercept(arm)
+    critic = factory(arm)
     labels = torch.Generator().manual_seed(seed + 73)
     eps = torch.Generator().manual_seed(seed + 97)
     recipe = get_recipe('unified_v17', lr=.00075, d_lr_mult=12., prior_lr_mult=40., batch_size=2,
