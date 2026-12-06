@@ -11,7 +11,7 @@ from statistics import fmean
 import sys
 import time
 
-from effect_trials import CROSSED, EFFECTS, SCALAR_GAIN
+from effect_trials import CROSSED, EFFECTS, SCALAR_GAIN, FOLDED_GAIN
 from located_score import PROTOCOL
 from located_screen import digest
 from mask_free_noise_screen import DEV
@@ -22,7 +22,7 @@ PORTABLE, CAPTION = CROSSED
 CELLS = (PROJECTION, FULL, PORTABLE, CAPTION)
 CONTROLS = (PROJECTION, FULL, "baseline")
 FRESH = (77137, 77317, 77527, 77711, 77933)
-CRITIC = {SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
+CRITIC = {FOLDED_GAIN: "per-site-quadratic", SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
@@ -85,7 +85,7 @@ def check_pair(rows):
     ok = {arm: row for arm, row in rows.items() if "score" in row}
     if len({(r["data"],r["teacher"],r["inputs"],json.dumps(r["model"],sort_keys=True)) for r in ok.values()}) > 1:
         raise ValueError("Model or target arrays differ")
-    if len({row["sigma"] for arm, row in ok.items() if arm in (*CELLS, SCALAR_GAIN)}) > 1:
+    if len({row["sigma"] for arm, row in ok.items() if arm in (*CELLS, SCALAR_GAIN, FOLDED_GAIN)}) > 1:
         raise ValueError("Factorial cells used different noise levels")
     for first, second, component in ((PORTABLE, PROJECTION, "generator"), (CAPTION, FULL, "generator"),
                                      (PORTABLE, FULL, "critic"), (CAPTION, PROJECTION, "critic")):
