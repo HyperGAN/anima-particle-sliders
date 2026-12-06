@@ -353,8 +353,9 @@ class FreshTrainer(EngineTrainer):
         crossed_generators = {
             "projection-with-quadratic": ("baseline", "shared-disp-g"),
             "caption-with-paired": ("shared-disp-g", "baseline"),
+            "caption-scalar-gain": ("shared-scalar", "shared-disp-g"),
         }
-        quadratic_mode = "edit-quadratic" if pair_trial == "projection-with-quadratic" else pair_trial
+        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain") else pair_trial
         if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
@@ -397,6 +398,8 @@ class FreshTrainer(EngineTrainer):
                                     critic_width=difference.shape[1], training_edit_rms=edit_rms,
                                     feature_scale=math.hypot(edit_rms,sigma*response_scale),
                                     sample_normalization='all training field pairs')
+                if pair_trial == "caption-scalar-gain":
+                    geometry.update(field_gain="one-learned-scalar", spatial_mask=False)
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
                 if pair_trial != "baseline":
@@ -438,7 +441,7 @@ class FreshTrainer(EngineTrainer):
                 if pair_trial in crossed_generators:
                     trial_generator, critic_prefix = crossed_generators[pair_trial]
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
-                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
+                                               generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor","shared-scalar") else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
                     # The toy supplies a fixed, independent neutral-only bank. Never
                     # include a reference field, positive caption or test-set caption.
