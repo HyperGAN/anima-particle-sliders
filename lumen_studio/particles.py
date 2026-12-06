@@ -38,15 +38,18 @@ class ParticleAdapter(nn.Module):
         branch = WinnerBranch if winner else Branch
         self.particles = nn.Parameter(torch.randn(self.architecture["particles"], self.architecture["particle_dim"]))
         if generator_profile is not None:
-            if generator_profile != response_noise.PROFILE or not winner:
+            if generator_profile not in (response_noise.PROFILE, response_noise.SCALAR_PROFILE) or not winner:
                 raise ValueError("Unknown caption-field generator profile")
             width = transformer.config.text_embed_dim
-            self.format = response_noise.FORMAT
+            scalar = generator_profile == response_noise.SCALAR_PROFILE
+            self.format = response_noise.SCALAR_FORMAT if scalar else response_noise.FORMAT
             self.architecture = dict(V2_ARCHITECTURE, targets=[], generator=generator_profile,
-                                     caption_bins=response_noise.BINS, caption_width=width, spatial_bins=4)
+                                     caption_bins=response_noise.BINS, caption_width=width)
+            if not scalar:
+                self.architecture["spatial_bins"] = response_noise.BINS
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(4 * width, 4 * width)])
-            self.spatial = response_noise.SharedCaptionEdit(width)
+            self.spatial = response_noise.SharedCaptionEdit(width, scalar_gain=scalar)
             return
         self.names = [name for name, mod in transformer.named_modules()
                       if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
@@ -60,6 +63,8 @@ class ParticleAdapter(nn.Module):
         from safetensors import safe_open
         with safe_open(str(path), framework="pt", device="cpu") as handle:
             meta = json.loads(handle.metadata()["anima"])
+        if meta["format"] == response_noise.SCALAR_FORMAT:
+            return cls(transformer, winner=True, generator_profile=response_noise.SCALAR_PROFILE)
         if meta["format"] == response_noise.FORMAT:
             return cls(transformer, winner=True, generator_profile=response_noise.PROFILE)
         return cls(transformer, winner=meta["format"] == V2_FORMAT)

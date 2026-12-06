@@ -1,0 +1,13 @@
+{
+  "schema": "anima-located-transfer-v1",
+  "recipe": "caption-scalar-4x",
+  "field_gain": "one-learned-scalar",
+  "generator_rate_factor": 4,
+  "sigma_rule": "training-edit-rms",
+  "toy_decision_sha256": "2152830c646e21bb49a107077278ebef9d074a932bc26460f51a80ae0306f58e",
+  "development_score": 51.19911333797694,
+  "grid_control": 43.58822554321019,
+  "paired_base": 39.376744918344095,
+  "backbones": 3,
+  "qualified_on_toy": false
+}

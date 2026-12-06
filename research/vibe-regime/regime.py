@@ -434,6 +434,9 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
 
 def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *, architecture=None):
     choice = out.root / f"regime-rates-{updates}.json"
+    if architecture and (recipe := os.environ.get("ANIMA_PAIRED_RECIPE")):
+        from lumen_studio.paired_profile import fit_rates
+        rates = fit_rates(rates, read(Path(recipe)))
     if choice.exists():
         rates = read(choice)["rates"]
     else:

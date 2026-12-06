@@ -251,12 +251,12 @@ def load_for_runtime(runtime, path):
     from particle_io import ParticleNetwork
     from .provenance import checkpoint_identity_accepted
     from safetensors import safe_open
-    from .response_noise import FORMAT as field_format
+    from .response_noise import FORMAT as field_format, SCALAR_FORMAT
     import json
     with safe_open(str(path), framework="pt", device="cpu") as f:
         header = f.metadata() or {}
         native = json.loads(header.get("anima", "{}"))
-    if native.get("format") == field_format:
+    if native.get("format") in (field_format, SCALAR_FORMAT):
         from .particles import ParticleAdapter
         adapter = ParticleAdapter.for_export(runtime.transformer, path)
         adapter.load_export(path, model_identity=runtime.identity)

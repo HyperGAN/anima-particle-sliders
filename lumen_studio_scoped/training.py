@@ -354,7 +354,8 @@ class FreshTrainer(EngineTrainer):
             raise ValueError("Invalid paired critic settings")
         if generator_profile is not None:
             from lumen_studio import response_noise
-            if generator_profile != response_noise.PROFILE or architecture != V2 or paired_spectral_norm is not True:
+            if (generator_profile not in (response_noise.PROFILE, response_noise.SCALAR_PROFILE)
+                    or architecture != V2 or paired_spectral_norm is not True):
                 raise ValueError("Spatial transfer requires the paired Anima v2 recipe")
             if response_scale != 1.:
                 raise ValueError("Native response-noise transfer requires unscaled engine samples")
@@ -380,6 +381,8 @@ class FreshTrainer(EngineTrainer):
                         critic="per-site-quadratic", coordinate_mode="edit-quadratic", hidden_layers=0,
                         critic_width=channels, training_edit_rms=sigma, feature_scale=math.hypot(sigma,sigma),
                         response_scale=1., sigma_rule="training-edit-rms")
+                    if generator_profile == response_noise.SCALAR_PROFILE:
+                        geometry.update(spatial_mask=False, field_gain="one-learned-scalar")
                 self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
         packet = _read_full(resume) if mode == 'resume' else None
         if packet is not None:
