@@ -142,8 +142,10 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,training_scenes=64):
     start=time.monotonic()
+    if training_scenes not in (16, 64) or (training_scenes == 16 and recipe not in ("baseline", SCALAR_GAIN)):
+        raise ValueError("The small-teacher comparison requires a registered base or scalar recipe")
     if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
         raise ValueError("Use a registered recipe on the U-Net backbone")
     rt=runtime(seed,device,backbone)
@@ -170,13 +172,18 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
             scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
             teacher_field=train.predictor(rt,1.,scale))
+        selection = None
+        if training_scenes == 16:
+            from teacher_subset import select_teachers
+            cache, selection = select_teachers(cache, root/"selected-teachers", training_scenes, train.group)
         if recipe in (SCALAR_GAIN,'shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS, *response_units.ARMS):
             cache.max_shards = len(cache.index['shards'])
         def admit(request):
             if request["cache_fingerprint"]!=cache.index["fingerprint"] or request["model_identity"]!=rt.identity:
                 return False
             with torch.no_grad(),rt.mixer.scales({}):
-                for i in (0,19,63):
+                last = training_scenes - 1
+                for i in (0, 19 * last // 63, last):
                     row=cache[i*8+3]
                     x=row["latent"].to(rt.device)
                     ix=slice(i,i+1)
@@ -275,6 +282,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if selection is not None:
+                result["training_selection"] = selection
             if factor_initial is not None:
                 result["factor_initial"] = factor_initial
             if recipe in MASK_FREE:
@@ -321,15 +330,16 @@ if __name__=='__main__':
     p.add_argument('--backbone',choices=(COSMOS,UNET),default=COSMOS)
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument("--training-scenes", type=int, choices=(16,64), default=64)
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, training_scenes=a.training_scenes)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, training_scenes=a.training_scenes))
 
