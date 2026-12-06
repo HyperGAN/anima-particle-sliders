@@ -145,7 +145,7 @@ def train_scale(rt, data, effect):
 
 def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS):
     start=time.monotonic()
-    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
+    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, *SCALAR_TRIALS):
         raise ValueError("Use a registered recipe on the U-Net backbone")
     rt=runtime(seed,device,backbone)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
