@@ -8,7 +8,7 @@ import time
 
 import torch
 
-from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
+from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
@@ -142,9 +142,11 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=()):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),backbone=COSMOS):
     start=time.monotonic()
-    rt=runtime(seed,device)
+    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
+        raise ValueError("Use a registered recipe on the U-Net backbone")
+    rt=runtime(seed,device,backbone)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
     if recipe=="shared-disp-donor":
         # Independent placebo captions only; no additional teacher observations.
@@ -230,7 +232,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                     except FloatingPointError as error:
                         if units is None:
                             raise
-                        record = dict(recipe=recipe, effect=effect, seed=seed, failed_update=tick,
+                        record = dict(recipe=recipe, effect=effect, seed=seed, backbone=backbone, failed_update=tick,
                                       completed_steps=owner.game.completed_steps, reason=str(error),
                                       response_units=units, trace=units_trace.rows)
                         atomic_json(dest.with_suffix(".diverged.json"), record)
@@ -263,7 +265,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                 label: response_diagnostics(test_panel[3], test_panel[target_idx], cache_preds[dose], test.mask)
                 for label, target_idx, dose in (('half_selected', 4, alpha/2), ('selected', 5, alpha), ('unit', 5, 1.))
             }
-            result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,
+            result=dict(protocol='quadrant-scale-ablation-v1' if extended else 'multi-effect-v1',seed=seed,effect=effect,recipe=recipe,steps=steps,backbone=backbone,
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
@@ -307,16 +309,17 @@ if __name__=='__main__':
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--steps',type=int,default=448)
     p.add_argument('--device',default='cuda:0')
+    p.add_argument('--backbone',choices=(COSMOS,UNET),default=COSMOS)
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps, backbone=a.backbone):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,backbone=a.backbone)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):raise
-        atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe))
+        atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,backbone=a.backbone))
 

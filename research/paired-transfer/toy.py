@@ -33,18 +33,48 @@ class Recipe:
     coordinates: str = "absolute"
 
 
-def runtime(seed, device):
+COSMOS = "toy-random-cosmos-one-block"
+UNET = "toy-random-conditional-unet"
+
+
+class UNetToyRuntime(TurboRuntime):
+    def predict(self, latent, timestep, embedding):
+        if latent.ndim != 5 or latent.shape[2] != 1:
+            raise ValueError("The toy U-Net accepts single-frame response fields")
+        image = latent.squeeze(2).to(device=self.device, dtype=self.dtype)
+        time = torch.as_tensor(timestep, device=self.device).expand(image.shape[0])
+
+        def field(caption):
+            return self.transformer(image, time, encoder_hidden_states=caption.to(self.device, self.dtype),
+                                    return_dict=False)[0].unsqueeze(2).float()
+        if getattr(self.mixer, "uses_input_field", False):
+            return self.mixer.input_field(embedding.to(self.device), self.dtype, field)
+        return field(embedding)
+
+
+def runtime(seed, device, backbone=COSMOS):
     torch.manual_seed(seed)
-    rt = TurboRuntime.__new__(TurboRuntime)
-    transformer = CosmosTransformer3DModel(
-        in_channels=8, out_channels=8, num_attention_heads=2, attention_head_dim=32,
-        num_layers=1, mlp_ratio=2, text_embed_dim=16, adaln_lora_dim=8,
-        max_size=(2, 4, 4), patch_size=(1, 1, 1), extra_pos_embed_type=None)
+    if backbone == COSMOS:
+        rt = TurboRuntime.__new__(TurboRuntime)
+        transformer = CosmosTransformer3DModel(
+            in_channels=8, out_channels=8, num_attention_heads=2, attention_head_dim=32,
+            num_layers=1, mlp_ratio=2, text_embed_dim=16, adaln_lora_dim=8,
+            max_size=(2, 4, 4), patch_size=(1, 1, 1), extra_pos_embed_type=None)
+    elif backbone == UNET:
+        from diffusers import UNet2DConditionModel
+        rt = UNetToyRuntime.__new__(UNetToyRuntime)
+        transformer = UNet2DConditionModel(
+            sample_size=4, in_channels=8, out_channels=8, layers_per_block=1,
+            block_out_channels=(16, 32), cross_attention_dim=16, attention_head_dim=4,
+            down_block_types=("CrossAttnDownBlock2D", "DownBlock2D"),
+            up_block_types=("UpBlock2D", "CrossAttnUpBlock2D"), norm_num_groups=4)
+    else:
+        raise ValueError(f"Unknown toy backbone {backbone}")
     rt.device, rt.dtype, rt.scale = torch.device(device), torch.bfloat16, 1
     rt.transformer = transformer.to(rt.device, rt.dtype).requires_grad_(False).eval()
     rt.mixer = Mixer(rt.transformer)
     rt.pipe = SimpleNamespace(scheduler=SimpleNamespace(config=SimpleNamespace(num_train_timesteps=1000)))
-    rt.identity = dict(model="toy-random-cosmos-one-block", seed=seed, protocol=2)
+    rt.identity = dict(model=backbone, seed=seed, protocol=2)
     return rt
 
 
