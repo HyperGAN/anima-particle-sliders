@@ -11,7 +11,8 @@ LOW = "units-normalized-low"
 SHUFFLED = "units-shuffled-low"
 HIGH_SHUFFLED = "units-shuffled-high"
 LARGE, LARGE_NULL = "units-large", "units-large-shuffled"
-ARMS = (BASE, HIGH, NOISE, LOW, SHUFFLED, HIGH_SHUFFLED, LARGE, LARGE_NULL)
+PLAIN_NULL = "units-plain-shuffled"
+ARMS = (BASE, HIGH, NOISE, LOW, SHUFFLED, HIGH_SHUFFLED, LARGE, LARGE_NULL, PLAIN_NULL)
 
 
 def train_rms(cache):
@@ -29,11 +30,11 @@ def train_rms(cache):
 def settings(arm, rms):
     if arm not in ARMS or not math.isfinite(rms) or rms < 1e-4:
         raise ValueError("Expected a declared control and measurable training fields")
-    response_scale = 1. if arm in (BASE, NOISE) else rms
+    response_scale = 1. if arm in (BASE, NOISE, PLAIN_NULL) else rms
     if arm in (LARGE, LARGE_NULL):
         response_scale = 10.
-    physical_noise = .15 if arm in (BASE, HIGH, HIGH_SHUFFLED, LARGE, LARGE_NULL) else rms
-    critic = "permuted-quadratic" if arm in (SHUFFLED, HIGH_SHUFFLED, LARGE_NULL) else "edit-quadratic"
+    physical_noise = .15 if arm in (BASE, HIGH, HIGH_SHUFFLED, LARGE, LARGE_NULL, PLAIN_NULL) else rms
+    critic = "permuted-quadratic" if arm in (SHUFFLED, HIGH_SHUFFLED, LARGE_NULL, PLAIN_NULL) else "edit-quadratic"
     return dict(critic=critic, response_scale=response_scale, sigma=physical_noise/response_scale,
                 physical_noise=physical_noise, training_edit_rms=rms)
 
