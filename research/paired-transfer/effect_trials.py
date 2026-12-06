@@ -1,7 +1,7 @@
 """Run one independently fitted effect/recipe/seed of the three-effect transfer benchmark."""
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +13,7 @@ from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_trai
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
+MIXED_FIELDS = {"caption-shear-25": .25, "caption-shear-75": .75}
 FIELD_EFFECTS = ("field-bias", "field-shear")
 CAPTION_LAYOUTS = ("caption-last", "caption-salient", "caption-spread")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
@@ -61,6 +62,7 @@ class Scenes:
     gate: torch.Tensor
     shift: torch.Tensor
     field_effect: str | None = None
+    shear_scale: float | None = None
 
     @classmethod
     def make(cls, seed, count, device, effect):
@@ -80,7 +82,7 @@ class Scenes:
         shift=positive-tokens
         if effect in CAPTION_LAYOUTS:
             shift=layout_shift(tokens,shift,effect)
-        return cls(x,tokens,group,mask,gate,shift,effect if effect in FIELD_EFFECTS else None)
+        return cls(x,tokens,group,mask,gate,shift,effect if effect in (*FIELD_EFFECTS,*MIXED_FIELDS) else None)
 
     @property
     def teacher_tokens(self):
@@ -88,6 +90,18 @@ class Scenes:
 
     def predictor(self, rt, dose, scale, indices=slice(None)):
         neutral = self.tokens[indices]
+        if self.field_effect in MIXED_FIELDS:
+            if self.shear_scale is None:
+                raise ValueError("The mixed teacher requires a scale measured on the exposed training rows")
+            weight = MIXED_FIELDS[self.field_effect]
+            edited = neutral.float() + dose * self.shift[indices]
+            def composite(x, t, _):
+                base = rt.predict(x, t, neutral)
+                conditioned = rt.predict(x, t, edited)
+                change = (conditioned.float()-base.float()) * (1.-weight)
+                change[:,0] += weight * dose * self.shear_scale * base[:,1].float()
+                return (base.float() + scale*change).to(base.dtype)
+            return composite
         if self.field_effect:
             def transformed_field(x, t, _):
                 base = rt.predict(x, t, neutral)
@@ -175,6 +189,25 @@ def train_l2_diagnostic(rt, owner, cache, seed, steps):
 
 
 @torch.no_grad()
+def bind_mixed_teacher(rt, train, *other_panels):
+    if train.field_effect not in MIXED_FIELDS or any(d.field_effect!=train.field_effect for d in other_panels):
+        raise ValueError("Expected one common mixed teacher")
+    neutral=train.tokens[:16]
+    states,_=trajectory(rt,train.x[:16],neutral)
+    cap_energy,shear_energy=0.,0.
+    for t,(latent,base) in zip(rt.teacher_times,states,strict=True):
+        conditioned=rt.predict(latent,t,neutral+train.shift[:16])
+        cap_energy+=(conditioned.double()-base.double()).square().sum().item()
+        shear_energy+=base[:,1].double().square().sum().item()
+    if min(cap_energy,shear_energy)<=0:
+        raise ValueError("Both components must have measurable training velocity")
+    multiplier=math.sqrt(cap_energy/shear_energy)
+    receipt=dict(weight=MIXED_FIELDS[train.field_effect],shear_scale=multiplier,caption_energy=cap_energy,
+                 shear_energy=shear_energy,training_scenes=16,neutral_timesteps=len(states))
+    return tuple(replace(d,shear_scale=multiplier) for d in (train,*other_panels)),receipt
+
+
+@torch.no_grad()
 def train_scale(rt, data, effect):
     # Match teacher endpoint RMS to the constant edit on training scenes only.
     _, off = trajectory(rt,data.x,data.tokens)
@@ -204,6 +237,11 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         # Independent placebo captions only; no additional teacher observations.
         _,rt.toy_neutral_donors,_,_=scenes(seed+910000,64,rt.device)
     train,cal,test=(Scenes.make(seed+offset,n,rt.device,effect) for offset,n in ((10000,64),(20000,64),(30000,128)))
+    mixed_receipt=None
+    if effect in MIXED_FIELDS:
+        if training_scenes!=16 or trajectory_schedule!="studio10":
+            raise ValueError("Mixed teachers require the sixteen-scene ten-step trajectory")
+        (train,cal,test),mixed_receipt=bind_mixed_teacher(rt,train,cal,test)
     scale,reference,actual=train_scale(rt,train,effect)
     # Materialize both held-out target panels before the first optimizer step.
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
@@ -336,6 +374,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             if trajectory_schedule == "studio10":
                 result["trajectory_schedule"] = trajectory_schedule
                 result["teacher_timesteps"] = list(rt.teacher_times)
+            if mixed_receipt is not None:
+                result["mixed_teacher"]=mixed_receipt
             if effect in FIELD_EFFECTS:
                 result["teacher_field_effect"] = dict(effect=effect, destination_channel=0,
                     source_channel=1 if effect=="field-shear" else None,
@@ -384,7 +424,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS),required=True)
+    p.add_argument('--effect',choices=(*EFFECTS,*CAPTION_LAYOUTS,*FIELD_EFFECTS,*MIXED_FIELDS),required=True)
     p.add_argument('--recipe',choices=RECIPES,required=True)
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--fit-seed',type=int)
