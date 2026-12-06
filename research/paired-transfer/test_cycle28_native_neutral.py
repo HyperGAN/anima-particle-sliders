@@ -44,4 +44,4 @@ def test_native_readout_uses_frozen_source_and_preserves_active_cycle28(tmp_path
             restored=ParticleAdapter.for_export(rt.transformer,archive)
             restored.load_export(archive,model_identity=rt.identity)
             assert all(torch.equal(v, restored.state_dict()[k]) for k,v in adapter.state_dict().items())
-            rt.mixer.remove(VARIATION)
+            rt.mixer.close()
