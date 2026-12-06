@@ -66,18 +66,18 @@ def fixture(root, native_root):
     return dict(native_jobs=checked, teacher_timesteps=times, legacy_raw=a["raw"], new_pilots=new)
 
 
-def checked_fit(path, seed, effect, arm, times, steps=448):
+def checked_fit(path, seed, effect, arm, times, steps=448, *, backbone=COSMOS):
     row = record(path, seed, effect, arm, steps)
     doc = read(path if "score" in row else path.with_suffix(".diverged.json"))
     if doc.get("trajectory_schedule") != SCHEDULE:
         raise ValueError("Wrong trajectory schedule")
     if "score" not in row:
-        if doc["training_scenes"] != 16 or doc["backbone"] != COSMOS:
+        if doc["training_scenes"] != 16 or doc["backbone"] != backbone:
             raise ValueError("Divergence belongs to a different training set")
         return row
     idx = cache_index(path)
     sel = doc["training_selection"]
-    if (doc["teacher_timesteps"] != times or row["model"] != dict(model=COSMOS,seed=seed,protocol="multi-effect-v1",trajectory_schedule=SCHEDULE)
+    if (doc["teacher_timesteps"] != times or row["model"] != dict(model=backbone,seed=seed,protocol="multi-effect-v1",trajectory_schedule=SCHEDULE)
             or len(idx["shards"]) != 16 or any(s["count"] != 20 for s in idx["shards"])
             or [s["path"] for s in idx["shards"]] != [f"scene-{i}.pt" for i in range(16)]
             or idx["selection"] != sel or (sel["exposed_scenes"], sel["exposed_rows"], sel["family_counts"]) != (16,320,[4]*4)):
