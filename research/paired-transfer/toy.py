@@ -52,7 +52,7 @@ class UNetToyRuntime(TurboRuntime):
         return field(embedding)
 
 
-def runtime(seed, device, backbone=COSMOS):
+def runtime(seed, device, backbone=COSMOS, *, trajectory_schedule="legacy4"):
     torch.manual_seed(seed)
     if backbone == COSMOS:
         rt = TurboRuntime.__new__(TurboRuntime)
@@ -75,6 +75,17 @@ def runtime(seed, device, backbone=COSMOS):
     rt.mixer = Mixer(rt.transformer)
     rt.pipe = SimpleNamespace(scheduler=SimpleNamespace(config=SimpleNamespace(num_train_timesteps=1000)))
     rt.identity = dict(model=backbone, seed=seed, protocol=2)
+    if trajectory_schedule == "studio10":
+        from diffusers import FlowMatchEulerDiscreteScheduler
+        lock = Path(__file__).resolve().parents[2] / "configs/anima/converted-model.lock.json"
+        defaults = json.loads(lock.read_text())["defaults"]
+        if (defaults["scheduler"], defaults["steps"]) != ("FlowMatchEulerDiscreteScheduler", 10):
+            raise ValueError("Expected the locked ten-step Turbo scheduler")
+        rt.pipe.scheduler = FlowMatchEulerDiscreteScheduler(num_train_timesteps=1000, shift=defaults["shift"])
+        rt.teacher_times = tuple(rt.scheduler(10).timesteps.cpu().tolist())
+        rt.identity["trajectory_schedule"] = trajectory_schedule
+    elif trajectory_schedule != "legacy4":
+        raise ValueError("Unknown trajectory schedule")
     return rt
 
 
@@ -99,6 +110,15 @@ def scenes(seed, count, device):
 
 @torch.no_grad()
 def trajectory(rt, latent, tokens, *, predict=None):
+    if rt.identity.get("trajectory_schedule") == "studio10":
+        scheduler = rt.scheduler(10)
+        states = []
+        x = latent.float()
+        for t in scheduler.timesteps:
+            field = (predict or rt.predict)(x, t, tokens)
+            states.append((x, field))
+            x = rt.step(scheduler, field, t, x)
+        return states, x.float()
     x = latent.to(rt.dtype)
     states = []
     for t in TIMES:
@@ -118,14 +138,15 @@ def training_cache(root, rt, seed, *, scene_batch=None, teacher_id=None, teacher
     if teacher_id is not None:
         identity["teacher"] = teacher_id
     fingerprint = digest(identity)
+    times = getattr(rt, "teacher_times", TIMES)
     records = [[] for _ in range(len(x))]
     for path_name, path in (("neutral", neutral_path), ("positive", positive_path)):
         for pos, (latent, _) in enumerate(path):
-            field = rt.predict(latent, TIMES[pos], tokens)
-            teacher = (teacher_field or rt.predict)(latent, TIMES[pos], positive)
+            field = rt.predict(latent, times[pos], tokens)
+            teacher = (teacher_field or rt.predict)(latent, times[pos], positive)
             for i, row in enumerate(records):
                 row.append(dict(latent=latent[i:i+1].cpu().clone(), neutral=field[i:i+1].cpu().clone(),
-                                positive=teacher[i:i+1].cpu().clone(), timestep=TIMES[pos], position=pos,
+                                positive=teacher[i:i+1].cpu().clone(), timestep=times[pos], position=pos,
                                 trajectory=path_name))
     shards = []
     for i, row in enumerate(records):
