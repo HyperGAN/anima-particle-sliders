@@ -11,7 +11,7 @@ from statistics import fmean
 import sys
 import time
 
-from effect_trials import CROSSED, EFFECTS
+from effect_trials import CROSSED, EFFECTS, SCALAR_GAIN
 from located_score import PROTOCOL
 from located_screen import digest
 from mask_free_noise_screen import DEV
@@ -22,7 +22,7 @@ PORTABLE, CAPTION = CROSSED
 CELLS = (PROJECTION, FULL, PORTABLE, CAPTION)
 CONTROLS = (PROJECTION, FULL, "baseline")
 FRESH = (77137, 77317, 77527, 77711, 77933)
-CRITIC = {PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
+CRITIC = {SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL: "per-site-quadratic", PORTABLE: "per-site-quadratic",
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
@@ -68,10 +68,10 @@ def receipt(path, seed, effect, arm, steps=448):
                 initial_state=row.get("factor_initial"), raw=scoped["native_RAW_sha256"], receipt=digest(path))
 
 
-def summarize(rows):
+def summarize(rows, arms=(*CELLS, "baseline")):
     seeds = list(rows)
     means = {}
-    for arm in (*CELLS, "baseline"):
+    for arm in arms:
         scores = [r[arm]["score"] for seed in seeds for r in rows[seed].values() if "score" in r[arm]]
         means[arm] = fmean(scores) if len(scores) == len(seeds) * len(EFFECTS) else None
     by_seed = {}
@@ -85,7 +85,7 @@ def check_pair(rows):
     ok = {arm: row for arm, row in rows.items() if "score" in row}
     if len({(r["data"],r["teacher"],r["inputs"],json.dumps(r["model"],sort_keys=True)) for r in ok.values()}) > 1:
         raise ValueError("Model or target arrays differ")
-    if len({row["sigma"] for arm, row in ok.items() if arm in CELLS}) > 1:
+    if len({row["sigma"] for arm, row in ok.items() if arm in (*CELLS, SCALAR_GAIN)}) > 1:
         raise ValueError("Factorial cells used different noise levels")
     for first, second, component in ((PORTABLE, PROJECTION, "generator"), (CAPTION, FULL, "generator"),
                                      (PORTABLE, FULL, "critic"), (CAPTION, PROJECTION, "critic")):
@@ -98,29 +98,29 @@ def check_pair(rows):
             raise ValueError(f"Initial {component} buffers differ for {first} and {second}")
 
 
-def phase(folder, seeds, sources):
+def phase(folder, seeds, sources, *, arms=(*CELLS, "baseline"), workers=4):
     def path_for(seed, effect, arm):
         return sources.get(arm, folder) / effect / arm / f"{seed}.json"
-    jobs = [(s, e, a) for s in seeds for e in EFFECTS for a in (*CELLS, "baseline") if a not in sources]
+    jobs = [(s, e, a) for s in seeds for e in EFFECTS for a in arms if a not in sources]
     def fit(job):
         seed, effect, arm = job
         path = path_for(seed, effect, arm)
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists() and not path.with_suffix(".diverged.json").exists():
-            gpu = (seeds.index(seed) + EFFECTS.index(effect) + (*CELLS, "baseline").index(arm)) % 2
+            gpu = (seeds.index(seed) + EFFECTS.index(effect) + arms.index(arm)) % 2
             args = [sys.executable, "-u", str(HERE / "effect_trials.py"), "--seed", str(seed), "--effect", effect,
                     "--recipe", arm, "--steps", "448", "--located", "--extended", "--output", str(path)]
             with path.with_suffix(".log").open("a") as log:
                 launch_fit(args, gpu, dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)), log)
         return receipt(path, seed, effect, arm)
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         list(pool.map(fit, jobs))
     result = {}
     for seed in seeds:
         result[str(seed)] = {}
         for effect in EFFECTS:
             cells = {}
-            for arm in (*CELLS, "baseline"):
+            for arm in arms:
                 path = path_for(seed, effect, arm)
                 while not (path.exists() or path.with_suffix(".diverged.json").exists()):
                     time.sleep(30)
