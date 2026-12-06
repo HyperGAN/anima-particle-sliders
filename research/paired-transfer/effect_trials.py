@@ -142,8 +142,16 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,verify_checkpoint=None):
     start=time.monotonic()
+    prefix = None
+    if verify_checkpoint is not None:
+        import json
+        prefix = json.loads(verify_checkpoint.read_text())
+        if ((prefix["recipe"], prefix["effect"], prefix["seed"], prefix.get("generator_rate_factor", 1))
+                != (recipe, effect, seed, generator_rate_factor or 1) or not 0 < prefix["steps"] < steps
+                or not located or prefix["training_method"] != "stock-unified_v17"):
+            raise ValueError("The shorter reference belongs to a different fit")
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
     if recipe=="shared-disp-donor":
@@ -242,6 +250,10 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         atomic_json(dest.with_suffix(".diverged.json"), record)
                         print("diverged", recipe, effect, seed, tick, str(error), flush=True)
                         return
+                    if prefix is not None and tick == prefix["steps"]:
+                        prefix_raw = owner.export(root/"replayed-prefix.safetensors")
+                        if prefix_raw.sha256 != prefix["archive"]["raw.safetensors"]:
+                            raise ValueError("The longer run did not reproduce the shorter native RAW")
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
@@ -273,6 +285,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if prefix is not None:
+                result["verified_prefix"] = dict(steps=prefix["steps"], raw=prefix_raw.sha256)
             if factor_initial is not None:
                 result["factor_initial"] = factor_initial
             if recipe in MASK_FREE:
@@ -318,13 +332,15 @@ if __name__=='__main__':
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument('--verify-checkpoint',type=Path)
     a=p.parse_args()
     if a.located:
         from located_archive import recover
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor,
+            verify_checkpoint=a.verify_checkpoint)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
