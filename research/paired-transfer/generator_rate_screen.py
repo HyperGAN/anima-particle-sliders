@@ -19,9 +19,9 @@ ARMS = (*FACTORS, FULL, BASE)
 FRESH = (87107,87313,87523,87719,87917)
 
 
-def record(path, seed, effect, arm, steps):
+def record(path, seed, effect, arm, steps, *, fit_seed=None):
     recipe = SCALAR_GAIN if arm in FACTORS else arm
-    row = receipt(path,seed,effect,recipe,steps,generator_rate_factor=FACTORS.get(arm,1))
+    row = receipt(path,seed,effect,recipe,steps,generator_rate_factor=FACTORS.get(arm,1),fit_seed=fit_seed)
     if "score" in row:
         fit=read(path)
         row.update(unit_score=fit["unit"]["score"],selected_dial=fit["selected"]["strength"])

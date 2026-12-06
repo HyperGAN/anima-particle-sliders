@@ -142,7 +142,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None,backbone=COSMOS,fit_seed=None):
     start=time.monotonic()
     if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
         raise ValueError("Use a registered recipe on the U-Net backbone")
@@ -203,7 +203,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             raise ValueError("Expected a declared generator learning-rate factor")
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
-               pair_trial=trial,sigma=sigma,seed=seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
+               pair_trial=trial,sigma=sigma,seed=seed if fit_seed is None else fit_seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
                total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12./factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
         observer=None
         if observe_ticks:
@@ -275,6 +275,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],actual_sigma=owner.game.sigma,seconds=time.monotonic()-start)
+            if fit_seed is not None:
+                result["fit_seed"] = fit_seed
             if factor_initial is not None:
                 result["factor_initial"] = factor_initial
             if recipe in MASK_FREE:
@@ -321,15 +323,16 @@ if __name__=='__main__':
     p.add_argument('--backbone',choices=(COSMOS,UNET),default=COSMOS)
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
+    p.add_argument("--fit-seed", type=int, help="Change only the native stochastic training seed; keep the frozen model, teachers and evaluation panels fixed.")
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, fit_seed=a.fit_seed):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor, backbone=a.backbone, fit_seed=a.fit_seed)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
-                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone))
+                    generator_rate_factor=a.generator_rate_factor or 1, backbone=a.backbone, fit_seed=a.seed if a.fit_seed is None else a.fit_seed))
 
