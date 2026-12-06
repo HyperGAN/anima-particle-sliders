@@ -29,12 +29,12 @@ TASKS = (*LEGACY, *FIELD_EFFECTS)
 DEVELOPMENT = SEEDS[:3]
 
 
-def fit(path, seed, effect, arm, gpu, steps):
+def fit(path, seed, effect, arm, gpu, steps, *, family=COSMOS):
     path.parent.mkdir(parents=True,exist_ok=True)
     if path.exists() or path.with_suffix(".diverged.json").exists():
         return
     recipe = SCALAR_GAIN if arm == TWO else arm
-    cmd = [sys.executable, "-u", str(HERE/"effect_trials.py"), "--backbone", COSMOS, "--seed", str(seed),
+    cmd = [sys.executable, "-u", str(HERE/"effect_trials.py"), "--backbone", family, "--seed", str(seed),
            "--fit-seed", str(FIT_SEED), "--effect", effect, "--recipe", recipe, "--steps", str(steps),
            "--training-scenes", "16", "--trajectory-schedule", "studio10", "--extended", "--located",
            "--generator-rate-factor", "2", "--output", str(path)]
@@ -58,18 +58,18 @@ def initial_shapes(path, arm):
     return unchanged
 
 
-def candidate(path, seed, effect, arm, times, steps):
+def candidate(path, seed, effect, arm, times, steps, *, family=COSMOS):
     row = receipt(path,seed,effect,arm,steps,generator_rate_factor=2,fit_seed=FIT_SEED)
     if "score" not in row:
         diverged = read(path.with_suffix(".diverged.json"))
-        if diverged["backbone"]!=COSMOS or diverged["training_scenes"]!=16:
+        if diverged["backbone"]!=family or diverged["training_scenes"]!=16:
             raise ValueError("Divergence belongs to a different fit")
         return row
     doc = read(path)
     idx = cache_index(path)
     geo = doc["geometry"]
     if (doc["teacher_timesteps"]!=times or doc["trajectory_schedule"]!="studio10" or doc["fit_seed"]!=1
-            or doc["backbone"]!=COSMOS or idx["selection"]!=doc["training_selection"]
+            or doc["backbone"]!=family or idx["selection"]!=doc["training_selection"]
             or idx["selection"]["family_counts"]!=[4]*4 or len(idx["shards"])!=16 or any(s["count"]!=20 for s in idx["shards"])
             or geo["neutral_field"]!=arm or geo["spatial_mask"] or geo["field_gain"]!="one-learned-scalar"
             or not math.isclose(geo["training_edit_rms"],row["sigma"])):
