@@ -25,7 +25,7 @@ STAGES={"development":{COSMOS:DEVELOPMENT},"independent":{COSMOS:SEEDS[3:],UNET:
 
 
 @torch.inference_mode()
-def assignment(seed,effect,family):
+def assignment(seed,effect,family, *, diagnostic=None):
     model=runtime(seed,"cuda:0",family,trajectory_schedule="studio10")
     model.identity.update(protocol="multi-effect-v1")
     try:
@@ -38,7 +38,7 @@ def assignment(seed,effect,family):
             full,_,_=training_cache(folder/"full",model,seed+10000,teacher_id=effect,
                 scene_batch=(train.x,train.tokens,train.teacher_tokens,train.group),teacher_field=train.predictor(model,1.,scale))
             cache,exposure=select_teachers(full,folder/"selected",16,train.group)
-            result=choose(cache)
+            result=choose(cache) if diagnostic is None else diagnostic(model, cache)
             if result["total_training_rows"]!=320 or exposure["family_counts"]!=[4]*4:
                 raise ValueError("Different native teacher exposure")
             return dict(result,model=model.identity)
