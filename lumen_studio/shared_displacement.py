@@ -6,14 +6,17 @@ from torch import nn
 
 
 class SharedCaptionDisplacement(nn.Module):
-    def __init__(self, *, donor=False, scalar_gain=False):
+    def __init__(self, *, donor=False, scalar_gain=False, caption_bin_gain=False):
         super().__init__()
+        if caption_bin_gain and not scalar_gain:
+            raise ValueError("Caption-bin gains require a scalar output field")
         self.donor = donor
         self.displacement = nn.Parameter(torch.zeros(4,16))
         self.register_buffer("query", torch.ones(1,64))
         self.register_buffer("donors", torch.empty(0,4,16) if not donor else torch.zeros(64,4,16))
         self.gate = nn.Sequential(nn.Linear(64,16),nn.SiLU(),nn.Linear(16,1))
         self.mask = None if scalar_gain else nn.Sequential(nn.Linear(64,4,bias=False),nn.Linear(4,16))
+        self.bin_weights = nn.Parameter(torch.zeros(4, 16)) if caption_bin_gain else None
         self.log_amplitude = nn.Parameter(torch.zeros(1))
         for head in (self.gate,self.mask):
             if head is None:
@@ -46,6 +49,12 @@ class SharedCaptionDisplacement(nn.Module):
 
     def forward(self,caption,branch,particles):
         text=self.conditioner(caption).flatten(1)
-        gate=self.gate(text).exp().reshape(-1,1,1)
+        if self.bin_weights is None:
+            gate = self.gate(text).exp().reshape(-1, 1, 1)
+        else:
+            hidden = self.gate[1](self.gate[0](text))
+            adjustment = nn.functional.linear(hidden, self.bin_weights)
+            relative = adjustment - adjustment.mean(dim=1, keepdim=True)
+            gate = (self.gate[2](hidden) + relative).exp().unsqueeze(-1)
         delta=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*delta,self._field_gain(text)
