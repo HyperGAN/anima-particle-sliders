@@ -15,7 +15,7 @@ from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.pair_relation import LearnedPairRelation
-from lumen_studio.edit_coordinate_critic import EditCoordinateCritic, MODES as EDIT_CRITICS
+from lumen_studio.edit_coordinate_critic import EditCoordinateCritic, INITIAL_NORM_ONLY, MODES as EDIT_CRITICS
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
@@ -354,10 +354,12 @@ class FreshTrainer(EngineTrainer):
             "projection-with-quadratic": ("baseline", "shared-disp-g"),
             "caption-with-paired": ("shared-disp-g", "baseline"),
             "caption-scalar-gain": ("shared-scalar", "shared-disp-g"),
+            INITIAL_NORM_ONLY: ("shared-scalar", "shared-disp-g"),
         }
-        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain") else pair_trial
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not True):
-            raise ValueError("New pair trials require the spectrally normalized paired critic")
+        quadratic_mode = "edit-quadratic" if pair_trial in ("projection-with-quadratic", "caption-scalar-gain", INITIAL_NORM_ONLY) else pair_trial
+        required_spectral_norm = pair_trial != INITIAL_NORM_ONLY
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null","shared-relation","shared-relation-null",*EDIT_CRITICS,*crossed_generators) or (pair_trial != "baseline" and paired_spectral_norm is not required_spectral_norm):
+            raise ValueError("Pair trial and critic normalization setting are inconsistent")
         self.sources = source_identity(architecture)
         if quadratic_mode in EDIT_CRITICS:
             from lumen_studio import edit_coordinate_critic
@@ -398,8 +400,10 @@ class FreshTrainer(EngineTrainer):
                                     critic_width=difference.shape[1], training_edit_rms=edit_rms,
                                     feature_scale=math.hypot(edit_rms,sigma*response_scale),
                                     sample_normalization='all training field pairs')
-                if pair_trial == "caption-scalar-gain":
+                if pair_trial in ("caption-scalar-gain", INITIAL_NORM_ONLY):
                     geometry.update(field_gain="one-learned-scalar", spatial_mask=False)
+                    if pair_trial == INITIAL_NORM_ONLY:
+                        geometry["critic_normalization"] = "initial-effective-matrices-only"
                 if pair_coordinates != "absolute":
                     geometry["pair_coordinates"] = pair_coordinates
                 if pair_trial != "baseline":
@@ -473,6 +477,8 @@ class FreshTrainer(EngineTrainer):
                 else:
                     critic = NativeFieldCritic(self.responses.response_shape[1], self.responses.embedding_width + 4, critic_width)
                 critic = critic.to(runtime.device)
+                if pair_trial == INITIAL_NORM_ONLY:
+                    critic.materialize_initial_matrices()
             if mode == 'fresh':
                 receipt = policy.initialize('anima', self.adapter, critic,
                     construction=policy.Construction('fresh', cohort_id,
