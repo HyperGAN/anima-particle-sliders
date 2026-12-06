@@ -142,7 +142,7 @@ def train_scale(rt, data, effect):
     raise ValueError(f"Unmatched training effect energy for {effect}: {actual} vs {desired}")
 
 
-def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=()):
+def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),generator_rate_factor=None):
     start=time.monotonic()
     rt=runtime(seed,device)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -196,16 +196,22 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         if recipe in response_units.ARMS:
             units = response_units.settings(recipe, response_units.train_rms(cache))
             trial, sigma, response_scale = units["critic"], units["sigma"], units["response_scale"]
+        factor = 1 if generator_rate_factor is None else generator_rate_factor
+        if factor not in (1, 2, 4):
+            raise ValueError("Expected a declared generator learning-rate factor")
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=sigma,seed=seed,preset='unified_v17',batch_size=2,response_scale=response_scale,
-               total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
+               total_steps=max(1024,steps),lr=.00075*factor,d_lr_mult=12./factor,prior_lr_mult=40./factor,ema_decay=None,native_admission=admit)
         observer=None
         if observe_ticks:
             from stock_loss_paths import LossPathObserver
             observer=LossPathObserver(owner.game,owner.adapter,observe_ticks)
         units_trace = None
         try:
+            if generator_rate_factor is not None:
+                from lumen_studio.study.training import resolve_rates
+                actual_rates = resolve_rates(owner.game, dict(g=.00075*factor, d=.009, particle=.03))
             factor_initial = None
             if recipe in (*CROSSED, SCALAR_GAIN, "qkvo-native-noise", "units-noise-only"):
                 from lumen_studio_scoped.training import state_sha
@@ -273,6 +279,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                 result["mask_free"]=dict(projection_targets=owner.adapter.names,training_edit_rms=training_rms,
                                          sigma=owner.game.sigma,response_scale=owner.game.response_scale)
             if units_trace is not None:result['response_units'] = dict(units, trace=units_trace.rows)
+            if generator_rate_factor is not None:
+                result.update(generator_rate_factor=factor, observed_initial_rates=actual_rates)
             if observer is not None:result['loss_paths']=observer.rows
             result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
             result['schedule_horizon'] = owner.options['total_steps']
@@ -306,17 +314,19 @@ if __name__=='__main__':
     p.add_argument('--seed',type=int,required=True)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--steps',type=int,default=448)
+    p.add_argument('--generator-rate-factor',type=int,choices=(1,2,4))
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--extended',action='store_true')
     p.add_argument('--located',action='store_true')
     a=p.parse_args()
     if a.located:
         from located_archive import recover
-        if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
+        if recover(a.output, a.recipe, a.effect, a.seed, a.steps,generator_rate_factor=a.generator_rate_factor):
             raise SystemExit(0)
     try:
-        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+        run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor)
     except FloatingPointError as error:
         if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):raise
-        atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe))
+        atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
+                    generator_rate_factor=a.generator_rate_factor or 1))
 

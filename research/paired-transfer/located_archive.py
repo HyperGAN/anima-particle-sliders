@@ -27,13 +27,15 @@ def permutation_response(rt, data, scale, strength):
                 teacher_rms=teacher, permuted_token_order=[0,3,2,1])
 
 
-def recover(dest, recipe, effect, seed, steps):
+def recover(dest, recipe, effect, seed, steps, *, generator_rate_factor=None):
     folder = dest.with_suffix('.weights')
     if not folder.is_dir():
         return False
     result = json.loads((folder/'result.json').read_text())
     if (result['recipe'],result['effect'],result['seed'],result['steps']) != (recipe,effect,seed,steps):
         raise ValueError('Archived run identity differs')
+    if result.get("generator_rate_factor", 1) != (generator_rate_factor or 1):
+        raise ValueError("Archived generator learning rate differs")
     for name, sha in result['archive'].items():
         if hashlib.sha256((folder/name).read_bytes()).hexdigest() != sha:
             raise ValueError(f'Invalid archived artifact {name}')
