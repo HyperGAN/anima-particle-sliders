@@ -57,8 +57,8 @@ def launch_fit(command, gpu, env, log):
         raise subprocess.CalledProcessError(child.returncode,command)
 
 
-def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
-    jobs = [(e, a, s) for e in EFFECTS for s in seeds for a in arms]
+def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False, effects=EFFECTS):
+    jobs = [(e, a, s) for e in effects for s in seeds for a in arms]
     def work(slot):
         # For each architecture, trained backbones are counterbalanced across physical cards.
         gpu = (slot % 2 + slot // 4) % 2
@@ -75,7 +75,7 @@ def run_fits(directory, arms, seeds, recipes=ARMS, *, located=False):
                                     '--extended', '--output', str(path), *(['--located'] if located else [])], gpu, env, log)
             row = read(path)
             assert (row['recipe'], row['effect'], row['seed'], row['steps']) == (recipe, effect, seed, steps)
-            assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle','pos-tok-oracle','dual-oracle') else 'stock-unified_v17')
+            assert row['training_method'] == ('supervised-diagnostic' if recipe in ('oracle-l2','pos-txt-oracle','pos-tok-oracle','dual-oracle','leaf-oracle','leaf-null-oracle') else 'stock-unified_v17')
             if located:
                 from located_score import PROTOCOL
                 if row['protocol'] != PROTOCOL or not (path.with_suffix('.weights')/'raw.safetensors').is_file():

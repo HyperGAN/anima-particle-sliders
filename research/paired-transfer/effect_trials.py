@@ -12,7 +12,7 @@ from toy import (GAINS, VARIATION, atomic_json, measure, open_training,
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor")
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "leaf-route", "leaf-route-null", "leaf-oracle", "leaf-null-oracle")
 
 @dataclass
 class Scenes:
@@ -101,6 +101,8 @@ def train_l2_diagnostic(rt, owner, cache, seed, steps):
     values = []
     with rt.mixer.scales({VARIATION: 1.}):
         for step in range(steps):
+            if hasattr(owner.adapter.field_blend,"set_step"):
+                owner.adapter.field_blend.set_step(step,steps)
             if step % (len(rows)//2) == 0:
                 order = torch.randperm(len(rows), generator=generator).to(rt.device)
             offset = (2*step) % len(rows)
@@ -147,7 +149,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor"):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "leaf-route", "leaf-route-null", "leaf-oracle", "leaf-null-oracle"):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -160,6 +162,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
             scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
             teacher_field=train.predictor(rt,1.,scale))
+        if recipe.startswith('leaf-'):
+            cache.max_shards = len(cache.index['shards'])
         def admit(request):
             if request["cache_fingerprint"]!=cache.index["fingerprint"] or request["model_identity"]!=rt.identity:
                 return False
@@ -173,18 +177,24 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                     torch.testing.assert_close(rt.predict(x,row["timestep"],train.tokens[ix]).cpu(),
                                                row["neutral"],rtol=.03,atol=.035)
             return True
-        supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle', 'dual-oracle')
-        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial'}.get(recipe, recipe)
+        supervised = recipe in ('oracle-l2', 'pos-txt-oracle', 'pos-tok-oracle', 'dual-oracle','leaf-oracle','leaf-null-oracle')
+        trial = {'edit':'baseline','oracle-l2':'baseline','pos-txt-oracle':'pos-txt-attn','pos-tok-oracle':'pos-tok-mod','dual-oracle':'dual-spatial','leaf-oracle':'leaf-route','leaf-null-oracle':'leaf-route-null'}.get(recipe, recipe)
         owner=open_training(rt,cache,root/'fit',VARIATION,mode='fresh',cohort_id="multieffect-transfer",
                architecture=V2,paired_spectral_norm=True,pair_width=128,pair_coordinates='edit' if recipe=='edit' else 'absolute',
                pair_trial=trial,sigma=.15,seed=seed,preset='unified_v17',batch_size=2,response_scale=1.,
                total_steps=max(1024,steps),lr=.00075,d_lr_mult=12.,prior_lr_mult=40.,ema_decay=None,native_admission=admit)
         try:
+            mask_gradients = {}
             if supervised:
                 oracle_trace = train_l2_diagnostic(rt, owner, cache, seed, steps)
             else:
                 for tick in range(1,steps+1):
+                    if recipe.startswith("leaf-"):
+                        owner.adapter.field_blend.set_step(tick-1,steps)
                     metrics=owner.update()
+                    if recipe.startswith("leaf-") and tick in (64,256):
+                        from leaf_gradient import measure_mask_gradient
+                        mask_gradients[tick]=measure_mask_gradient(rt,owner,train,scale,seed)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -212,6 +222,8 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False):
                         score=scored['score'],selected=scored,unit=unit,calibration=curve,diagnostics=diagnostics,
                         train_norm=dict(scale=scale,reference=reference,actual=actual),
                         data_sha256=set_hash.hexdigest(),geometry=owner.options['geometry'],seconds=time.monotonic()-start)
+            if mask_gradients:
+                result['mask_gradient_probe']=mask_gradients
             result['training_method'] = 'supervised-diagnostic' if supervised else 'stock-unified_v17'
             result['schedule_horizon'] = owner.options['total_steps']
             if supervised:
