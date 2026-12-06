@@ -28,13 +28,17 @@ def query(kind, fields, card=None):
 def capacity():
     cards = {uid:(int(i),int(free)) for i,uid,free in query('gpu', ('index','uuid','memory.free'))}
     counts = [0,0]
-    for uid,pid in query('compute-apps', ('gpu_uuid','pid')):
+    claimed = [0,0]
+    for uid,pid,used in query('compute-apps', ('gpu_uuid','pid','used_memory')):
         if uid in cards and any(a.endswith(b'/research/paired-transfer/effect_trials.py') for a in command_line(pid)):
-            counts[cards[uid][0]] += 1
+            card = cards[uid][0]
+            counts[card] += 1
+            # CUDA can report a small context before the model tensors arrive.
+            claimed[card] += max(0, GPU_MARGIN - int(used))
     free = dict(cards.values())
     with Path('/proc/meminfo').open() as file:
         host_mib = next(int(line.split()[1])//1024 for line in file if line.startswith('MemAvailable:'))
-    return counts,free,host_mib
+    return counts,free,claimed,host_mib
 
 
 def dispatch(command, preferred, env, log, reservation, ledger):
@@ -46,17 +50,18 @@ def dispatch(command, preferred, env, log, reservation, ledger):
     while child is None:
         with (locks/'machine').open('a') as global_lock:
             fcntl.flock(global_lock,fcntl.LOCK_EX)
-            counts,free,host = capacity()
+            counts,free,claimed,host = capacity()
             if sum(counts)<TOTAL and host>=20*1024:
                 candidates=sorted(range(2),key=lambda g:(counts[g],g!=preferred))
                 for g in candidates:
-                    if counts[g]>=LIMITS[g] or free[g]<floor+GPU_MARGIN:continue
+                    if counts[g]>=LIMITS[g] or free[g]-claimed[g]<floor+GPU_MARGIN:continue
                     with (locks/str(g)).open('a') as lock:
                         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                         except BlockingIOError:continue
-                        counts,free,host=capacity()
-                        if (counts[g]>=LIMITS[g] or sum(counts)>=TOTAL or free[g]<floor+GPU_MARGIN
-                                or host<20*1024 or not guard(reservation,g,free[g]) or not native_headroom(g,free[g])):continue
+                        counts,free,claimed,host=capacity()
+                        usable=free[g]-claimed[g]
+                        if (counts[g]>=LIMITS[g] or sum(counts)>=TOTAL or usable<floor+GPU_MARGIN
+                                or host<20*1024 or not guard(reservation,g,usable) or not native_headroom(g,usable)):continue
                         assigned = dict(env,CUDA_VISIBLE_DEVICES=str(g),ANIMA_TOY_MAX_ACTIVE_FITS=str(LIMITS[g]))
                         script = Path(next(a for a in command if a.endswith('/research/paired-transfer/effect_trials.py')))
                         child=subprocess.Popen(command,cwd=script.parents[2],env=assigned,stdout=log,stderr=log)
@@ -68,7 +73,7 @@ def dispatch(command, preferred, env, log, reservation, ledger):
                             time.sleep(.35)
                         with ledger.open('a') as file:
                             item=dict(utc=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),gpu=g,pid=child.pid,
-                                      prior_counts=counts,free_mib_before=free[g],host_mib_before=host,
+                                      prior_counts=counts,free_mib_before=free[g],unallocated_toy_budget_mib=claimed[g],host_mib_before=host,
                                       cuda_mib_at_admission=recorded,output=command[command.index('--output')+1])
                             file.write(json.dumps(item)+'\n')
                         break
