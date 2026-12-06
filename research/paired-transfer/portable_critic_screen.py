@@ -26,13 +26,13 @@ CRITIC = {SCALAR_GAIN: "per-site-quadratic", PROJECTION: "paired-form-mlp", FULL
           CAPTION: "paired-form-mlp", "baseline": "paired-form-mlp"}
 
 
-def receipt(path, seed, effect, arm, steps=448):
+def receipt(path, seed, effect, arm, steps=448, *, generator_rate_factor=1):
     failed = path.with_suffix(".diverged.json")
     if failed.is_file():
         if path.exists():
             raise ValueError(f"Fit has both a divergence and a result: {path}")
         row = read(failed)
-        if (row["seed"], row["effect"], row["recipe"]) != (seed, effect, arm):
+        if (row["seed"], row["effect"], row["recipe"], row.get("generator_rate_factor", 1)) != (seed, effect, arm, generator_rate_factor):
             raise ValueError("Divergence belongs to a different fit")
         return dict(diverged=True, reason=row["reason"], sha256=digest(failed))
     row = read(path)
@@ -49,8 +49,16 @@ def receipt(path, seed, effect, arm, steps=448):
             raise ValueError(f"Archived artifact changed: {name}")
     if (opt["seed"], opt["total_steps"], opt["batch_size"], opt["preset"], opt["response_scale"], opt["ema_decay"],
             opt["learning_rates"]) != (seed, 1024, 2, "unified_v17", 1., None,
-                                      {"lr": .00075, "d_lr_mult": 12., "prior_lr_mult": 40.}):
+                                      {"lr": .00075*generator_rate_factor, "d_lr_mult": 12./generator_rate_factor,
+                                       "prior_lr_mult": 40./generator_rate_factor}):
         raise ValueError("Training options differ")
+    if row.get("generator_rate_factor",1) != generator_rate_factor:
+        raise ValueError("Recorded generator rate differs")
+    if "observed_initial_rates" in row or generator_rate_factor != 1:
+        expected = dict(g=.00075*generator_rate_factor, d=.009, particle=.03)
+        actual = row["observed_initial_rates"]
+        if actual.keys() != expected.keys() or any(not math.isclose(actual[k], v, rel_tol=1e-12) for k,v in expected.items()):
+            raise ValueError("Native optimizer rates differ")
     if opt["sigma"] != row["actual_sigma"] or scoped["completed_steps"] != steps:
         raise ValueError("Noise or update receipt differs")
     if scoped["native_RAW_sha256"] != row["archive"]["raw.safetensors"]:
