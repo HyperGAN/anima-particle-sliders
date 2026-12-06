@@ -43,3 +43,7 @@ The mask-only evaluation permutes masks among held-out scenes while preserving e
 
     python research/paired-transfer/precision_reach.py native-precision.json
     python research/paired-transfer/shared_displacement_screen.py study validation.json native-precision.json
+
+## Shared displacement with a reference-conditioned critic
+
+This study tests whether changing both the generator and the critic helps the same toy. All arms use the same original-precision shared-caption displacement and rank-four spatial mask. Three fresh stock fits per development fixture use the aligned local reference head, the same head with shuffled reference sites, and the original paired critic. A 512-step field-regression diagnostic measures the same generator’s fit independently. The stock fits use batch two, 448 updates and sigma 0.15. They export their RAW weights and their quadrant critic state. The score, effect-specific gates and independent confirmation are in `shared_reference_screen.py`. The development seeds are 22003, 33427 and 33547. The five confirmation seeds are disjoint from the development fixtures and the other active critic study.

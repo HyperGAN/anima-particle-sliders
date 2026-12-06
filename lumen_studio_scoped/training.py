@@ -347,7 +347,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
-        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor") or (pair_trial != "baseline" and paired_spectral_norm is not True):
+        if pair_trial not in ("baseline","spatial","stabilized","shuffle","scale","router","time","time-shuffle","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-bilinear","dual-bilinear-null","dual-precast","shared-disp-g","shared-disp-donor","shared-bilinear","shared-bilinear-null") or (pair_trial != "baseline" and paired_spectral_norm is not True):
             raise ValueError("New pair trials require the spectrally normalized paired critic")
         self.sources = source_identity(architecture)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
@@ -403,6 +403,8 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 trial_generator = "dual-spatial" if pair_trial in ("dual-bilinear","dual-bilinear-null") else pair_trial
+                if pair_trial in ("shared-bilinear","shared-bilinear-null"):
+                    trial_generator="shared-disp-g"
                 self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2,
                                                generator_variant=trial_generator if trial_generator in ("stabilized","scale","router","sequence","pos-seq","pos-txt-attn","pos-txt-shuf","pos-tok-mod","pos-tok-null","caption-input","dual-spatial","dual-global","dual-precast","shared-disp-g","shared-disp-donor") else "baseline").to(runtime.device)
                 if pair_trial == "shared-disp-donor":
@@ -417,7 +419,8 @@ class FreshTrainer(EngineTrainer):
                                               spectral_norm=paired_spectral_norm, width=pair_width,
                                               coordinates=pair_coordinates, spatial=pair_trial == "spatial",
                                               shuffle_neutral=pair_trial == "shuffle",
-                                              reference_head={"dual-bilinear":"aligned","dual-bilinear-null":"shuffled"}.get(pair_trial),
+                                              reference_head={"dual-bilinear":"aligned","dual-bilinear-null":"shuffled",
+                                                              "shared-bilinear":"aligned","shared-bilinear-null":"shuffled"}.get(pair_trial),
                                               time_mode={"time":"aligned","time-shuffle":"shuffled"}.get(pair_trial))
                 elif architecture:
                     critic = ComparisonCritic(architecture, self.responses.response_shape)
