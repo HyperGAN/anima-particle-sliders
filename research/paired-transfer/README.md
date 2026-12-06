@@ -48,3 +48,5 @@ the caption gain and displacement trainable. Both new masks start flat. The sign
 also retrains on the same scenes. After a qualifying two-backbone quadrant screen, the runner
 trains all three arms on all three effects across five disjoint backbones. The training field
 pairs, neutral caption inputs and native located transition score are shared across arms.
+
+`neutral_caption_geometry.py OUTPUT` estimates the response Jacobian on 32 neutral training scenes, calibrates the response magnitude on 16 other neutral scenes and measures variation on the final 16. It compares an inverse-square-root caption transform to the identity, diagonal scaling and a rotated transform with the same eigenvalues. It records finite native response variation by direction and by scene. This measurement uses only unedited inputs.
