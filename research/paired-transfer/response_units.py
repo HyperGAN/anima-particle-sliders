@@ -10,7 +10,8 @@ NOISE = "units-noise-only"
 LOW = "units-normalized-low"
 SHUFFLED = "units-shuffled-low"
 HIGH_SHUFFLED = "units-shuffled-high"
-ARMS = (BASE, HIGH, NOISE, LOW, SHUFFLED, HIGH_SHUFFLED)
+LARGE, LARGE_NULL = "units-large", "units-large-shuffled"
+ARMS = (BASE, HIGH, NOISE, LOW, SHUFFLED, HIGH_SHUFFLED, LARGE, LARGE_NULL)
 
 
 def train_rms(cache):
@@ -29,8 +30,10 @@ def settings(arm, rms):
     if arm not in ARMS or not math.isfinite(rms) or rms < 1e-4:
         raise ValueError("Expected a declared control and measurable training fields")
     response_scale = 1. if arm in (BASE, NOISE) else rms
-    physical_noise = .15 if arm in (BASE, HIGH, HIGH_SHUFFLED) else rms
-    critic = "permuted-quadratic" if arm in (SHUFFLED, HIGH_SHUFFLED) else "edit-quadratic"
+    if arm in (LARGE, LARGE_NULL):
+        response_scale = 10.
+    physical_noise = .15 if arm in (BASE, HIGH, HIGH_SHUFFLED, LARGE, LARGE_NULL) else rms
+    critic = "permuted-quadratic" if arm in (SHUFFLED, HIGH_SHUFFLED, LARGE_NULL) else "edit-quadratic"
     return dict(critic=critic, response_scale=response_scale, sigma=physical_noise/response_scale,
                 physical_noise=physical_noise, training_edit_rms=rms)
 
@@ -51,7 +54,8 @@ def check_units(game, cache, recipe):
     noise = torch.randn(target.shape, generator=torch.Generator().manual_seed(8172)).to(target)
     condition = torch.cat([target.flatten(1), neutral.flatten(1)], 1)
     values = []
-    for unit in (1., rms):
+    comparison_unit = 10. if recipe["response_scale"] == 10. else rms
+    for unit in (1., comparison_unit):
         with torch.random.fork_rng(devices=[]):
             critic = EditCoordinateCritic(target.shape[1], unit, mode=recipe["critic"],
                                          edit_rms=rms, sigma=tau/unit).to(game.device)
@@ -65,10 +69,10 @@ def check_units(game, cache, recipe):
     field_error = (values[0][0]-values[1][0]).abs().max().item()
     logit_error = (values[0][1]-values[1][1]).abs().max().item()
     ratio = values[1][2]/values[0][2]
-    if max(field_error, logit_error) >= 1e-6 or not math.isclose(ratio, 1/rms, rel_tol=1e-5):
+    if max(field_error, logit_error) >= 1e-6 or not math.isclose(ratio, 1/comparison_unit, rel_tol=1e-5):
         raise ValueError(f"Physical candidate/logit equivalence failed: {field_error}, {logit_error}, {ratio}")
     return dict(max_field_abs_error=field_error, max_logit_abs_error=logit_error,
-                normalized_to_plain_sample_norm=ratio)
+                normalized_to_plain_sample_norm=ratio, comparison_unit=comparison_unit)
 
 
 class UpdateTrace:

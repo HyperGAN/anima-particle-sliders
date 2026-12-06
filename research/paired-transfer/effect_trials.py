@@ -284,4 +284,5 @@ if __name__=='__main__':
         from located_archive import recover
         if recover(a.output, a.recipe, a.effect, a.seed, a.steps):
             raise SystemExit(0)
-    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located)
+    ticks = (1,64,224,448) if a.recipe in (response_units.LARGE, response_units.LARGE_NULL) else ()
+    run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,observe_ticks=ticks)
