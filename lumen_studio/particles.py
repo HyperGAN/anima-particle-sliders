@@ -11,6 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
+from .leaf_router import CaptionLeafRouter
 from .shared_displacement import SharedCaptionDisplacement
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
@@ -38,11 +39,14 @@ DUAL_GLOBAL_FORMAT = "anima-toy-dual-field-global-v1"
 SHARED_FORMAT = "anima-toy-shared-caption-precast-v1"
 DONOR_FORMAT = "anima-toy-shared-caption-precast-donor-v1"
 PRECAST_FORMAT = "anima-toy-dual-mlp-precast-v1"
+LEAF_FORMAT = "anima-toy-precast-caption-leaf-router-v1"
+LEAF_NULL_FORMAT = "anima-toy-precast-caption-leaf-shuffle-v1"
 GENERATOR_FORMATS = {"baseline":V2_FORMAT, "stabilized":STABILIZED_FORMAT,
                      "scale":SCALE_FORMAT, "router":ROUTER_FORMAT, "sequence":SEQUENCE_FORMAT, "pos-seq":POSITION_FORMAT,
                      "pos-txt-attn":TEXT_FORMAT, "pos-txt-shuf":SHUFFLED_TEXT_FORMAT,
                      "pos-tok-mod":TOKEN_FORMAT, "pos-tok-null":TOKEN_NULL_FORMAT, "caption-input":CAPTION_FORMAT,
                      "dual-spatial":DUAL_SPATIAL_FORMAT, "dual-global":DUAL_GLOBAL_FORMAT,
+                     "leaf-route":LEAF_FORMAT, "leaf-route-null":LEAF_NULL_FORMAT,
                      "dual-precast":PRECAST_FORMAT, "shared-disp-g":SHARED_FORMAT, "shared-disp-donor":DONOR_FORMAT}
 GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_ARCHITECTURE,
                       SCALE_FORMAT:dict(V2_ARCHITECTURE, alpha=16),
@@ -52,6 +56,8 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32),
                       SHUFFLED_TEXT_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="shuffled", attention_width=32),
                       TOKEN_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="aligned"),
+                      LEAF_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="leaf", caption_tokens=4, field_size=4, edit_before_cast=True),
+                      LEAF_NULL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="leaf-shuffle", caption_tokens=4, field_size=4, edit_before_cast=True),
                       PRECAST_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="spatial", caption_tokens=4, field_size=4, edit_before_cast=True),
                       SHARED_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared", caption_tokens=4, field_size=4, edit_before_cast=True),
                       DONOR_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="shared-donor", caption_tokens=4, field_size=4, edit_before_cast=True),
@@ -93,7 +99,9 @@ class ParticleAdapter(nn.Module):
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
             mode=self.architecture["field_blend"]
-            if mode in ("shared","shared-donor"):
+            if mode in ("leaf","leaf-shuffle"):
+                self.field_blend = CaptionLeafRouter(shuffle_features=mode=="leaf-shuffle")
+            elif mode in ("shared","shared-donor"):
                 self.field_blend = SharedCaptionDisplacement(donor=mode=="shared-donor")
             else:
                 self.field_blend = ToyFieldBlend(spatial=mode=="spatial")

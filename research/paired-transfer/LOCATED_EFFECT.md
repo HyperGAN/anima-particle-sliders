@@ -43,3 +43,11 @@ The mask-only evaluation permutes masks among held-out scenes while preserving e
 
     python research/paired-transfer/precision_reach.py native-precision.json
     python research/paired-transfer/shared_displacement_screen.py study validation.json native-precision.json
+
+## Sparse caption splits and learned spatial patterns
+
+A multi-output tree trained on 64 neutral captions and their observed spatial field changes recovered 380 of 384 held-out quadrant masks across three independent backbones. Pairing the same captions with unrelated training fields recovered 26. The native quadrant scores with a separately supplied exact edit were 99.22, 98.44 and 99.22. This supervised diagnostic tests whether the training data contain the location information. Run it with `field_information.py OUTPUT.json`.
+
+The learned-router comparison gives each of three soft splits access to every signed neutral-caption coordinate. Four learned vectors supply the spatial patterns. The edit goes through the frozen backbone with the original caption precision. During the comparison the matched null deterministically permutes feature order separately for every neutral caption on the routing path. The editor sees the original caption in both arms. Independent small random leaf weights break symmetry at initialization. Split temperature increases from 1 to 8 across each fit and the final temperature is exported with the weights.
+
+Six field-regression fits on three development seeds first test whether this parameterization can learn location. A successful diagnostic starts fresh stock adversarial fits with the same architecture and paired W128 critic. Only adversarial results on fresh seeds qualify for the five-seed criterion. The decision thresholds and the mask-gradient measurements at steps 64 and 256 are recorded in `leaf_screen.py`.
