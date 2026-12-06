@@ -12,11 +12,11 @@ from toy import (COSMOS, UNET, GAINS, VARIATION, atomic_json, measure, open_trai
                  runtime, scene_scores, scenes, training_cache, trajectory, V2)
 
 EFFECTS = ("constant", "context", "quadrant")
-from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, WEIGHTED_SCALARS
+from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS, PAIR_SCALARS, WEIGHTED_SCALARS
 import response_units
 
 SCALAR_GAIN = "caption-scalar-gain"
-SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS)
+SCALAR_TRIALS = (SCALAR_GAIN, *WEIGHTED_SCALARS, *PAIR_SCALARS)
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
@@ -229,6 +229,9 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                 factor_initial = dict(generator=state_sha(owner.adapter.state_dict()),
                                       critic=state_sha(owner.game.critic.state_dict()),
                                       spatial_mask=owner.adapter.field_blend is not None and recipe not in SCALAR_TRIALS)
+            if recipe in PAIR_SCALARS:
+                common = {k:v for k,v in owner.game.critic.state_dict().items() if k!="neutral_context_ratio"}
+                factor_initial["common_critic"] = state_sha(common)
             if recipe in SCALAR_TRIALS and (owner.adapter.field_blend.mask is not None
                     or owner.adapter.field_blend.mask_for(train.tokens).ndim != 0):
                 raise ValueError("Scalar generator constructed a spatial map")
