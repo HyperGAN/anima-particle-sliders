@@ -11,6 +11,7 @@ from particle_sliders import winning_formulation
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from .comparison import ARCHITECTURES, V2, WinnerBranch, PosTextModulator, NeutralCaptionResidual, ToyFieldBlend
+from .sparse_probes import CaptionProbes
 from .shared_displacement import SharedCaptionDisplacement
 from .contracts import canonical, digest, file_hash, normalized_strengths
 from .checkpoint_validation import validated_tensor_state
@@ -59,6 +60,12 @@ GENERATOR_GEOMETRY = {V2_FORMAT:V2_ARCHITECTURE, STABILIZED_FORMAT:STABILIZED_AR
                       DUAL_GLOBAL_FORMAT:dict(V2_ARCHITECTURE, targets=[], field_blend="global", caption_tokens=4, field_size=4),
                       CAPTION_FORMAT:dict(V2_ARCHITECTURE, router_sequence_mean=True, position_code="fourier-index-4", caption_residual_width=32),
                       TOKEN_NULL_FORMAT:dict(V2_ARCHITECTURE, velocity_text_attention="aligned", attention_width=32, token_order="constant")}
+PROBE_MODES = {'sparse-probe':'sparse','dense-probe':'dense','shuffle-probe':'shuffle'}
+for variant,mode in PROBE_MODES.items():
+    checkpoint_format='anima-toy-caption-probe-'+mode+'-v1'
+    GENERATOR_FORMATS[variant]=checkpoint_format
+    GENERATOR_GEOMETRY[checkpoint_format]=dict(V2_ARCHITECTURE,targets=[],field_blend='probe-'+mode,
+            caption_tokens=4,field_size=4,edit_before_cast=True,caption_probes=4)
 _STAMP = winning_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
@@ -93,7 +100,9 @@ class ParticleAdapter(nn.Module):
             self.names = []
             self.branches = nn.ModuleList([WinnerBranch(64,64)])
             mode=self.architecture["field_blend"]
-            if mode in ("shared","shared-donor"):
+            if mode.startswith("probe-"):
+                self.field_blend=CaptionProbes(mode.removeprefix("probe-"))
+            elif mode in ("shared","shared-donor"):
                 self.field_blend = SharedCaptionDisplacement(donor=mode=="shared-donor")
             else:
                 self.field_blend = ToyFieldBlend(spatial=mode=="spatial")
