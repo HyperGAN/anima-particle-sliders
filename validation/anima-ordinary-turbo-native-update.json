@@ -1,0 +1,134 @@
+{
+  "schema": "anima-ordinary-turbo-native-update-v1",
+  "date_utc": "2026-12-06",
+  "scope": "One fresh optimizer update of the ordinary product training function on the pretrained Anima Turbo v1.1 model and existing Studio Prismatic teachers. The comparison uses the previously recorded first update of the explicit v2 fit. This run generated a native RAW and FULL. Held-out slider effects and non-Turbo training were outside this measurement.",
+  "product": {
+    "repository": "https://github.com/HyperGAN/anima-particle-sliders",
+    "tested_commit": "cd8f9066b44f0f1571ed8030fa9d4c6b50cc0f00",
+    "identical_main_tree_at": "80e7af3c6813714138e36781cad238f4d144adb3",
+    "ordinary_entry": "lumen_studio.study.training.train",
+    "explicit_architecture_argument": null,
+    "training_formulation": "anima-2b-v2",
+    "particlegan": "0.16.2",
+    "core_commit": "53bb63a263b1b568dcb318c621a8693f8852ce19"
+  },
+  "base_model": {
+    "environment_sha256": "6db7d552954d8941646178e64bc161f242e04dcb0085e5676f81183a84e5c1e2",
+    "identity_schema": "portable-model-v1",
+    "model": "circlestone-labs/Anima:turbo-v1.1",
+    "runtime_sha256": "ff998f18d702df91db34dd94a0f77e6730c77ef901754882d317433876c9dd39",
+    "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+  },
+  "cohort_id": "anima-study-dfea97edef2e00c0cf6e4b97f049709ade41d11350e393476184bfd434c117ec",
+  "fit_options": {
+    "architecture": "anima-v2",
+    "batch_size": 2,
+    "critic_width": 128,
+    "ema_decay": null,
+    "geometry": {
+      "branch_width": 96,
+      "condition": "target-neutral",
+      "critic": "paired-form-mlp",
+      "critic_width": 128,
+      "hidden_layers": 2,
+      "particles": 256,
+      "per_position": true,
+      "rank": 16,
+      "spectral_norm": true
+    },
+    "learning_rates": {
+      "d_lr_mult": 11.999999999999998,
+      "lr": 0.00075,
+      "prior_lr_mult": 40.0
+    },
+    "numerical_profile": null,
+    "preset": "unified_v17",
+    "response_layout": "single-frame-NCHW",
+    "response_scale": 1.0,
+    "seed": 1,
+    "sigma": 0.15,
+    "total_steps": 1024,
+    "variation": "vibe-122e256ee6be66f6"
+  },
+  "rates": {
+    "g": 0.00075,
+    "particle": 0.03,
+    "d": 0.009
+  },
+  "frozen_inputs": {
+    "slider": "Prismatic motion echoes, thin cyan and magenta afterimages trailing the moving outlines of the subject",
+    "reference_studio_job_id": "aac7225a-9b81-4ed1-af4f-b43e5af5a913",
+    "teacher_index_fingerprint": "6c295091f8a0f7ce2283e8eefd4bfc56745da87cd34b5a8778efa6f43d60c996",
+    "training_rows": 320,
+    "resolution": 512,
+    "reference_updates": 448,
+    "reference_completed_raw_sha256": "4ffeca3ef1087c703487f2b935b1ba5b5dee6fae55803a145776e1517edc51f8"
+  },
+  "checks": {
+    "matched_model_identity": true,
+    "matched_fit_options": true,
+    "matched_training_source_closure": true,
+    "matched_initialization": true,
+    "matched_cache_identity": true,
+    "source_closure_sha256": "0ad804e7611ee5bb1b8f3db202a4b526ccfcf74e2b117e90cd01f9ccdeb5e869",
+    "initialization_sha256": "bb2b3c63fcd3a4df543fedc6af04854a772647e26d2b0a1c023dcea9487dea9a",
+    "fit_options_sha256": "b703de3587fa1fe380ec83a77abe6ef7aab6c57d0272582718d6a3c781af9827",
+    "canonical_hash_encoding": "UTF-8 compact JSON, sorted object keys",
+    "all_recorded_step_metrics_equal": true,
+    "metrics_compared": 21,
+    "step_comparison": "Exact recorded metric equality. The reference did not export a RAW at step 1."
+  },
+  "first_update": {
+    "completed_steps": 1,
+    "ordinary": {
+      "g_loss": 3.27435040473938,
+      "d_loss": 1.0458494424819946,
+      "g_rows": [
+        146,
+        154
+      ],
+      "d_rows": [
+        281,
+        312
+      ]
+    },
+    "explicit_v2": {
+      "g_loss": 3.27435040473938,
+      "d_loss": 1.0458494424819946,
+      "g_rows": [
+        146,
+        154
+      ],
+      "d_rows": [
+        281,
+        312
+      ]
+    },
+    "ordinary_raw": {
+      "bytes": 76140848,
+      "sha256": "6f1d564e8038a71603dd624f6b959d815643d8fcc4aa16507f7ef9934c55e239"
+    },
+    "ordinary_full": {
+      "bytes": 82913351,
+      "sha256": "a1ff7c8e311e848f88a0d226c3307fd07c8161a51c5193ac75d72f00d5321599"
+    }
+  },
+  "hardware": {
+    "gpu_index": 0,
+    "start_utc": "2026-12-06T18:13:52.183803+00:00",
+    "end_utc": "2026-12-06T18:14:58.217216+00:00",
+    "wall_seconds_including_startup": 66.033413,
+    "measured_peak_process_gpu_mib": 7458,
+    "peak_device_used_mib_including_other_processes": 11275,
+    "return_code": 0,
+    "gpu_model": "NVIDIA RTX A6000"
+  },
+  "audit_sha256": {
+    "ordinary_cursor": "68c07be514d2060ecb0045facc0c2aff52a9a648ef0f4db21ad56b65ee96c2ec",
+    "ordinary_raw_sidecar": "0692bc7c563696f765bd6a02021195f950e59215f9888df5585301c621f6a56f",
+    "explicit_step_1_update": "f62fb6b10ff9fe87b196ea7eba8a6629578b2b388f96413c8528b7de5d173cee",
+    "explicit_final_raw_sidecar": "fa27d91c0f37a19a3e60eceabfe0a99fa0765b4cef1bf05079fa58c62bff834a",
+    "gpu_runner_record": "4d9a98ccb2dfa5bb8296eb40b5749f220edf33c74e0c10ad1eb4494b9cb414ea",
+    "gpu_runner_log": "9bdcaeb7c31fa3031143359ab4c09c1d1ec21961c4dbd7b9d1ce26a70b62db31"
+  }
+}
