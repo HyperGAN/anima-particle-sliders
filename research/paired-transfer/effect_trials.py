@@ -238,14 +238,14 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                             raise
                         record = dict(recipe=recipe, effect=effect, seed=seed, failed_update=tick,
                                       completed_steps=owner.game.completed_steps, reason=str(error),
-                                      response_units=units, trace=units_trace.rows)
+                                      response_units=units, trace=units_trace.rows, generator_rate_factor=factor)
                         atomic_json(dest.with_suffix(".diverged.json"), record)
                         print("diverged", recipe, effect, seed, tick, str(error), flush=True)
                         return
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
-                        if recipe in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):
+                        if recipe in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):
                             raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -326,7 +326,7 @@ if __name__=='__main__':
     try:
         run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,generator_rate_factor=a.generator_rate_factor)
     except FloatingPointError as error:
-        if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):raise
+        if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline", "units-noise-only"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,
                     generator_rate_factor=a.generator_rate_factor or 1))
 
