@@ -15,12 +15,13 @@ EFFECTS = ("constant", "context", "quadrant")
 from lumen_studio.edit_coordinate_critic import MODES as EDIT_CRITICS
 import response_units
 
+FOLDED_GAIN = "caption-folded-gain"
 SCALAR_GAIN = "caption-scalar-gain"
 CROSSED = ("projection-with-quadratic", "caption-with-paired")
 MASK_FREE = ("qkvo-native-noise", "qkvo-fixed-low")
 # Median training-field RMS of the six original units-noise-only development fits.
 FIXED_LOW = (0.031669738990386324 + 0.032823316979519256) / 2
-RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, SCALAR_GAIN)
+RECIPES = ("baseline", "spatial", "stabilized", "shuffle", "scale", "router", "edit", "time", "time-shuffle", "sequence", "pos-seq", "oracle-l2", "pos-txt-attn", "pos-txt-shuf", "pos-txt-oracle", "pos-tok-mod", "pos-tok-null", "pos-tok-oracle", "caption-input", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, SCALAR_GAIN, FOLDED_GAIN)
 
 @dataclass
 class Scenes:
@@ -144,7 +145,7 @@ def train_scale(rt, data, effect):
 
 def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,observe_ticks=(),backbone=COSMOS):
     start=time.monotonic()
-    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN):
+    if backbone == UNET and recipe not in ("baseline", response_units.NOISE, SCALAR_GAIN, FOLDED_GAIN):
         raise ValueError("Use a registered recipe on the U-Net backbone")
     rt=runtime(seed,device,backbone)
     rt.identity=dict(rt.identity,protocol="multi-effect-v1")
@@ -157,7 +158,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
     calibration,test_panel=cal.panel(rt,scale),test.panel(rt,scale)
     if located:
         import located_score
-        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, SCALAR_GAIN):
+        if not extended or recipe not in ("baseline", "pos-seq", "caption-input", "pos-tok-mod", "dual-spatial", "dual-global", "dual-oracle", "dual-bilinear", "dual-bilinear-null", "dual-precast", "shared-disp-g", "shared-disp-donor", "shared-bilinear", "shared-bilinear-null", "shared-disp-oracle", "shared-relation", "shared-relation-null", *EDIT_CRITICS, *response_units.ARMS, *MASK_FREE, *CROSSED, SCALAR_GAIN, FOLDED_GAIN):
             raise ValueError("Located trials require the extended dial and a declared experimental arm")
         references = (located_score.references(rt,cal,scale,calibration),
                       located_score.references(rt,test,scale,test_panel))
@@ -170,7 +171,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         cache,_,_=training_cache(root/'teachers',rt,seed+10000,teacher_id=effect,
             scene_batch=(train.x,train.tokens,train.tokens+train.shift,train.group),
             teacher_field=train.predictor(rt,1.,scale))
-        if recipe in (SCALAR_GAIN,'shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS, *response_units.ARMS):
+        if recipe in (SCALAR_GAIN,FOLDED_GAIN,'shared-disp-g','shared-bilinear','shared-bilinear-null','shared-disp-oracle','shared-relation','shared-relation-null',*EDIT_CRITICS, *response_units.ARMS):
             cache.max_shards = len(cache.index['shards'])
         def admit(request):
             if request["cache_fingerprint"]!=cache.index["fingerprint"] or request["model_identity"]!=rt.identity:
@@ -193,7 +194,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
             trial = "baseline"
             training_rms = response_units.train_rms(cache)
             sigma = training_rms if recipe == "qkvo-native-noise" else FIXED_LOW
-        if recipe in (*CROSSED, SCALAR_GAIN):
+        if recipe in (*CROSSED, SCALAR_GAIN, FOLDED_GAIN):
             sigma = response_units.train_rms(cache)
         if recipe in response_units.ARMS:
             units = response_units.settings(recipe, response_units.train_rms(cache))
@@ -209,12 +210,12 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
         units_trace = None
         try:
             factor_initial = None
-            if recipe in (*CROSSED, SCALAR_GAIN, "qkvo-native-noise", "units-noise-only"):
+            if recipe in (*CROSSED, SCALAR_GAIN, FOLDED_GAIN, "qkvo-native-noise", "units-noise-only"):
                 from lumen_studio_scoped.training import state_sha
                 factor_initial = dict(generator=state_sha(owner.adapter.state_dict()),
                                       critic=state_sha(owner.game.critic.state_dict()),
-                                      spatial_mask=owner.adapter.field_blend is not None and recipe != SCALAR_GAIN)
-            if recipe == SCALAR_GAIN and (owner.adapter.field_blend.mask is not None
+                                      spatial_mask=owner.adapter.field_blend is not None and recipe not in (SCALAR_GAIN, FOLDED_GAIN))
+            if recipe in (SCALAR_GAIN, FOLDED_GAIN) and (owner.adapter.field_blend.mask is not None
                     or owner.adapter.field_blend.mask_for(train.tokens).ndim != 0):
                 raise ValueError("Scalar generator constructed a spatial map")
             if recipe in MASK_FREE and (not owner.adapter.names or owner.adapter.field_blend is not None
@@ -241,7 +242,7 @@ def run(recipe,effect,seed,dest,device,steps,extended=False,located=False,*,obse
                     if units_trace is not None:units_trace.finish(metrics)
                     if observer is not None:observer.finish_step(tick)
                     if not all(torch.isfinite(torch.as_tensor(metrics[k])).item() for k in ('g_loss','d_loss')):
-                        if recipe in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):
+                        if recipe in (*MASK_FREE, *CROSSED, SCALAR_GAIN, FOLDED_GAIN, "baseline"):
                             raise FloatingPointError(f'Non-finite adversarial update at step {tick}')
                         raise ValueError(f'Non-finite adversarial update at step {tick}')
                     if tick%64==0: print('step',tick,'d_loss',metrics['d_loss'],flush=True)
@@ -320,6 +321,6 @@ if __name__=='__main__':
     try:
         run(a.recipe,a.effect,a.seed,a.output,a.device,a.steps,a.extended,a.located,backbone=a.backbone)
     except FloatingPointError as error:
-        if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, "baseline"):raise
+        if a.recipe not in (*MASK_FREE, *CROSSED, SCALAR_GAIN, FOLDED_GAIN, "baseline"):raise
         atomic_json(a.output.with_suffix(".diverged.json"),dict(reason=str(error),seed=a.seed,effect=a.effect,recipe=a.recipe,backbone=a.backbone))
 
