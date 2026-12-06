@@ -45,13 +45,16 @@ def path_for(folder, sources, seed, effect, arm):
     return folder / effect / arm / f"{seed}.json"
 
 
-def phase(folder,seeds,arms,steps,sources,*,backbone=None,workers=4):
+def phase(folder,seeds,arms,steps,sources,*,backbone=None,workers=4,separate_cards=False):
+    def card(job):
+        seed,effect,arm=job
+        return (seeds.index(seed)+EFFECTS.index(effect)+arms.index(arm))%2
     def fit(job):
         s,e,a=job
         path=path_for(folder,sources,s,e,a)
         path.parent.mkdir(exist_ok=True,parents=True)
         if not (path.exists() or path.with_suffix(".diverged.json").exists()):
-            gpu=(seeds.index(s)+EFFECTS.index(e)+arms.index(a))%2
+            gpu=card(job)
             recipe=SCALAR_GAIN if a in FACTORS else a
             args=[sys.executable,"-u",str(HERE/"effect_trials.py"),"--recipe",recipe,"--effect",e,"--seed",str(s),
                   "--steps",str(steps),"--located","--extended","--output",str(path)]
@@ -63,8 +66,18 @@ def phase(folder,seeds,arms,steps,sources,*,backbone=None,workers=4):
                 launch_fit(args,gpu,dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu)),log)
         record(path,s,e,a,steps)
     jobs=[(s,e,a) for s in seeds for e in EFFECTS for a in arms if a not in sources]
-    with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(fit,jobs))
+    if separate_cards:
+        if workers<2 or workers%2:
+            raise ValueError("Independent card queues require an even worker count")
+        # A capacity wait on one device must leave the other device's queue runnable.
+        def run_card(gpu):
+            with ThreadPoolExecutor(workers//2) as pool:
+                list(pool.map(fit,[job for job in jobs if card(job)==gpu]))
+        with ThreadPoolExecutor(2) as dispatchers:
+            list(dispatchers.map(run_card,(0,1)))
+    else:
+        with ThreadPoolExecutor(workers) as pool:
+            list(pool.map(fit,jobs))
     rows={}
     for seed in seeds:
         rows[str(seed)]={}
