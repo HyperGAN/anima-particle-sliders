@@ -38,7 +38,11 @@ class CoordinateGate(nn.Module):
         for layer in (self.gate,self.mask):
             nn.init.normal_(layer.weight,std=.005)
             nn.init.zeros_(layer.bias)
-        if mode in MIX_MODES:
+        if mode == UNIFORM_MIX:
+            # The stock engine requires every registered generator parameter to affect the response.
+            # Constructing the common head above preserves the matched initialization sequence.
+            del self.mask
+        elif mode == SIMPLEX_MIX:
             # Start with identical, flat masks and keep the base generator's RNG sequence.
             nn.init.zeros_(self.mask.weight)
             self.mixture_weight = nn.Parameter(torch.zeros(64))
@@ -77,12 +81,15 @@ class CoordinateGate(nn.Module):
         quadratic=torch.cat((signed,(x.square()-1)*weight),1)
         mask_features=linear if self.mode in ("factor-linear",SPLIT,SPLIT_DONOR,LINEAR_DONOR,*MIX_MODES) else quadratic
         gain_features=linear if self.mode in ("factor-linear",REVERSE,LINEAR_DONOR,*MIX_MODES) else quadratic
-        row,column=self.mask(mask_features).chunk(2,dim=1)
-        logits = row.unsqueeze(2) + column.unsqueeze(1)
-        if self.mode in MIX_MODES:
-            mask = self.spatial_allocation(logits, x)
+        if self.mode == UNIFORM_MIX:
+            mask = x.new_ones((len(x), 4, 4))
         else:
-            mask = self.log_amplitude.exp() * logits.sigmoid()
+            row, column = self.mask(mask_features).chunk(2, dim=1)
+            logits = row.unsqueeze(2) + column.unsqueeze(1)
+            if self.mode == SIMPLEX_MIX:
+                mask = self.spatial_allocation(logits, x)
+            else:
+                mask = self.log_amplitude.exp() * logits.sigmoid()
         gate=(2*(self.gate(gain_features)/2).tanh()).exp().reshape(-1,1,1)
         edit=self.displacement+branch(self.query,particles).reshape(4,16)
         return gate*edit,mask.reshape(-1,1,1,4,4)

@@ -44,3 +44,10 @@ def test_common_initial_edit_and_identical_random_number_consumption():
         torch.testing.assert_close(by_mode[mode][0],by_mode["factor-linear"][0])
         torch.testing.assert_close(by_mode[mode][1],torch.ones_like(by_mode[mode][1]))
         torch.testing.assert_close(by_mode[mode][2],by_mode["factor-linear"][2])
+
+
+def test_every_registered_uniform_control_parameter_contributes_to_response():
+    gate = CoordinateGate(UNIFORM_MIX)
+    edit, mask = gate(torch.randn(4,4,16), lambda query, _: torch.zeros_like(query), None)
+    gradients = torch.autograd.grad(edit.sum() * mask.sum(), list(gate.parameters()), allow_unused=True)
+    assert all(grad is not None for grad in gradients)
