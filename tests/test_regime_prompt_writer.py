@@ -67,6 +67,21 @@ def test_writes_all_prompts_and_continues_from_last_good_batch(writer, tmp_path,
         writer.load_spec(copied, phrase, ask=completion)
 
 
+@pytest.mark.parametrize("count", [12, 36])
+def test_custom_scene_count_preserves_held_out_panels_on_resume(writer, tmp_path, count):
+    phrase = "an impossible tide"
+    default = writer.library.scene_grid(phrase)
+    grid = writer.load_spec(tmp_path, phrase, ask=completion, teaching_scenes=count)
+    assert len(grid["teaching"]) == count
+    assert len({row["seed"] for group in writer.GROUPS for row in grid[group]}) == count + 32
+    for group in writer.GROUPS[1:]:
+        assert [(row["id"], row["seed"], row["framing"]) for row in grid[group]] == [
+            (row["id"], row["seed"], row["framing"]) for row in default[group]]
+    assert writer.load_spec(tmp_path, phrase, ask=lambda *_: pytest.fail("rewrote saved prompts")) == grid
+    with pytest.raises(ValueError, match="scene count changed"):
+        writer.load_spec(tmp_path, phrase, teaching_scenes=24)
+
+
 def test_bad_rewrites_retry_and_never_fall_back_to_image_templates(writer, tmp_path):
     calls = []
     def malformed(settings, inputs):

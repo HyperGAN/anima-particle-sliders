@@ -144,6 +144,25 @@ def test_collection_cap_shared_off_and_resume(regime, tmp_path, monkeypatch):
     assert result["kept"]["hall"]["seed"] == 1 + 104729 * 2
 
 
+def test_collection_uses_the_requested_pair_count(regime, tmp_path):
+    spec = dict(vibe="fixture", teaching=[
+        dict(id=str(i), seed=i, framing="wide", neutral=f"off-{i}",
+             treatments=[dict(positive=f"on-{i}")]) for i in range(10)])
+    png = tmp_path / "image.png"
+    png.write_bytes(b"fixture")
+    out = SimpleNamespace(root=tmp_path, image=lambda *args: file_pin(png))
+    reader = SimpleNamespace(
+        single=lambda image: dict(effect=.1, broken=0, structure="pass"),
+        measure=lambda *args: dict(original=.1, boss=.9, matched=.9, quality=1, case=1,
+                                   baseline_structure="pass", candidate_structure="pass"))
+    with ThreadPoolExecutor(2) as pool:
+        result = regime.collect(out, spec, pool, reader, limit=8)
+        assert result["selection"]["limit"] == len(result["kept"]) == 8
+        assert regime.collect(out, spec, pool, reader, limit=8) == result
+        with pytest.raises(ValueError, match="specification changed"):
+            regime.collect(out, spec, pool, reader, limit=9)
+
+
 @pytest.mark.parametrize("interrupt", [False, True])
 def test_collection_screens_sixteen_starts_before_any_treatment(regime, tmp_path, interrupt):
     spec = dict(vibe="fixture", teaching=[

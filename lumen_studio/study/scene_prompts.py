@@ -217,7 +217,8 @@ whole-scene lighting or style idea, preserve the objects, geometry and shot in t
     return dict(target=name, instructions=brief)
 
 
-def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None, model_dir=None):
+def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None, model_dir=None,
+              teaching_scenes=None):
     if provider is not None:
         from functools import partial
         ask = partial(request_batch, provider=provider)
@@ -231,7 +232,10 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
             if saved.get("vibe") != vibe:
                 raise ValueError("The submitted phrase changed under this run")
             version = saved.get("phrase_version", library.WARDROBE_VERSION)
-            grid = library.spec(vibe, version=version)
+            count = len(saved["teaching"])
+            if teaching_scenes is not None and count != teaching_scenes:
+                raise ValueError("The initial teaching scene count changed under this run")
+            grid = library.spec(vibe, version=version, teaching_scenes=count)
             if version == library.LEGACY_WRITER_VERSION:
                 # Reuse the exact authored text, including when Studio copies a run to a new job.
                 validate_rows({"scenes": saved["teaching"]}, grid["teaching"], legacy_cues=True)
@@ -253,7 +257,8 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
 
         if character_scenes():
             # A character role is taught as one person's clothing changing in a fixed sentence.
-            grid = library.spec(vibe, version=library.WARDROBE_VERSION)
+            grid = library.spec(vibe, version=library.WARDROBE_VERSION,
+                                teaching_scenes=library.TEACHING if teaching_scenes is None else teaching_scenes)
             atomic_json(path, grid)
             return grid
         folder = root / "prompt-rewrites"
@@ -264,6 +269,10 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
             plan = json.loads(plan_path.read_bytes())
             if plan["phrase"] != vibe:
                 raise ValueError("Saved prompt rewrites belong to another phrase")
+            prior_count = plan.get("teaching_scenes", library.TEACHING)
+            if teaching_scenes is not None and teaching_scenes != prior_count:
+                raise ValueError("The initial teaching scene count changed under this run")
+            teaching_scenes = prior_count
             writer = plan["writer"]
             if plan.get("phrase_version") in library.SCENE_WRITER_VERSIONS:
                 version = plan["phrase_version"]
@@ -282,10 +291,13 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                     writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
         if provider is not None:
             writer = dict(writer, **provider.writer)
+        count = library.TEACHING if teaching_scenes is None else teaching_scenes
         current_plan = dict(phrase=vibe, phrase_version=version, writer=writer)
+        if count != library.TEACHING:
+            current_plan["teaching_scenes"] = count
         if plan != current_plan:
             atomic_json(plan_path, current_plan)
-        grid = library.spec(vibe, version=version)
+        grid = library.spec(vibe, version=version, teaching_scenes=count)
         progress = folder / "progress.json"
         if not progress.is_file():
             atomic_json(progress, dict(vibe=vibe, phrase_version=version,
@@ -371,10 +383,11 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
     grid["panels_sha256"] = panel_digest(grid)
 
 
-def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=None):
+def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=None, teaching_scenes=None):
     """Keep older teaching images usable while giving them independent evaluation panels."""
     from functools import partial
-    saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile, model_dir=model_dir)
+    saved = load_spec(root, vibe, provider=provider, sampling_profile=sampling_profile, model_dir=model_dir,
+                      teaching_scenes=teaching_scenes)
     if saved.get("phrase_version") in library.SCENE_WRITER_VERSIONS:
         return saved
     path = root / "scene-panels-v2.json"

@@ -84,19 +84,23 @@ CHARACTER_PROFILE_FRAMINGS = (
 )
 
 
-def scene_grid(vibe, *, version=WRITER_VERSION):
+def scene_grid(vibe, *, version=WRITER_VERSION, teaching_scenes=TEACHING):
     framings = CHARACTER_PROFILE_FRAMINGS
     if version == SCENE_WRITER_V2:
         framings = ("wide establishing shot", "medium shot", "close view", "overhead view", "ground-level view")
     grid = dict(vibe=vibe, phrase_version=version)
     index = 0
-    for group, count in (("teaching", TEACHING), ("watched", WATCHED), ("search", 4),
+    for group, count in (("teaching", teaching_scenes), ("watched", WATCHED), ("search", 4),
                          ("ranking", 8), ("confirmation", CONFIRMATION)):
         grid[group] = []
         for number in range(count):
+            # Keep the existing seeds and framings on every held-out panel.
+            seed = 71001 + number if group == "teaching" and number >= TEACHING else 70001 + index
             grid[group].append(dict(id=f"{group}-{number + 1:02d}", framing=framings[index % len(framings)],
-                                    seed=70001 + index))
+                                    seed=seed))
             index += 1
+        if group == "teaching":
+            index = TEACHING
     return grid
 
 
@@ -155,10 +159,12 @@ def scenes(vibe=None, *, version=PHRASE_VERSION):
         yield row
 
 
-def spec(vibe, *, version=PHRASE_VERSION):
+def spec(vibe, *, version=PHRASE_VERSION, teaching_scenes=TEACHING):
     """Build the reference grid. The native trainer fills writer-version teaching rows from its receipts."""
     if version in SCENE_WRITER_VERSIONS:
-        return scene_grid(vibe, version=version)
+        return scene_grid(vibe, version=version, teaching_scenes=teaching_scenes)
+    if teaching_scenes != TEACHING:
+        raise ValueError("Custom teaching counts require written scenes")
     rows = list(scenes() if version == LEGACY_WRITER_VERSION else scenes(vibe, version=version))
     assert len(rows) == TEACHING + CONFIRMATION + WATCHED and len({r["id"] for r in rows}) == len(rows)
     plain = lambda row: {k: v for k, v in row.items() if k != "treatments"}  # noqa: E731

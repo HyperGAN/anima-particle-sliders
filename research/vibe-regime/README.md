@@ -43,6 +43,8 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 | `NANOGPT_API_KEY` | Credential for the default prompt writer and image judge. Studio can supply its own run-scoped provider. |
 | `ANIMA_PROMPT_MODEL` | Model used to write prompts for a new run. Defaults to `google/gemini-flash-latest`. |
 | `SLIDERS_VIBE_TEACHER_BATCH_SIZE` | Measured scene attempts per admission batch (default 8). |
+| `ANIMA_REGIME_TEACHING_SCENES` | Initial written teaching scenes (default 24, range 8–48). Held-out panels keep their original seeds. |
+| `ANIMA_REGIME_TEACHER_PAIRS` | Required accepted pairs from distinct scenes (default 16, range 8–32 and at most the initial scene count). The trainer can author more scenes when it runs short of qualifying pairs. |
 | `ANIMA_REGIME_TEACHER_ROUNDS` | Optional cap for fixed-budget comparisons with a pinned teacher score. |
 | `ANIMA_REGIME_BASELINE_SEEDS` | Maximum deterministic OFF seeds per evaluation prompt (default 4). Selection uses only OFF images. |
 | `ANIMA_REGIME_BASELINE_REWRITES` | Maximum new neutral captions per evaluation scene after all seeds for the current caption are measured and rejected (default 4). Each replacement keeps the split and framing, and must pass the same effect, drawing quality and integrity checks. Saved prompts, renders and measured readings are reused on resume. |

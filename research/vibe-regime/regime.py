@@ -35,6 +35,7 @@ import questions
 from scene_score import SceneReader
 from retained import checkpoint
 from slider_export import export_slider, expose_targets, recover_publication
+from teacher_budget import teaching_budget
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
     LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers, unmeasured_attempt,
@@ -43,10 +44,11 @@ from teacher_selection import (
 VERSION = "matched-scene-v2"
 
 
-def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size=8):
+def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size=8, limit=None):
+    limit = LIMIT if limit is None else limit
     scenes = {s["id"]: s for s in spec["teaching"]}
     selection = dict(protocol=VERSION, metric="boss", minimum_score=MIN_VIBE_SCORE,
-                     max_neutral_score=MAX_NEUTRAL_SCORE, limit=LIMIT, teaching=digest(spec["teaching"]))
+                     max_neutral_score=MAX_NEUTRAL_SCORE, limit=limit, teaching=digest(spec["teaching"]))
     root = out.root
     extension = load_extension(root, selection["teaching"])
     for batch in extension["batches"]:
@@ -95,7 +97,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
 
     def selected():
         minimum_score = admission["minimum_score"] / 100 if admission is not None else MIN_VIBE_SCORE
-        return select_teachers(rounds, scenes, limit=LIMIT, minimum_score=minimum_score, retained=retained)
+        return select_teachers(rounds, scenes, limit=limit, minimum_score=minimum_score, retained=retained)
 
     def receipt(kept):
         result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept,
@@ -105,7 +107,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         return result
 
     if path.exists() and prior is receipts[0] and prior.get("selection") == selection:
-        if len(prior["kept"]) != LIMIT or prior["kept"] != selected():
+        if len(prior["kept"]) != limit or prior["kept"] != selected():
             raise ValueError("Final teachers differ from their recorded admission decisions")
         return prior
     legacy = bool(prior) and prior.get("selection") != selection
@@ -122,7 +124,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         for row in pending:
             first_measurement = unmeasured_attempt(row)
             measure_rows([row], retry=True)
-            kept = admit_reading(admission, rounds, row, scenes, kept, LIMIT, first_measurement=first_measurement)
+            kept = admit_reading(admission, rounds, row, scenes, kept, limit, first_measurement=first_measurement)
     else:
         if pending:
             measure_rows(pending, retry=not legacy)
@@ -136,7 +138,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         # An unresolved image in an otherwise measured round can be a persistent ambiguity.
         # A completely unanswered last round is the outage that originally paused collection.
         latest = [row for row in rounds if row.get("attempt", 0) == attempt - 1]
-        if len(kept) < LIMIT and latest and all(unmeasured_attempt(row) for row in latest):
+        if len(kept) < limit and latest and all(unmeasured_attempt(row) for row in latest):
             raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
 
     def admit(rows):
@@ -145,7 +147,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             rounds.extend(rows)
             kept = selected()
         else:
-            kept = adaptive_selection(admission, rounds, rows, scenes, kept, LIMIT)
+            kept = adaptive_selection(admission, rounds, rows, scenes, kept, limit)
 
     def admit_starts(rows, readings, *, pause_on_outage=True):
         for row, reading in zip(rows, readings, strict=True):
@@ -163,10 +165,10 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
                     staged.add(row["scene"])
         admit([row for row in rows if row["starting_status"] == "rejected"])
         atomic_json(progress, receipt(kept))
-        if pause_on_outage and len(starts) < LIMIT - len(kept) and all(unmeasured_attempt(row) for row in rows):
+        if pause_on_outage and len(starts) < limit - len(kept) and all(unmeasured_attempt(row) for row in rows):
             raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
 
-    if awaiting and len(kept) < LIMIT:
+    if awaiting and len(kept) < limit:
         staged = set(kept) | {row["scene"] for row in starts}
         retry_starts = [row for row in awaiting if row["scene"] not in staged]
         awaiting = [row for row in awaiting if row["scene"] in staged]
@@ -177,8 +179,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             whole_batch = all(row.get("attempt", 0) != last_attempt for row in (*rounds, *starts))
             readings = [pool.submit(reader.single, row["neutral"]) for row in retry_starts]
             admit_starts(retry_starts, readings, pause_on_outage=whole_batch)
-    while len(kept) < LIMIT:
-        needed = LIMIT - len(kept)
+    while len(kept) < limit:
+        needed = limit - len(kept)
         if len(starts) >= needed:
             rows = starts[:needed]
             for row in rows:
@@ -191,7 +193,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             atomic_json(progress, receipt(kept))
             if all(unmeasured_attempt(row) for row in rows):
                 raise Unmeasured("Teacher treatments were unmeasured; resume to retry the saved images")
-            print(f"Teacher round {attempt}: {len(kept)}/{LIMIT} scenes qualified", flush=True)
+            print(f"Teacher round {attempt}: {len(kept)}/{limit} scenes qualified", flush=True)
             continue
         if attempts is not None and attempt >= attempts:
             break
@@ -205,7 +207,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         if not candidates and spec.get("catalog"):
             raise Unmeasured("Catalog exhausted before enough teachers passed the app's admission checks")
         if not candidates:
-            candidates = next_scenes(root, spec, scenes, kept, attempt, LIMIT - len(starts), extension,
+            candidates = next_scenes(root, spec, scenes, kept, attempt, limit - len(starts), extension,
                                      provider, sampling(getattr(out, "runtime", None)))
             scenes.update((scene["id"], scene) for scene in candidates)
         rows, readings = [], []
@@ -218,9 +220,9 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         admit_starts(rows, readings)
         attempt += 1
     result = receipt(kept)
-    if len(kept) < LIMIT:
+    if len(kept) < limit:
         atomic_json(progress, result)
-        raise RuntimeError(f"Only {len(kept)}/{LIMIT} scenes qualified after {attempt} teacher rounds")
+        raise RuntimeError(f"Only {len(kept)}/{limit} scenes qualified after {attempt} teacher rounds")
     atomic_json(path, result)
     return result
 
@@ -687,6 +689,9 @@ def training_targets(root):
 
 
 def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None):
+    teaching_scenes, pairs = teaching_budget()
+    if (teaching_scenes is not None or pairs is not None) and (architecture or panels is not None):
+        raise ValueError("Custom teaching counts require an ordinary written-scene run")
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
     cap = os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS")
@@ -732,7 +737,8 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
             raise ValueError("Catalog scenes differ from the frozen specification")
         atomic_json(root / "spec.json", spec)
     else:
-        spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL)
+        spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL,
+                            **({} if teaching_scenes is None else {"teaching_scenes": teaching_scenes}))
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:
@@ -803,7 +809,7 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                                 ranking=ranked["score"], working=ranked["working"], rows=ranked["rows"]))
                 return
             teachers = (read(root / "teachers.json") if panels is not None else
-                        collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size))
+                        collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size, limit=pairs))
             out.root = training_root
             if built.exists():
                 edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
