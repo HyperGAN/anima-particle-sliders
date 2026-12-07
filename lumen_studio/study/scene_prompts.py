@@ -122,6 +122,17 @@ def validate_rows(reply, anchors, *, teaching=True, legacy_cues=False):
         treatments = row.get("treatments")
         if not isinstance(treatments, list) or len(treatments) != 3:
             raise ValueError("Each scene needs three treatments")
+
+        def single_caption(t):
+            if not isinstance(t, dict):
+                return {"positive": t}
+            if not isinstance(t.get("positive"), str):
+                captions = [value for value in t.values() if isinstance(value, str)]
+                if len(captions) == 1:
+                    return {"positive": captions[0]}
+            return t
+
+        treatments = [single_caption(t) for t in treatments]
         options = [dict(positive=prompt(t, "positive")) for t in treatments]
         if legacy_cues:
             for option, treatment in zip(options, treatments):
