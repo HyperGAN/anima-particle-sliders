@@ -17,7 +17,8 @@ from particle_sliders.lifecycle import native_cleanup
 from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
-from lumen_studio.core_source import verify_core, verify_comparison_core
+from lumen_studio.core_source import verify_core, verify_comparison_core, verify_joint_core
+from lumen_studio.joint_critic import JOINT, NativeJointCritic, joint_geometry
 from lumen_studio.learning_rates import recipe_learning_rates
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.engine_training import EngineTrainer, CachedResponses, NativeFieldCritic
@@ -50,8 +51,13 @@ def source_identity(architecture=None, generator_profile=None):
         ('response_binding', response_binding))}
     if architecture is not None:
         from lumen_studio import comparison
-        sources["comparison_core"] = verify_comparison_core()
         sources["comparison"] = source_record(comparison.__file__)
+        if architecture == JOINT:
+            from lumen_studio import joint_critic
+            sources["joint_core"] = verify_joint_core()
+            sources["joint_critic"] = source_record(joint_critic.__file__)
+        else:
+            sources["comparison_core"] = verify_comparison_core()
     if generator_profile is not None:
         from lumen_studio import response_noise, edit_coordinate_critic
         sources["response_noise"] = source_record(response_noise.__file__)
@@ -346,6 +352,7 @@ class FreshTrainer(EngineTrainer):
             response_scale=response_scale, sigma=sigma, critic_width=critic_width,
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
+        joint = architecture == JOINT
         self.sources = source_identity(architecture, generator_profile)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
@@ -364,12 +371,16 @@ class FreshTrainer(EngineTrainer):
         if architecture is None:
             verify_core()
         else:
-            if architecture not in ARCHITECTURES or preset != "unified_v17" or fork is not None:
-                raise ValueError("Comparison requires a named architecture and fresh or resumed unified_v17")
-            spec = ARCHITECTURES[architecture]
+            if (not joint and architecture not in ARCHITECTURES) or preset != "unified_v17" or fork is not None:
+                raise ValueError("Image architecture requires fresh or resumed unified_v17")
+            spec = ARCHITECTURES[V2 if joint else architecture]
             self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
                                 response_layout="single-frame-NCHW")
-            if paired_spectral_norm is not None:
+            if joint:
+                geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
+                                **joint_geometry())
+                self.options.update(geometry=geometry, critic_width=geometry["critic_width"])
+            elif paired_spectral_norm is not None:
                 geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
                                 critic_width=pair_width, per_position=True, hidden_layers=2,
                                 critic="paired-form-mlp", condition="target-neutral", spectral_norm=paired_spectral_norm)
@@ -414,8 +425,11 @@ class FreshTrainer(EngineTrainer):
             # Original bank→branches→critic constructor order and host laws stay.
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
-                self.adapter = ParticleAdapter(runtime.transformer, winner=architecture == V2, generator_profile=generator_profile).to(runtime.device)
-                if generator_profile:
+                self.adapter = ParticleAdapter(runtime.transformer, winner=joint or architecture == V2,
+                                               generator_profile=generator_profile).to(runtime.device)
+                if joint:
+                    critic = NativeJointCritic(self.responses.response_shape[1], response_scale)
+                elif generator_profile:
                     from lumen_studio.edit_coordinate_critic import EditCoordinateCritic
                     critic = EditCoordinateCritic(self.responses.response_shape[1], response_scale,
                         mode="edit-quadratic", edit_rms=sigma, sigma=sigma)
@@ -457,7 +471,7 @@ class FreshTrainer(EngineTrainer):
             original = self._attachment.attach(self.adapter)
             backend_type = ImageFieldBackend if architecture else ReceiptBackend
             self.backend = backend_type(original, self.initialization, self.sources)
-            rows = ImageFieldRows(self.responses, paired=paired_spectral_norm is not None) if architecture else self.responses
+            rows = ImageFieldRows(self.responses, paired=joint or paired_spectral_norm is not None) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
             self.game = ConditionalParticleGAN(self.backend, rows, critic,
                 particles=self.adapter.particles, preset=preset,

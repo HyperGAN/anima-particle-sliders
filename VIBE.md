@@ -90,7 +90,7 @@ to a reviewed companion source commit, without requiring a PyPI release:
 
 ```sh
 # Use the existing compatible Anima native environment; no base-model repin.
-python -m pip install '/path/to/anima-particle-sliders[native,vibe,cycle28]'
+python -m pip install '/path/to/anima-particle-sliders[native,vibe,joint]'
 ```
 
 This checkout uses the runtime pins described in [LIFECYCLE.md](LIFECYCLE.md).
@@ -474,13 +474,17 @@ The render command verifies the local RAW hash against the recorded selection.
 
 ### Default Anima training and the Studio comparison targets
 
-New ordinary Turbo and non-Turbo Studio and Vibe fits use `anima-2b-v2`. This selects the same native `anima-v2` cycle28 generator and paired-form critic as the explicit Studio v2 target. The source-pinned runtime uses ParticleGAN 0.16.2, stock `unified_v17`, RAW weights and no EMA. Each ordinary study records the choice in `training-formulation.json`. The explicit `gmix-base` and experimental targets retain their individual recipes. [Install the training runtime](INSTALL-COHORTS.md#native-vibe-training)
+Fresh ordinary Turbo and non-Turbo fits select `particle-joint-1600-v1`.
+The rank-16 Anima adapter keeps 256 four-dimensional particles and width-96 branches.
+At each spatial site a width-128 encoder scores the candidate, frozen target and
+frozen neutral in one pass. Live soft-min weights at temperature 0.5 pool the
+site scores. During training the same Gaussian sample perturbs the real and
+generated sides of each pair. ParticleGAN 0.16.2 supplies the native
+`unified_v17` objective and optimizer. Fits use sigma 0.15, RAW weights and no EMA.
 
-| Architecture | Adapter rank | Shared bank | Branch width | Critic |
-| --- | ---: | ---: | ---: | --- |
-| gmix-base | 8 | 128 × 4 | 48 | One global mix with 8 tokens of width 48 |
-| anima-v2 | 16 | 256 × 4 | 96 | Shared per-position pair encoder, two hidden layers of width 128 |
-
-The default uses the paired-form campaign’s critic. Each native spatial position supplies a channel vector. The critic scores candidate and target against the same frozen neutral field using the same MLP, then subtracts their mean scores. All three linear layers use spectral normalization. The stock engine supplies common noise with sigma 0.15 and response scale 1. The baseline uses its original sigma of 1. Both arms keep alpha 8, router width 16, dense routing, Q/K/V/O placement and Studio’s learning-rate screen.
+The study records its formulation in `training-formulation.json`. Use the
+original runtime for existing checkpoints. The explicit Cycle 28 and gmix
+comparison targets keep their own critics. The hillclimb scores measure toy
+paired error. [Install the training runtime](INSTALL-COHORTS.md#native-vibe-training)
 
 For the phrase **Bad Intent**, the preparation reads the checked-in `uncanny` train and dev manifests, applies Studio's teacher admission rules once, and freezes the targets and evaluation scenes for both arms. Other phrases use the Studio prompt writer. The jobs keep separate optimizers, checkpoints and exports. Their comparison receipts identify the shared inputs and report the held-out ranking when Studio obtains one.

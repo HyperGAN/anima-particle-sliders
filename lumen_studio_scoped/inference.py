@@ -9,6 +9,7 @@ import torch
 
 from lumen_studio.comparison import ARCHITECTURES, V2
 from lumen_studio.core_source import verify_core
+from lumen_studio.joint_critic import JOINT
 from lumen_studio.lifecycle import NativeOwner
 from lumen_studio.particles import ParticleAdapter
 from . import PROFILE
@@ -29,7 +30,7 @@ class InferenceOwner(Attachment):
         architecture = sidecar.get("options", {}).get("architecture")
         if architecture is None:
             verify_core()
-        elif architecture not in ARCHITECTURES:
+        elif architecture != JOINT and architecture not in ARCHITECTURES:
             raise ValueError("Unknown comparison architecture in RAW")
         if (sidecar.get('schema') != RAW_SCHEMA or sidecar.get('profile') != PROFILE
                 or sidecar.get('native_RAW_sha256') != raw.sha256

@@ -13,11 +13,17 @@ exact source checkout it identifies to reproduce older training or release packe
 
 ## Native Vibe training
 
-Ordinary fresh Turbo and non-Turbo studies use the `anima-2b-v2` training formulation. In a fresh native environment, install the stock runtime and training extras together. The cycle28 extra pins both ParticleGAN and its matching shared core.
+Fresh Turbo and non-Turbo studies use the `particle-joint-1600-v1` critic.
+Install the native runtime, Vibe support, and the pinned joint cohort together.
 
 ```sh
-python -m pip install ".[native,vibe,cycle28]"
-python -c 'from lumen_studio.core_source import verify_comparison_core; print(verify_comparison_core())'
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cu126 -r configs/anima/requirements-vibe.lock
+python -m pip install ".[native,vibe,joint]"
+python -c 'from lumen_studio.core_source import verify_joint_core; print(verify_joint_core())'
 ```
 
-The Studio profile sets `ANIMA_TRAINING_FORMULATION=anima-2b-v2` for new ordinary jobs. To resume a saved native-field study, use the original 0.16.0 environment and `ANIMA_TRAINING_FORMULATION=native-field-v1`. A run pins its formulation before the first fit, and a later request with a conflicting setting fails before constructing an optimizer. The explicit comparison targets keep their own recipes.
+Studio records the formulation on every new job. A saved Cycle 28 job
+(`anima-2b-v2`) needs its original checkout and `cycle28` environment. A saved
+native-field job (`native-field-v1`) needs its original checkout and
+`native-field` environment. Each study checks the saved formulation before
+constructing an optimizer.

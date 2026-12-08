@@ -6,6 +6,19 @@ from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
 COMMIT = '10d5441b278a93acc0902c8faeecc4c7d2e72b22'
+PG_0162_CLOSURE = 'b286c2987eb0312ac3c6ae4ec7718543a77544269449c4beaf5b24e9cdd0e7b5'
+
+
+def _verify_namespace(dist, module, namespaces, expected):
+    root = Path(dist.locate_file('')).resolve()
+    if Path(module.__file__).resolve() != root / namespaces[0] / '__init__.py':
+        raise ValueError('Training module is shadowed: ' + module.__name__)
+    files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for ns in namespaces for p in (root / ns).rglob('*')
+             if p.is_file() and '__pycache__' not in p.parts}
+    encoded = json.dumps(files, sort_keys=True, separators=(',', ':')).encode()
+    if hashlib.sha256(encoded).hexdigest() != expected:
+        raise ValueError('Training source closure differs for ' + module.__name__)
 
 
 def verify_comparison_core():
@@ -19,23 +32,26 @@ def verify_comparison_core():
     if (core.version != '0.16.0' or pg.version != '0.16.2'
             or origin.get('vcs_info', {}).get('commit_id') != commit):
         raise ValueError('Anima comparison requires ParticleGAN 0.16.2 and core ' + commit)
-    for dist, module, namespaces, expected in (
-            (core, particle_sliders, ('particle_sliders', 'concept_slider_core'),
-             'b05d97cedf71c4bb92f7d1d6373cbfcd2bb88aec926c72965a980cafb9584b9e'),
-            (pg, particlegan, ('particlegan',),
-             'b286c2987eb0312ac3c6ae4ec7718543a77544269449c4beaf5b24e9cdd0e7b5')):
-        root = Path(dist.locate_file('')).resolve()
-        if Path(module.__file__).resolve() != root / namespaces[0] / '__init__.py':
-            raise ValueError('Comparison module is shadowed')
-        files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                 for ns in namespaces for p in (root / ns).rglob('*')
-                 if p.is_file() and '__pycache__' not in p.parts}
-        if hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest() != expected:
-            raise ValueError('Comparison source closure differs for ' + module.__name__)
+    _verify_namespace(core, particle_sliders, ('particle_sliders', 'concept_slider_core'),
+                      'b05d97cedf71c4bb92f7d1d6373cbfcd2bb88aec926c72965a980cafb9584b9e')
+    _verify_namespace(pg, particlegan, ('particlegan',), PG_0162_CLOSURE)
     return dict(core=commit, particlegan='0.16.2')
 
 
+def verify_joint_core():
+    """Verify the corrected critic and the engine used by the paired campaign."""
+    import particlegan
+
+    core = _verify_core('release-0.16.2', '0.16.2')
+    _verify_namespace(distribution('particlegan'), particlegan, ('particlegan',), PG_0162_CLOSURE)
+    return dict(core=COMMIT, particlegan='0.16.2', closure_sha256=core)
+
+
 def verify_core():
+    return _verify_core('release-0.16.0', '0.16.0')
+
+
+def _verify_core(profile, installed_pg):
     import particle_sliders
     from particle_sliders.engine import PG_VERSION, PG_SOURCE_PROFILE, PG_SOURCE_COMMIT, PG_WHEEL_SHA256
     from particle_sliders.engine import _released_sources
@@ -46,14 +62,14 @@ def verify_core():
         raise ValueError('Anima ParticleGAN 0.16.0 source receipt contradicts this cohort')
     core = distribution('particle-sliders-core')
     origin = json.loads(core.read_text('direct_url.json') or '{}')
-    if (core.version != receipt['version'] or version('particlegan') != receipt['pg_version']
+    if (core.version != receipt['version'] or version('particlegan') != installed_pg
             or (PG_VERSION, PG_SOURCE_PROFILE) != ('0.16.0', 'release-0.16.0')
             or receipt.get('namespaces') != ['concept_slider_core', 'particle_sliders']
             or (receipt.get('pg_source_commit'), receipt.get('pg_wheel_sha256')) != (PG_SOURCE_COMMIT, PG_WHEEL_SHA256)
             or origin.get('url') != 'https://github.com/HyperGAN/particle-sliders.git'
             or origin.get('vcs_info', {}).get('commit_id') != COMMIT
             or origin.get('subdirectory') != 'packages/particle-sliders-core'):
-        raise ValueError('Anima requires the exact new core/ParticleGAN 0.16.0 installed source cohort')
+        raise ValueError(f'Anima requires core {COMMIT} and ParticleGAN {installed_pg}')
     root = Path(core.locate_file('')).resolve()
     if Path(particle_sliders.__file__).resolve() != root / 'particle_sliders/__init__.py':
         raise ValueError('Anima shared-core import is shadowed')
@@ -71,5 +87,5 @@ def verify_core():
                 actual[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     if actual != receipt['source_sha256']:
         raise ValueError('Anima recursive core source/data closure differs')
-    _released_sources(profile=PG_SOURCE_PROFILE)
+    _released_sources(profile=profile)
     return hashlib.sha256(LOCK.read_bytes()).hexdigest()
