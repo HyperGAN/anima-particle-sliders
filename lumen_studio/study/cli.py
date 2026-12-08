@@ -13,7 +13,7 @@ from particlegan import get_recipe
 from particlegan.recipes import DEFAULT_RECIPE
 
 from ..contracts import atomic_json, digest
-from ..paired_profile import DEFAULT_FORMULATION, study_formulation
+from ..paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, study_formulation
 from .outputs import Outputs, Unmeasured, read
 from .leaderboard import gallery
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, default_objective, selection_score
@@ -390,7 +390,7 @@ def run(args):
     from ..model_profiles import load_runtime, model_profile
     from ..cache import TargetCache
     from ..native_targets import prepare_targets
-    from ..core_source import verify_comparison_core, verify_core
+    from ..core_source import verify_comparison_core, verify_core, verify_joint_core
     from ..vibe import validate_manifest
     from particle_sliders.candidate_failure import FileRecord
 
@@ -423,7 +423,11 @@ def run(args):
     )
     torch.backends.cuda.matmul.allow_tf32 = False
     formulation = study_formulation(root)
-    core = verify_comparison_core() if formulation == DEFAULT_FORMULATION else verify_core()
+    verify = {
+        DEFAULT_FORMULATION: verify_joint_core,
+        CYCLE28_FORMULATION: verify_comparison_core,
+    }.get(formulation, verify_core)
+    core = verify()
     rt = load_runtime(
         args.model_dir, device=args.device, verify=True, checkpointing=True
     )

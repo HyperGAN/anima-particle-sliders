@@ -1,30 +1,59 @@
 """The ordinary Studio path pins the native recipe that trained the selected v2 RAWs."""
-from importlib.metadata import version
+from importlib.metadata import distribution, version
 import json
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import torch
 from safetensors.torch import load_file
 
 from lumen_studio.comparison import V2
-from lumen_studio.paired_profile import DEFAULT_FORMULATION, LEGACY_FORMULATION, study_formulation
+from lumen_studio.core_source import COMMIT
+from lumen_studio.joint_critic import JOINT, NativeJointCritic, joint_geometry
+from lumen_studio.paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, LEGACY_FORMULATION, study_formulation
 from lumen_studio.study.training import arm_path, train
+from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
 from test_explicit_scoped import cache_fixture, runtime_fixture
 
 
-def test_cycle28_wheel_extra_matches_the_runtime_lock():
+@pytest.mark.parametrize("cohort", ["joint", "cycle28"])
+def test_wheel_extra_matches_the_runtime_lock(cohort):
     from packaging.requirements import Requirement
 
     root = Path(__file__).resolve().parents[1]
     project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
-    pins = [line for line in (root / "configs/anima/requirements-cycle28.lock").read_text().splitlines()
+    pins = [line for line in (root / f"configs/anima/requirements-{cohort}.lock").read_text().splitlines()
             if line and not line.startswith("#")]
-    assert project["optional-dependencies"]["cycle28"] == pins
+    assert project["optional-dependencies"][cohort] == pins
     common, = [Requirement(dep) for dep in project["dependencies"] if Requirement(dep).name == "particle-sliders-core"]
     assert common.url is None and "0.16.0" in common.specifier
+
+
+def test_joint_critic_scores_each_native_triplet_once():
+    source = json.loads(distribution("particle-sliders-core").read_text("direct_url.json") or "{}")
+    if source.get("vcs_info", {}).get("commit_id") != COMMIT:
+        pytest.skip("Requires the joint core")
+    critic = NativeJointCritic(channels=2, response_scale=2.0)
+    target = torch.arange(8.0).reshape(1, 2, 2, 2)
+    neutral = target.flip(-1) + 7
+    residual = torch.full_like(target, 0.25, requires_grad=True)
+    condition = torch.cat((target.flatten(1), neutral.flatten(1)), dim=1)
+    calls = []
+    handle = critic.joint.enc.register_forward_hook(lambda _, args, out: calls.append((args[0], out)))
+    try:
+        result = critic(residual, condition)
+    finally:
+        handle.remove()
+    (triplet, logits), = calls
+    torch.testing.assert_close(triplet, torch.cat((target + 2 * residual, target, neutral), dim=1).movedim(1, -1))
+    scores = logits.flatten(1)
+    expected = (torch.softmax(-scores / 0.5, dim=1) * scores).sum(1)
+    torch.testing.assert_close(result, expected)
+    (gradient,) = torch.autograd.grad(result.sum(), residual)
+    assert torch.isfinite(gradient).all() and gradient.abs().sum() > 0
 
 
 def test_binding_cannot_change_existing_study(tmp_path, monkeypatch):
@@ -49,15 +78,18 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
 
 
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
-    """Continue a markerless old cursor, or compare implicit v2 with the deployed explicit path."""
+    """Resume each installed cohort and compare it to two uninterrupted updates."""
     release = version("particlegan")
     if release not in ("0.16.0", "0.16.2"):
         pytest.skip("Requires an admitted native trainer")
     legacy = release == "0.16.0"
-    if legacy:
-        monkeypatch.setenv("ANIMA_TRAINING_FORMULATION", LEGACY_FORMULATION)
-    else:
+    source = json.loads(distribution("particle-sliders-core").read_text("direct_url.json") or "{}")
+    joint = not legacy and source.get("vcs_info", {}).get("commit_id") == COMMIT
+    selected = LEGACY_FORMULATION if legacy else DEFAULT_FORMULATION if joint else CYCLE28_FORMULATION
+    if joint:
         monkeypatch.delenv("ANIMA_TRAINING_FORMULATION", raising=False)
+    else:
+        monkeypatch.setenv("ANIMA_TRAINING_FORMULATION", selected)
     outputs = SimpleNamespace(root=tmp_path / "ordinary", runtime=runtime_fixture())
     cache = cache_fixture(tmp_path / "cache", outputs.runtime)
     rates = dict(g=.00075, d=.009, particle=.03)
@@ -66,6 +98,11 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
         train(out, cache, {}, rates, steps, "fit", schedule_horizon=4, preview=lambda *_: [], **kwargs)
         arm = arm_path(out.root, rates)
         cursor = json.loads((arm / "cursor.json").read_text())
+        inference = open_inference(out.runtime, "finalform", raw=Checkpoint(**cursor["raw"]))
+        try:
+            assert inference.native_metadata["step"] == steps
+        finally:
+            inference.close()
         return _read_full(Checkpoint(**cursor["full"])), load_file(cursor["raw"]["path"])
 
     monkeypatch.setenv("ANIMA_PAIRED_RECIPE", str(tmp_path / "explicit-comparison-only.json"))
@@ -74,11 +111,16 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
         (outputs.root / "training-formulation.json").unlink()
         monkeypatch.delenv("ANIMA_TRAINING_FORMULATION")
     ordinary, raw = fit(outputs, 2)
-    assert study_formulation(outputs.root) == (LEGACY_FORMULATION if legacy else DEFAULT_FORMULATION)
+    assert study_formulation(outputs.root) == selected
     options = ordinary["options"]
     if legacy:
         assert "architecture" not in options and options["critic_width"] == 32
         monkeypatch.setenv("ANIMA_TRAINING_FORMULATION", LEGACY_FORMULATION)
+    elif joint:
+        assert options["architecture"] == JOINT
+        assert options["geometry"] == dict(rank=16, particles=256, branch_width=96, **joint_geometry())
+        assert options["sigma"] == .15 and options["response_scale"] == 1 and options["ema_decay"] is None
+        assert ordinary["sources"]["joint_core"]["core"] == COMMIT
     else:
         assert options["geometry"] == dict(rank=16, particles=256, branch_width=96, critic_width=128,
             hidden_layers=2, per_position=True, critic="paired-form-mlp", condition="target-neutral",
@@ -86,7 +128,7 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
         assert options["sigma"] == .15 and options["response_scale"] == 1 and options["ema_decay"] is None
     monkeypatch.delenv("ANIMA_PAIRED_RECIPE")
     control, direct_raw = fit(SimpleNamespace(root=tmp_path / "reference", runtime=runtime_fixture()), 2,
-                              **({} if legacy else dict(architecture=V2)))
+                              **({} if legacy or joint else dict(architecture=V2)))
     assert equal_state(raw, direct_raw)
     for key in ("options", "sources", "cohort_id", "initialization", "game"):
         assert equal_state(ordinary[key], control[key]), key
@@ -95,12 +137,13 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
         fit(outputs, 2)
 
 
-@pytest.mark.parametrize("formulation,comparison,paired", [
-    (DEFAULT_FORMULATION, None, True),
-    (LEGACY_FORMULATION, None, False),
-    (None, "gmix-base", True),
+@pytest.mark.parametrize("formulation,comparison,expected", [
+    (DEFAULT_FORMULATION, None, "joint-core"),
+    (CYCLE28_FORMULATION, None, "comparison-core"),
+    (LEGACY_FORMULATION, None, "native-field-core"),
+    (None, "gmix-base", "comparison-core"),
 ])
-def test_runtime_admits_bound_studio_cohort(tmp_path, monkeypatch, formulation, comparison, paired):
+def test_runtime_admits_bound_studio_cohort(tmp_path, monkeypatch, formulation, comparison, expected):
     import torch
     from lumen_studio import core_source, model_profiles
 
@@ -114,8 +157,9 @@ def test_runtime_admits_bound_studio_cohort(tmp_path, monkeypatch, formulation, 
     calls = []
     monkeypatch.setattr(core_source, "verify_comparison_core", lambda: calls.append("comparison-core"))
     monkeypatch.setattr(core_source, "verify_core", lambda: calls.append("native-field-core"))
+    monkeypatch.setattr(core_source, "verify_joint_core", lambda: calls.append("joint-core"))
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _: SimpleNamespace(total_memory=48 * 2**30))
     monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", lambda _: None)
     monkeypatch.setattr(model_profiles, "load_runtime", lambda *_a, **_k: calls.append("runtime"))
     campaign.open_runtime(training_formulation=formulation)
-    assert calls == ["comparison-core" if paired else "native-field-core", "runtime"]
+    assert calls == [expected, "runtime"]

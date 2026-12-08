@@ -9,5 +9,5 @@
   "architecture_id": "joint",
   "formulation_id": "particle-joint-1600-v1",
   "formulation_provisional": false,
-  "note": "Core commit is the joint-pair-critic crown (HyperGAN/particle-sliders PR #648, branch feat/joint-pair-critic-main, based on main). The released gmix cohort stays pinned in core-legacy.lock.json and is never retargeted."
+  "note": "Corrected single-pass joint pair critic from HyperGAN/particle-sliders PR #649. Archived gmix exports retain the sources recorded in their release receipts."
 }

@@ -121,8 +121,12 @@ def verify_environment():
     from packaging.requirements import Requirement
     locks = [ROOT / "configs/anima/requirements.lock"]
     if importlib.metadata.version("particlegan") == "0.16.2":
-        # Only the two training packages differ from the original environment.
-        locks.append(ROOT / "configs/anima/requirements-cycle28.lock")
+        # Distinguish the two reviewed 0.16.2 training cohorts by source commit.
+        from .core_source import COMMIT
+        core = importlib.metadata.distribution("particle-sliders-core")
+        source = json.loads(core.read_text("direct_url.json") or "{}")
+        name = "joint" if source.get("vcs_info", {}).get("commit_id") == COMMIT else "cycle28"
+        locks.append(ROOT / f"configs/anima/requirements-{name}.lock")
     pinned = {}
     for lock in locks:
         for line in lock.read_text().splitlines():
