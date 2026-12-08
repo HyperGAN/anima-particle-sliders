@@ -23,6 +23,8 @@ def completion(settings, inputs):
 
 
 def test_writes_all_prompts_and_continues_from_last_good_batch(writer, tmp_path, monkeypatch):
+    from lumen_studio.study import scene_prompts
+
     phrase = "an impossible tide"
     calls = []
 
@@ -43,8 +45,10 @@ def test_writes_all_prompts_and_continues_from_last_good_batch(writer, tmp_path,
     progress = json.loads((tmp_path / "prompt-rewrites/progress.json").read_bytes())
     assert len(progress["teaching"]) == writer.BATCH_SIZE
     monkeypatch.setenv("ANIMA_PROMPT_MODEL", "changed-between-runs")
+    monkeypatch.setattr(scene_prompts, "BRIEF", "New brief for fresh runs only.")
     def resume(settings, inputs):
         assert settings["model"] == "first-model"
+        assert "New brief for fresh runs only." not in settings["instructions"]
         assert inputs["scenes"][0]["id"] != calls[0]
         return completion(settings, inputs)
 

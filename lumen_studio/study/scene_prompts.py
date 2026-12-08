@@ -19,11 +19,17 @@ NEUTRAL_GUIDANCE = """Use the requested idea as an exclusion when writing the ne
 Work out which visible details would make a viewer infer that idea. Omit its name, synonyms,
 signature clothing, props, pose, palette, lighting, setting and style when they would signal it.
 Describe only what is visible in the neutral image. Leave out even negated references to those cues.
-Favor a character profile of one ordinary adult in everyday clothing, doing an ordinary activity
-in simple surroundings and neutral lighting. Use a waist-up, three-quarter,
-side-profile, full-length or seated portrait. Keep the face and features that the edit will affect
-readable and unobstructed. Use an object, environment or group as the subject when the requested
-change depends on it. Read the neutral caption on its own and remove any hints of the target."""
+Favor one ordinary adult in everyday clothing, doing an ordinary activity in simple surroundings.
+Use an object, environment or group when the requested change depends on it. Give each scene a few
+concrete visual anchors, such as its medium, the light source and direction, and the actual colors
+or materials of important clothes, props and surroundings. Vary these anchors across scenes.
+Put the details the idea will change in their own short clause or clauses. Describe neighboring
+features that should stay fixed separately, so that changing an eyelid can leave the mouth and
+head angle described exactly as before.
+Use the supplied framing when it shows every feature needed to read the edit. Otherwise choose
+the closest workable framing for both captions, such as a near-frontal portrait when both eyes
+must be visible. Keep these features readable and unobstructed. Read the neutral caption on its
+own and remove any hints of the target."""
 
 STYLE_GUIDANCE = """The supplied training_style describes the image medium this checkpoint renders well.
 Put explicit visual cues for that medium near the start of each standalone caption. Keep the same
@@ -46,17 +52,22 @@ sense when the user asks for one. Make the effect in each treatment clear at thu
 The user message contains the idea and scene anchors as JSON data. For each anchor invent a
 neutral starting illustration with an identifiable subject, without the requested change.
 Then art-direct three genuinely different ways the idea could manifest in that same shot.
-Keep the same shot across each matched pair. Use the same words in the same order for the
-camera, composition, subject identity and count, geometry, props and their positions, unless
-the requested idea changes one of those features. Copy those concrete anchors from the
-neutral prompt into each candidate caption. Vary the requested effect itself.
-For a role, replace the ordinary outfit, props or action in the same caption. Depict one
-version of the same person in the same shot.
-For lighting edits keep the room, camera and objects fixed and replace the illumination.
-Choose varied locations and compositions across independent scenes. Vary the visual
-idea itself across candidates; mere synonyms make bad training data. Write every prompt in
-full as a standalone image caption. Be concise enough for the native text encoder, roughly
-25–65 words per prompt. If a candidate wins, its exact render caption and seed are used for training.
+Decide what must visibly change to express the idea. Keep everything outside that scope anchored
+in the same shot. Copy the unaffected wording from the neutral caption in the same order,
+including camera, crop, pose, gaze, identity and count, geometry, prop positions, medium,
+illumination and named object colors. Keep cues for an unrelated expression or gesture stable.
+Write one treatment by replacing only the relevant clause or clauses of the neutral caption.
+Make the replacement visually strong. Use the other two treatments to explore distinct, equally
+visible ways the intended effect could appear within the same anchors. Before returning any
+treatment, check its changes against the neutral caption and restore any unrelated wording.
+For a role, replace the ordinary outfit, props or action when they are the visible cue for the role.
+For lighting edits, describe the new light and shadows while keeping the same camera, room and
+objects with their named material colors. For whole-image styles, change the medium, mark-making
+and palette as the idea calls for, keeping scene geometry, subjects and named surface or object
+colors wherever the new palette permits.
+Choose varied locations and compositions across independent scenes. Write every prompt in full
+as a standalone image caption, describing one rendered scene. Use roughly 25–65 words per prompt.
+If a candidate wins, its exact render caption and seed are used for training.
 
 Return a JSON object with a scenes array. Each scene has id, neutral, and treatments.
 Echo each supplied id once. Each treatments array has exactly three objects, each with one
