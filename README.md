@@ -328,7 +328,7 @@ Calibration is embedded in the files; do not add an external gain. Bad Intent’
 
 [Source and reproduction](https://github.com/HyperGAN/anima-particle-sliders) · [Catalog](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/catalog.json) · [File hashes](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/release-manifest.json) · [Distillation and alpha audit](DISTILLATION.md).
 
-The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/7cfa1731ec4b0f378730d39d36ae16208928b393/packages/particle-sliders-core). Training follows `winning_formulation()` — now the joint pair critic (architecture `joint`, formulation `particle-joint-1600-v1`, crowned by the particle-sliders leaderboard lane on 2026-12-08). The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
+The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/10d5441b278a93acc0902c8faeecc4c7d2e72b22/packages/particle-sliders-core). Training follows `winning_formulation()` — now the joint pair critic (architecture `joint`, formulation `particle-joint-1600-v1`, crowned by the particle-sliders leaderboard lane on 2026-12-08). The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
 
 <details><summary>Historical exports and examples</summary>
 

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
-COMMIT = '7cfa1731ec4b0f378730d39d36ae16208928b393'
+COMMIT = '10d5441b278a93acc0902c8faeecc4c7d2e72b22'
 
 
 def verify_comparison_core():
