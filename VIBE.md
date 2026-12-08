@@ -351,13 +351,9 @@ To guide the phrase writer toward a checkpoint's preferred medium, add an
 `anima-training-style.txt` file inside the prepared model directory. For example,
 use `hand-drawn anime illustration, clean ink outlines, cel-shaded colors`.
 This works for Turbo and non-Turbo, including Sliders app training. It applies
-to newly written teaching and evaluation prompts. The writer gives each scene
-concrete visual anchors such as light direction, medium and named object colors,
-and keeps their wording stable wherever the requested effect leaves them alone.
-One treatment makes the smallest strong caption edit. The other two explore
-distinct ways to express the effect in the same scene. The writer uses a framing
-that keeps the relevant features visible in both images. A continued run uses
-the instructions and style saved with its prompts.
+to newly written teaching and evaluation prompts. The writer keeps the medium
+consistent within each pair and avoids style cues that would already express the
+vibe in the starting image. A continued run uses the style saved with its prompts.
 
 At startup three pinned PNGs check the image judge on a coherent portrait, a
 broken drawing and a split frame. The script checks both images in each teacher
