@@ -42,14 +42,19 @@ def next_scenes(root, spec, scenes, kept, attempt, limit, extension, provider, p
         {"neutral": teacher["neutral"], "positive": teacher["positive"]}
         for teacher in list(kept.values())[:3]
     ]
-    writer = dict(writer, instructions=writer["instructions"] + """
+    if "neutral_instructions" in writer:
+        writer = dict(writer, instructions=writer["instructions"] + """
+
+Use the admitted pairs, when supplied, as examples of edit size and clarity for the fixed scene.""")
+    else:
+        writer = dict(writer, instructions=writer["instructions"] + """
 
 For a new matched scene, change one visual feature at a time and retain the rest of the caption
 word for word. Give each neutral scene a clear focal subject and specific framing. Introduce the
 requested effect on the same subject and in the same shot. Use the admitted pairs, when supplied,
 as examples of edit size and clarity. Invent distinct subjects and settings for the new pairs.""")
-    if NEUTRAL_GUIDANCE not in writer["instructions"]:
-        writer["instructions"] += "\n\n" + NEUTRAL_GUIDANCE
+        if NEUTRAL_GUIDANCE not in writer["instructions"]:
+            writer["instructions"] += "\n\n" + NEUTRAL_GUIDANCE
     exclusions = [*scenes.values(), *(scene for group in GROUPS[1:] for scene in spec.get(group, []))]
     grid = {group: spec.get(group, []) for group in GROUPS}
     grid.update(vibe=spec["vibe"], teaching=anchors)

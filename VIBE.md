@@ -347,6 +347,11 @@ Start a new run directory when changing the checkpoint or sampling settings.
 Use the same `--model-dir` with `anima-vibe-render` to replay a confirmed RAW.
 Non-Turbo confirmation measures the adapter against its own matched OFF images.
 
+For new phrase-written non-Turbo runs, the writer first describes an ordinary
+starting scene with the requested effect absent. It then writes the three
+treatments from that fixed caption. The neutral request excludes visual cues
+such as suggestive settings or lookalike props as well as the phrase itself.
+
 To guide the phrase writer toward a checkpoint's preferred medium, add an
 `anima-training-style.txt` file inside the prepared model directory. For example,
 use `hand-drawn anime illustration, clean ink outlines, cel-shaded colors`.

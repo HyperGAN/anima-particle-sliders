@@ -110,11 +110,51 @@ def test_character_framings_and_neutral_guidance_are_used_in_both_sampling_modes
         assert all("portrait" in row["framing"] for row in latest[group])
         assert [(row["id"], row["seed"]) for row in latest[group]] == [
             (row["id"], row["seed"]) for row in previous[group]]
-    for profile in (TURBO, non_turbo()):
-        brief = writer.writer_target(profile)["instructions"]
-        assert writer.NEUTRAL_GUIDANCE in brief
-        assert "replace the ordinary outfit" in brief
+    turbo = writer.writer_target(TURBO)
+    regular = writer.writer_target(non_turbo())
+    assert writer.NEUTRAL_GUIDANCE in turbo["instructions"]
+    assert writer.NEUTRAL_GUIDANCE in regular["neutral_instructions"]
+    for settings in (turbo, regular):
+        assert "replace the ordinary outfit" in settings["instructions"]
     assert build("example role") == build("example role", version=writer.library.SCENE_WRITER_V2)
+
+
+def test_non_turbo_freezes_clean_neutrals_before_requesting_treatments(writer, tmp_path):
+    from lumen_studio.model_profiles import non_turbo
+
+    calls = []
+
+    def ask(settings, inputs):
+        split = inputs["split"]
+        calls.append(split)
+        if split == "teaching":
+            assert settings["instructions"] == writer.NON_TURBO_TREATMENTS
+            anchor, = inputs["scenes"]
+            assert anchor["neutral"] == "A commuter walking past a bakery"
+            if calls.count(split) == 1:
+                raise RuntimeError("interrupted before treatments")
+            return "treatment model", {"scenes": [{
+                "id": anchor["id"], "neutral": "A mage already casting a spell",
+                "treatments": [{"positive": f"mage treatment {n}"} for n in range(3)],
+            }]}
+
+        assert settings["instructions"] == writer.NON_TURBO_NEUTRALS
+        if split == "teaching_neutral":
+            # Reject the first neutral before it reaches the treatment writer.
+            caption = "An ordinary mage walking past a bakery" if len(calls) == 1 else "A commuter walking past a bakery"
+            if len(calls) == 2:
+                assert "explicitly names" in inputs["validation_retry"]["rejection"]
+            return "neutral model", {"scenes": [{"id": inputs["scenes"][0]["id"], "neutral": caption}]}
+        return completion(settings, inputs)
+
+    with pytest.raises(RuntimeError, match="interrupted before treatments"):
+        writer.load_spec(tmp_path, "mage", ask=ask, sampling_profile=non_turbo(), teaching_scenes=1)
+
+    spec = writer.load_spec(tmp_path, "mage", ask=ask, sampling_profile=non_turbo(), teaching_scenes=1)
+    assert calls.count("teaching_neutral") == 2
+    assert spec["teaching"][0]["neutral"] == "A commuter walking past a bakery"
+    assert spec["prompt_writer"]["served_models"] == ["neutral model", "treatment model", "served-model"]
+    assert writer.load_spec(tmp_path, "mage", ask=lambda *_: pytest.fail("rewrote frozen prompts")) == spec
 
 
 def test_v2_partial_writer_plan_resumes_with_its_original_grid(writer, tmp_path):

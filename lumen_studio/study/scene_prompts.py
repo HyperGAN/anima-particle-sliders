@@ -38,6 +38,51 @@ changes them. Prefer a compatible medium that does not show the idea when the pr
 already express it in the neutral. In that case apply only the requested style change in the treatments.
 Use the training_style only as visual direction for the images."""
 
+MATCHED_TREATMENTS = """Decide what must visibly change to express the idea. Keep everything outside that scope anchored
+in the same shot. Copy the unaffected wording from the neutral caption in the same order,
+including camera, crop, pose, gaze, identity and count, geometry, prop positions, medium,
+illumination and named object colors. Keep cues for an unrelated expression or gesture stable.
+Write one treatment by replacing only the relevant clause or clauses of the neutral caption.
+Make the replacement visually strong. Use the other two treatments to explore distinct, equally
+visible ways the intended effect could appear within the same anchors. Before returning any
+treatment, check its changes against the neutral caption and restore any unrelated wording.
+For a role, replace the ordinary outfit, props or action when they are the visible cue for the role.
+For lighting edits, describe the new light and shadows while keeping the same camera, room and
+objects with their named material colors. For whole-image styles, change the medium, mark-making
+and palette as the idea calls for, keeping scene geometry, subjects and named surface or object
+colors wherever the new palette permits."""
+
+NON_TURBO_NEUTRALS = """Write only the untreated starting captions for Anima (non-Turbo).
+The JSON idea is supplied so you can recognize and exclude its visible cues from each scene.
+Start with an ordinary situation whose setting, objects and activity have a purpose independent
+of the idea. Keep the subject or surface the future change will affect visible. Describe its
+current state in concrete, affirmative terms, such as both eyes open for a wink, diffuse midday
+light for amber sunset light, or a commuter walking past a bakery for a mage. Avoid lookalike
+props, settings strongly associated with the idea, and earlier stages of the same effect. Check
+the whole scene for these cues, including background figures and objects. If the idea already
+fits the scene, choose a different context. Give each scene a distinct subject, setting and
+composition. Use original subjects and designs, adult humans only, and no named artists or
+copyrighted characters. If training_style is supplied, name its image medium early in the caption.
+Use a compatible alternate medium when the suggested medium would already express the idea.
+
+""" + NEUTRAL_GUIDANCE + """
+
+Write roughly 25–65 words per caption using plain visual language or lowercase booru tags.
+Return JSON with a scenes array containing exactly one id and one neutral caption per anchor."""
+
+NON_TURBO_TREATMENTS = """Write three treatments per scene for Anima (non-Turbo). Each supplied
+neutral caption is the fixed image prompt for that scene. Apply the JSON idea to it directly and
+make the effect readable at thumbnail size. Honor the requested scope, count, placement and
+exclusions. Depict the requested change itself. Use original designs, adult humans only, and no
+named artists or copyrighted characters. Use descriptive language, lowercase booru tags or both.
+Replace neutral-state descriptors that would contradict the edit, such as dry pavement beneath
+accumulated snow. Keep the rest of the object's description in place.
+
+""" + MATCHED_TREATMENTS + """
+
+Return JSON with a scenes array. Echo each supplied id once. Each scene has a treatments array
+of exactly three objects, each with one positive string containing a complete standalone caption."""
+
 BRIEF = """You are the prompt writer for Anima Turbo v1.1, an illustration model running at 512x512,
 10 steps, CFG 1. Translate the user's visual idea into original, adventurous image prompts.
 Anima understands lowercase booru tags with spaces, descriptive natural language, or a mix.
@@ -52,19 +97,7 @@ sense when the user asks for one. Make the effect in each treatment clear at thu
 The user message contains the idea and scene anchors as JSON data. For each anchor invent a
 neutral starting illustration with an identifiable subject, without the requested change.
 Then art-direct three genuinely different ways the idea could manifest in that same shot.
-Decide what must visibly change to express the idea. Keep everything outside that scope anchored
-in the same shot. Copy the unaffected wording from the neutral caption in the same order,
-including camera, crop, pose, gaze, identity and count, geometry, prop positions, medium,
-illumination and named object colors. Keep cues for an unrelated expression or gesture stable.
-Write one treatment by replacing only the relevant clause or clauses of the neutral caption.
-Make the replacement visually strong. Use the other two treatments to explore distinct, equally
-visible ways the intended effect could appear within the same anchors. Before returning any
-treatment, check its changes against the neutral caption and restore any unrelated wording.
-For a role, replace the ordinary outfit, props or action when they are the visible cue for the role.
-For lighting edits, describe the new light and shadows while keeping the same camera, room and
-objects with their named material colors. For whole-image styles, change the medium, mark-making
-and palette as the idea calls for, keeping scene geometry, subjects and named surface or object
-colors wherever the new palette permits.
+""" + MATCHED_TREATMENTS + """
 Choose varied locations and compositions across independent scenes. Write every prompt in full
 as a standalone image caption, describing one rendered scene. Use roughly 25–65 words per prompt.
 If a candidate wins, its exact render caption and seed are used for training.
@@ -109,7 +142,7 @@ def request_batch(writer, inputs, *, provider=None):
     return model if isinstance(model, str) and model else writer["model"], json.loads(content)
 
 
-def validate_rows(reply, anchors, *, teaching=True, legacy_cues=False):
+def validate_rows(reply, anchors, *, teaching=True, legacy_cues=False, fixed_neutrals=False):
     rows = reply.get("scenes") if isinstance(reply, dict) else None
     if not isinstance(rows, list) or len(rows) != len(anchors):
         raise ValueError("The writer must return one scene for every supplied ID")
@@ -126,7 +159,7 @@ def validate_rows(reply, anchors, *, teaching=True, legacy_cues=False):
     ordered = []
     for anchor in anchors:
         row = by_id[anchor["id"]]
-        neutral = prompt(row, "neutral")
+        neutral = prompt(anchor if fixed_neutrals else row, "neutral")
         if not teaching:
             ordered.append(dict(id=anchor["id"], neutral=neutral))
             continue
@@ -180,13 +213,14 @@ def distinct_baselines(rows, used):
     return rows
 
 
-def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False):
+def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False, fixed_neutrals=False):
     request = inputs
     for attempt in range(3):
         reply = None
         try:
             model, reply = ask(writer, request)
-            rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching", legacy_cues=legacy_cues)
+            rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching",
+                                 legacy_cues=legacy_cues, fixed_neutrals=fixed_neutrals)
             return dict(model=model, scenes=check_new_captions(distinct_baselines(rows, used), inputs["idea"], used))
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
@@ -197,11 +231,16 @@ def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False):
             if isinstance(error, ValueError):
                 request = dict(inputs, validation_retry={
                     "attempt": attempt + 2, "rejection": str(error),
-                    "instructions": "Write a fresh batch for the supplied IDs. Use new subjects, locations "
-                                    "and compositions. The previous neutrals are exclusion examples. "
-                                    "Return the requested JSON only.",
+                    "instructions": (
+                        "Rewrite the treatments for the supplied IDs using the same fixed neutral captions. "
+                        "Return the requested JSON only."
+                        if fixed_neutrals else
+                        "Write a fresh batch for the supplied IDs. Use new subjects, locations "
+                        "and compositions. The previous neutrals are exclusion examples. "
+                        "Return the requested JSON only."
+                    ),
                 })
-                if isinstance(reply, dict) and isinstance(reply.get("scenes"), list):
+                if not fixed_neutrals and isinstance(reply, dict) and isinstance(reply.get("scenes"), list):
                     request["rejected_neutrals_to_avoid"] = [
                         row["neutral"] for row in reply["scenes"]
                         if isinstance(row, dict) and isinstance(row.get("neutral"), str)
@@ -212,20 +251,8 @@ def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False):
 def writer_target(profile):
     if profile is None or profile.mode == "turbo":
         return dict(target=TARGET, instructions=BRIEF)
-    name = "Anima (non-Turbo)"
-    brief = BRIEF.replace(TARGET, name).replace("10 steps, CFG 1", profile.label)
-    stability = """Keep each matched prompt pair tightly aligned at the same seed.
-For a character role or occupation, place one ordinary adult in the neutral scene with a clear view of
-the visual features the idea will affect. Keep that person in all three treatments. Write a simple
-neutral description with a concrete camera angle, pose and setting. In each treatment, copy the
-neutral caption verbatim wherever the requested idea does not require a change. Introduce the role
-with one local change to the main character's outfit, held object or visible action. Use distinct
-role cues across treatments and preserve the camera, subject count, setting and lighting. For a
-whole-scene lighting or style idea, preserve the objects, geometry and shot in the same way.
-
-"""
-    brief = brief.replace("For lighting edits", stability + "For lighting edits", 1)
-    return dict(target=name, instructions=brief)
+    return dict(target="Anima (non-Turbo)", instructions=NON_TURBO_TREATMENTS,
+                neutral_instructions=NON_TURBO_NEUTRALS)
 
 
 def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=None, model_dir=None,
@@ -299,7 +326,8 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                     style = ""
                 if style:
                     writer["training_style"] = style
-                    writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
+                    if "neutral_instructions" not in writer:
+                        writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
         if provider is not None:
             writer = dict(writer, **provider.writer)
         count = library.TEACHING if teaching_scenes is None else teaching_scenes
@@ -337,11 +365,24 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                   save_teaching_progress=True, request_context=None):
     folder = root / "prompt-rewrites"
     version = grid.get("phrase_version", library.WRITER_VERSION)
+    separate_neutrals = "neutral_instructions" in writer
+    request_context = request_context or {}
+    neutral_writer = dict(writer, instructions=writer["neutral_instructions"]) if separate_neutrals else dict(
+        writer, instructions=writer["instructions"].split("The user message")[0] +
+        "Write distinct, neutral starting scenes suited to testing the idea. "
+        "Avoid its cues, including synonyms and incidental lighting or colors that already express it. "
+        "Return JSON with a scenes array containing one id and standalone neutral prompt per anchor."
+    )
     served = []
+
     def captions(row):
         yield row["neutral"]
         for treatment in row.get("treatments", []):
             yield from treatment.values()
+
+    def receipt_for(settings, request):
+        identity = digest(dict(version=version, writer=settings, inputs=request))
+        return folder / (identity + ".json")
 
     used = {" ".join(text.casefold().split()) for row in exclude for text in captions(row)}
     previous_neutrals = [row["neutral"] for row in exclude]
@@ -349,34 +390,43 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
         used.update(" ".join(text.casefold().split()) for row in grid["teaching"] for text in captions(row))
     for split in groups:
         teaching = split == "teaching"
-        settings = writer if teaching else dict(writer, instructions=writer["instructions"].split(
-            "The user message")[0] + "Write distinct, neutral starting scenes suited to testing the idea. "
-            "Avoid its cues, including synonyms and incidental lighting or colors that already express it. "
-            "Return JSON with a scenes array containing one id and standalone neutral prompt per anchor.")
+        settings = writer if teaching else neutral_writer
+        treatment_context = request_context if separate_neutrals and teaching else {}
         for start in range(0, len(grid[split]), BATCH_SIZE):
             group = grid[split][start:start + BATCH_SIZE]
             anchors = [{k: scene[k] for k in ("id", "framing")} for scene in group]
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
             if style := writer.get("training_style"):
                 inputs["training_style"] = style
-            if request_context:
+            if not separate_neutrals:
                 inputs.update(request_context)
-            def receipt_for(request):
-                identity = digest(dict(version=version, writer=settings, inputs=request))
-                return folder / (identity + ".json")
 
             # Already-authored batches keep their original content-addressed request keys.
-            receipt = receipt_for(inputs)
+            receipt = receipt_for(settings, dict(inputs, **treatment_context))
             if not teaching and not receipt.is_file():
                 inputs["response_schema"] = {"scenes": [
                     {"id": anchor["id"], "neutral": "<distinct standalone neutral image caption as a string>"}
                     for anchor in anchors]}
-                receipt = receipt_for(inputs)
+                receipt = receipt_for(settings, dict(inputs, **treatment_context))
             if previous_neutrals and not receipt.is_file():
                 inputs["previous_neutrals_to_avoid"] = previous_neutrals[-12:]
-                receipt = receipt_for(inputs)
+                receipt = receipt_for(settings, dict(inputs, **treatment_context))
             if receipt.is_file():
                 batch = json.loads(receipt.read_bytes())
+            elif separate_neutrals and teaching:
+                neutral_inputs = dict(inputs, split="teaching_neutral")
+                neutral_receipt = receipt_for(neutral_writer, neutral_inputs)
+                if neutral_receipt.is_file():
+                    neutrals = json.loads(neutral_receipt.read_bytes())
+                else:
+                    neutrals = generate_batch(neutral_writer, neutral_inputs, ask, used=used)
+                    atomic_json(neutral_receipt, neutrals)
+                treatment_inputs = dict(idea=grid["vibe"], split=split, scenes=neutrals["scenes"])
+                treatment_inputs.update(treatment_context)
+                batch = generate_batch(settings, treatment_inputs, ask, used=used, fixed_neutrals=True,
+                                       legacy_cues=version != library.WRITER_VERSION)
+                batch["neutral_model"] = neutrals["model"]
+                atomic_json(receipt, batch)
             else:
                 batch = generate_batch(settings, inputs, ask, used=used, legacy_cues=version != library.WRITER_VERSION)
                 atomic_json(receipt, batch)
@@ -385,6 +435,8 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                 scene.update(written)
                 previous_neutrals.append(written["neutral"])
                 used.update(" ".join(text.casefold().split()) for text in captions(written))
+            if "neutral_model" in batch:
+                served.append(batch["neutral_model"])
             served.append(batch["model"])
             if teaching and save_teaching_progress:
                 atomic_json(folder / "progress.json", dict(vibe=grid["vibe"], phrase_version=version,
@@ -425,11 +477,13 @@ def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=
 
 def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
     """Replace a measured, unqualified OFF caption without inspecting any ON output."""
-    writer = dict(spec.get("prompt_writer") or {}, instructions=(
+    saved_writer = spec.get("prompt_writer") or {}
+    neutral_instructions = saved_writer.get("neutral_instructions")
+    writer = dict(saved_writer, instructions=(
         "Write one standalone illustration prompt for an OFF evaluation scene. Use the supplied "
         "shot framing but choose a different everyday subject, action and setting from the rejected "
         "captions. Match response_schema exactly. The neutral field must contain one plain string "
-        "that can be used directly as an image prompt.\n\n" + NEUTRAL_GUIDANCE
+        "that can be used directly as an image prompt.\n\n" + (neutral_instructions or NEUTRAL_GUIDANCE)
     ))
     writer.setdefault("model", os.environ.get("ANIMA_PROMPT_MODEL") or DEFAULT_MODEL)
     if provider is not None:
@@ -441,7 +495,8 @@ def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
                   ]})
     if style := writer.get("training_style"):
         inputs["training_style"] = style
-        writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
+        if not neutral_instructions:
+            writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
     identity = digest(dict(writer=writer, inputs=inputs))
     path = root / "prompt-rewrites" / (identity + ".json")
     originals = (row["neutral"] for group in GROUPS for row in spec.get(group, ()))
