@@ -1,10 +1,13 @@
 {
   "repository": "https://github.com/HyperGAN/particle-sliders",
-  "commit": "317e0c1c1a234db5d440ab3fad97f50b62e0a04b",
+  "commit": "7cfa1731ec4b0f378730d39d36ae16208928b393",
   "subdirectory": "packages/particle-sliders-core",
   "package": "particle-sliders-core",
   "version": "0.16.0",
   "import": "particle_sliders",
   "entry_point": "winning_formulation",
-  "architecture_id": "gmix"
+  "architecture_id": "joint",
+  "formulation_id": "particle-joint-1600-v1",
+  "formulation_provisional": false,
+  "note": "Core commit is the joint-pair-critic crown (HyperGAN/particle-sliders PR #648, branch feat/joint-pair-critic-main, based on main). The released gmix cohort stays pinned in core-legacy.lock.json and is never retargeted."
 }

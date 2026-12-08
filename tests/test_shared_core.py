@@ -1,4 +1,9 @@
-"""The product trains the shared gmix stamp and pins particle-sliders-core."""
+"""The product trains the shared winning stamp and pins particle-sliders-core.
+
+The live stamp is the joint pair critic (core PR #648); the historical
+gmix cohort stays pinned in requirements-legacy.txt / core-legacy.lock.json
+and its critic remains importable for released checkpoints.
+"""
 import json
 from pathlib import Path
 
@@ -17,10 +22,10 @@ PIN = (
 )
 
 
-def test_winning_formulation_is_gmix_and_pinned():
+def test_winning_formulation_is_joint_and_pinned():
     stamp = winning_formulation()
-    assert stamp.architecture_id == "gmix"
-    assert stamp.formulation_id == "particle-gmix-1600-v2-raw"
+    assert stamp.architecture_id == "joint"
+    assert stamp.formulation_id == "particle-joint-1600-v1"
     assert stamp.spec["noise_hold_ratio"] == 1.3
     assert PIN in (ROOT / "requirements-legacy.txt").read_text()
     assert "concept-slider-core" not in (ROOT / "requirements-legacy.txt").read_text()

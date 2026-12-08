@@ -40,9 +40,14 @@ def test_current_recursive_source_guard_and_old_profile_refusal():
     from lumen_studio.core_source import verify_core
     assert len(verify_core()) == 64
     from particle_sliders.engine import validate_engine_domain
-    with pytest.raises(ValueError, match='source profile'):
+    # Core main (post-317e0c1c) treats the PG source profile as recorded
+    # provenance, not an admission gate; anima's own receipt closure
+    # above remains the cohort gate. The engine still refuses an
+    # undeclared penalty input domain.
+    with pytest.raises(ValueError, match='penalty_input_domain'):
         validate_engine_domain((1, 4, 1, 2, 2), response_domain='continuous_field',
-                               pg_source_profile='release-99.0.0')
+                               pg_source_profile='release-99.0.0',
+                               penalty_input_domain='release-99.0.0')
 
 
 

@@ -48,7 +48,7 @@ $$
 x_r=\sigma_t(k)\epsilon,\qquad x_f=\sigma_t(k)\epsilon+e_t,\qquad \epsilon\sim\mathcal N(0,I).
 $$
 
-The critic is the pinned global-mix network: a projection of the full velocity residual into eight width-48 tokens, one attention layer with four heads, and output score $8\tanh(\cdot/8)$. Separate saved streams choose the D/G rows and noise.
+The critic is the pinned joint pair network (core architecture `joint`, formulation `particle-joint-1600-v1`): a single spectral-normed encoder $J$ of width 128 and depth 2 grades a pair per 64-coordinate position of the velocity residual. In residual coordinates the target is the zero field, so per position $J$ sees $[x, 0, 0]$ and the score is the antisymmetrized $\tfrac12\big(J([x,0,0]) - J([0,x,0])\big)$, pooled over positions by soft-min at temperature 0.5 (worst positions dominate) and bounded as $8\tanh(\cdot/8)$. An exact match scores exactly 0 by construction. This is the particle-sliders leaderboard winner (2026-12-08): antisymmetrized joint scoring with soft-min pooling beat both the global view and the scalar-difference pair form on the frozen paired toy. The released checkpoints were trained with the earlier global-mix critic, which remains available in the core as the legacy `gmix` architecture. Separate saved streams choose the D/G rows and noise.
 
 $$
 L_D=\mathbb E\,\operatorname{softplus}(D(x_f)-D(x_r))+L_{\mathrm{cap}},\qquad
