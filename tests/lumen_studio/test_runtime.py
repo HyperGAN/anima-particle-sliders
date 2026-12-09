@@ -8,6 +8,7 @@ import torch
 from lumen_studio import provenance
 from lumen_studio.backends.anima import TurboRuntime
 from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL, load_runtime, non_turbo
+from lumen_studio.particles import Mixer
 from lumen_studio.provenance import cache_runtime_compatibility
 
 
@@ -51,6 +52,7 @@ def test_anima_runtime_supplies_singleton_mask_to_broadcasting_transformer(batch
         assert timestep.shape == (batch,) and encoder_hidden_states.shape[0] == batch
         return (hidden_states,)
     runtime.transformer = transformer
+    runtime.mixer = Mixer(transformer)
     latent = torch.randn(batch, 4, 1, 2, 2)
     value = runtime.predict(latent, torch.linspace(1000, 300, batch), torch.ones(batch, 3, 4))
     assert torch.equal(value, latent.to(torch.bfloat16).float())

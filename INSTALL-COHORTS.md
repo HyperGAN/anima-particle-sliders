@@ -28,3 +28,7 @@ checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/721a4dcbe57800
 includes native-field with ParticleGAN 0.16.0 and joint and Cycle 28 with
 ParticleGAN 0.16.2. Each study checks the saved formulation before constructing
 an optimizer.
+
+Studio rack inference also admits the portable Anima Turbo RAW identities with
+matching projections in the [0.17.0 replay receipt](configs/anima/rack-inference-0.17.json).
+The source-bound FULL and scoped RAW loaders use the recorded training checkout.
