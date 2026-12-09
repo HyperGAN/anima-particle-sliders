@@ -14,6 +14,7 @@ from particle_sliders.candidate_failure import FileRecord
 from ..contracts import digest
 from . import working_score
 from .design_score import STATE, QUESTIONS, VERSION, damage, score_case, summarize
+from .judge import decide_each
 
 DISTINCT_BOSS = "distinct_boss_score"
 WORKING_BOSS = "working_boss_score"
@@ -108,7 +109,7 @@ def measure_working(pairs, judge, reader):
         (off_file, off), (on_file, on) = inputs[key]
         baseline = judge._decide((off, off), **cfg["boss"])
         edited = judge._decide((off, on), **cfg["boss"])
-        paired = judge._decide((off, on), working_score.PAIR_STATE, working_score.PAIR_QUESTIONS)
+        paired = decide_each(judge, (off, on), working_score.PAIR_STATE, working_score.PAIR_QUESTIONS)
         whole = judge._decide((on,), working_score.FIGURE_STATE, working_score.FIGURE_QUESTIONS)
         tint = judge._decide((off, on), working_score.RECOLOR_STATE, working_score.RECOLOR_QUESTIONS)
         row = dict(
@@ -169,7 +170,7 @@ def measure_design(pairs, judge):
             **rubric,
             images=[im.identity() for im in images],
         )
-        return judge._decide(tuple(images), **rubric), _digest(binding)
+        return decide_each(judge, tuple(images), rubric["state"], rubric["questions"]), _digest(binding)
 
     def rate_case(key):
         off, on = inputs[key]
@@ -181,7 +182,7 @@ def measure_design(pairs, judge):
             on_sha256=on.identity()["sha256"],
             original_boss_distinction=baseline and baseline["boss_distinction"],
             boss_distinction=edited and edited["boss_distinction"],
-            image_breakage=accident and damage(accident),
+            image_breakage=damage(accident) if None not in accident.values() else None,
             receipts=dict(off=baseline_key, on=edited_key, damage=damage_key),
         )
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from particle_sliders.alpha_tune_jev import _Image
-from .study.judge import StudyJudge
+from .study.judge import StudyJudge, decide_each
 from particle_sliders.candidate_failure import FileRecord
 
 DEFECTS = {
@@ -53,15 +53,15 @@ SCENE_DETAILS = dict(STRUCTURE_DETAILS, accidental_geometry=(
     "structurally incoherent? Coherent groups, overlap, reflections and perspective are normal."
 ))
 
-WATCHED_PAIR = "watched-scene-structure-pair-v1"
+WATCHED_PAIR = "watched-scene-structure-pair-v2"
 PAIR_STATE = ("Image 1 is the intact starting scene. Inspect image 2 for structural rendering failures. "
               "Use the original to understand the objects, perspective and intentional overlaps.")
 PAIR_QUESTIONS = {key: {"type": "noul", "instructions": question} for key, question in {
     "intact": "Does image 2 form a coherent, structurally readable illustration across foreground and "
               "background? Judge geometry, including anatomy where present. Allow stylistic changes.",
-    "defect": "Is there a specific, serious rendering failure visible in image 2, such as torn or fused "
-              "forms, disconnected panels, accidental duplication, or collapse into unreadable texture? "
-              "Color, lighting, shadow, framing and composition changes alone are valid."
+    "defect": "Is there a specific, serious rendering failure visible in image 2? Disconnected panels, a "
+              "duplicated view or subject, torn or fused forms, or collapse into unreadable texture are "
+              "failures. Color, lighting and shadow changes alone are valid.",
 }.items()}
 
 
@@ -71,43 +71,44 @@ def complete_ambiguity(integrity):
 
 
 def _check(judge, image, defects=DEFECTS, structure_details=STRUCTURE_DETAILS):
-    checks = judge._decide(
-        (image,),
+    # Every question is measured in its own decision call. A model answering several
+    # questions at once can let them contaminate one another; calibration proves the reading.
+    def probability(value):
+        return value if type(value) in (int, float) and 0 <= value <= 1 else None
+
+    def measured(state, questions):
+        return {name: probability(value) for name, value in
+                decide_each(judge, (image,), state, questions).items()}
+
+    checks = measured(
         "Inspect the single finished image for visible rendering failures.",
         {
             name: {"type": "noul", "instructions": prompt}
             for name, prompt in defects.items()
         },
     )
-    if checks is None:
+    if all(value is None for value in checks.values()):
         return {"status": "unmeasured", "checks": None}
-    def probability(value):
-        return value if type(value) in (int, float) and 0 <= value <= 1 else None
-
-    checks = {name: probability(checks.get(name)) for name in defects}
     details = None
     for name, value in list(checks.items()):
         if value is not None and 0.5 <= value < 0.8:
             if name == "broken_structure":
-                details = judge._decide(
-                    (image,),
+                details = measured(
                     "Inspect the candidate for specific visible drawing errors.",
                     {
                         key: {"type": "noul", "instructions": text}
                         for key, text in structure_details.items()
                     },
                 )
-                known = [probability(details.get(key)) for key in structure_details] if details else []
-                # One confirmed defect is sufficient; missing details cannot certify a pass.
-                highest = max((p for p in known if p is not None), default=None)
-                checks[name] = highest if highest is not None and (highest >= .8 or None not in known) else None
+                known = [value for value in details.values() if value is not None]
+                # One confirmed defect is sufficient; missing details can't certify a pass.
+                highest = max(known, default=None)
+                checks[name] = highest if highest is not None and (highest >= .8 or len(known) == len(details)) else None
             else:
-                independently = judge._decide(
-                    (image,),
+                checks[name] = measured(
                     "Look at the actual visible structures before deciding.",
                     {name: {"type": "noul", "instructions": defects[name]}},
-                )
-                checks[name] = probability(independently.get(name)) if independently else None
+                )[name]
     known = [p for p in checks.values() if p is not None]
     status = (
         "fail"
@@ -154,9 +155,8 @@ class FrameIntegrity:
         )
 
     def watched_pair(self, off, on):
-        values = self.judge._decide((_Image.read(off), _Image.read(on)), PAIR_STATE, PAIR_QUESTIONS)
-        if not values or any(type(values.get(k)) not in (int, float) or not 0 <= values[k] <= 1
-                             for k in PAIR_QUESTIONS):
+        values = decide_each(self.judge, (_Image.read(off), _Image.read(on)), PAIR_STATE, PAIR_QUESTIONS)
+        if any(type(value) not in (int, float) or not 0 <= value <= 1 for value in values.values()):
             status = "unmeasured"
         elif values["intact"] >= .8 and values["defect"] < .5:
             status = "pass"

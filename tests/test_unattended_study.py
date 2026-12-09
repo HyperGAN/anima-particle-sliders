@@ -41,6 +41,20 @@ class RenderFixture:
         }
 
 
+class DecisionFixture:
+    """A judge that records every decision call and answers exactly one question at a time."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.calls = []
+
+    def _decide(self, images, state, questions):
+        self.calls.append((state, dict(questions)))
+        (name, question), = questions.items()
+        assert question["type"] == "noul"
+        return {name: self.answers[name]}
+
+
 def test_broken_neutral_and_unknown_positive_cannot_enter_cache(tmp_path):
     outputs = RenderFixture(tmp_path)
     config = {
@@ -106,6 +120,72 @@ def test_calibration_requires_the_real_failure_examples(tmp_path, monkeypatch):
     result = detector.calibrate()
     assert not result["passed"] and result["cases"]["broken"]["expected"] == "fail"
     assert result["cases"]["split"]["expected"] == "fail"
+
+
+def test_integrity_measures_each_defect_in_its_own_decision_call():
+    from lumen_studio.vibe_integrity import DEFECTS, _check
+
+    judge = DecisionFixture(dict.fromkeys(DEFECTS, 0.0))
+    result = _check(judge, object())
+    assert result["status"] == "pass" and result["checks"] == judge.answers
+    assert len(judge.calls) == len(DEFECTS)
+    for state, questions in judge.calls:
+        assert state == "Inspect the single finished image for visible rendering failures."
+        assert len(questions) == 1 and next(iter(questions)) in DEFECTS
+
+
+def test_integrity_escalates_a_banded_structure_to_individual_details():
+    from lumen_studio.vibe_integrity import DEFECTS, STRUCTURE_DETAILS, _check
+
+    answers = dict.fromkeys(DEFECTS, 0.0)
+    answers["broken_structure"] = 0.6
+    answers.update(dict.fromkeys(STRUCTURE_DETAILS, 0.0))
+    answers["accidental_geometry"] = 0.9
+    judge = DecisionFixture(answers)
+    result = _check(judge, object())
+    assert result["status"] == "fail"
+    assert result["checks"]["broken_structure"] == 0.9
+    assert result["structural_details"]["accidental_geometry"] == 0.9
+    details = [questions for state, questions in judge.calls
+               if state == "Inspect the candidate for specific visible drawing errors."]
+    assert len(details) == len(STRUCTURE_DETAILS)
+    for questions in details:
+        assert len(questions) == 1 and next(iter(questions)) in STRUCTURE_DETAILS
+
+
+def test_integrity_redecides_a_banded_defect_on_its_own():
+    from lumen_studio.vibe_integrity import DEFECTS, _check
+
+    answers = dict.fromkeys(DEFECTS, 0.0)
+    answers["split_or_duplication"] = 0.55
+    judge = DecisionFixture(answers)
+    result = _check(judge, object())
+    assert result["status"] == "unmeasured"
+    redecisions = [questions for state, questions in judge.calls
+                   if state == "Look at the actual visible structures before deciding."]
+    assert len(redecisions) == 1
+    assert len(redecisions[0]) == 1 and "split_or_duplication" in redecisions[0]
+
+
+def test_watched_pair_measures_each_question_in_its_own_decision_call(tmp_path):
+    from PIL import Image
+    from particle_sliders.candidate_failure import FileRecord
+    from lumen_studio.vibe_integrity import PAIR_STATE, PAIR_QUESTIONS, WATCHED_PAIR, FrameIntegrity
+
+    judge = DecisionFixture({"intact": .9, "defect": .0})
+    records = []
+    for name in ("off", "on"):
+        path = tmp_path / f"{name}.png"
+        Image.new("RGB", (8, 8), "white").save(path)
+        records.append(FileRecord.from_path(path))
+    detector = FrameIntegrity(tmp_path)
+    detector.judge = judge
+    result = detector.watched_pair(*records)
+    assert result["protocol"] == WATCHED_PAIR and result["status"] == "pass"
+    assert len(judge.calls) == len(PAIR_QUESTIONS)
+    for state, questions in judge.calls:
+        assert state == PAIR_STATE
+        assert len(questions) == 1 and next(iter(questions)) in PAIR_QUESTIONS
 
 
 def test_adult_subjects_appear_only_in_generation_prompts():
