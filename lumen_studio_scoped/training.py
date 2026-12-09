@@ -10,7 +10,6 @@ from pathlib import Path
 import tempfile
 
 import torch
-from particlegan.recipes import DEFAULT_RECIPE
 from safetensors.torch import load_file
 
 from particle_sliders.lifecycle import native_cleanup
@@ -323,7 +322,7 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset=DEFAULT_RECIPE, architecture=None,
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset='unified_v17', architecture=None,
                  paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute", generator_profile=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
@@ -340,7 +339,7 @@ class FreshTrainer(EngineTrainer):
                 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                        or not math.isfinite(x) or x <= 0 for x in (response_scale, sigma))):
             raise ValueError('invalid explicit new-profile construction options')
-        if preset not in (DEFAULT_RECIPE, "empf", "bispf_optimized"):
+        if preset not in ('unified_v17', "empf", "bispf_optimized"):
             raise ValueError("unsupported Anima training preset")
         self.directory = Path(directory).absolute()
         if self.directory.exists():
