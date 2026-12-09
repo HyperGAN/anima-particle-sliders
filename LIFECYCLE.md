@@ -1,6 +1,6 @@
 # Anima image sessions
 
-The native-field lifecycle installs core 0.16.0 and ParticleGAN 0.16.0 with the `native-field` extra. New Studio and Vibe training uses the [cycle28 environment](INSTALL-COHORTS.md#native-vibe-training). The registered
+The native-field lifecycle installs core 0.16.0 and ParticleGAN 0.17.0 with the `native-field` extra. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
 `anima` backend is CPU-only and supports training and numerical response.
 The separately admitted native training API is
 `lumen_studio.engine_training.EngineTrainer`.
@@ -11,7 +11,7 @@ resolved recipe and runtime source are included in checkpoint identity.
 Use `ema_decay=None` in common session options and select RAW for inference.
 
 For exact continuation of older packets, use their original source and dependency
-pins. See the [ParticleGAN 0.12.0 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/c927dfb3cb0ce6bfcf8e3c707ae8eaebf8fd0630)
+pins. See the [ParticleGAN 0.16.x checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/721a4dcbe57800e31f71b39d5d65275033275da3), the [ParticleGAN 0.12.0 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/c927dfb3cb0ce6bfcf8e3c707ae8eaebf8fd0630)
 and [initial ParticleGAN 0.11.1 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/5ab590b30d17423652ff851fd1d8246cc364df89).
 
 See [scoped initialization](docs/explicit-fresh-initialization.md) for fresh

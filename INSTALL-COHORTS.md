@@ -1,6 +1,6 @@
 # Anima installation cohorts
 
-The archived native-field lifecycle runs ParticleGAN 0.16.0 with PyTorch 2.13 or later. Fresh training uses Unified v17. Its source install, native environment and release validator use the core revision in `core.lock.json`. GPU workers running phrase training install the `vibe` extra. The corresponding CUDA environment lock is `configs/anima/requirements-vibe.lock` (PyTorch cu126 wheel index). The independent HNDL candidate pins 0.11.1.
+The current native-field, joint and Cycle 28 profiles run ParticleGAN 0.17.0 with PyTorch 2.13 or later. Fresh training uses Unified v17. Their source install, native environment and release validator use the core revision in `core.lock.json`. GPU workers running phrase training install the `vibe` extra. The corresponding CUDA environment lock is `configs/anima/requirements-vibe.lock` (PyTorch cu126 wheel index). The independent HNDL candidate pins 0.11.1.
 See the [default lifecycle](LIFECYCLE.md) and [optional HNDL build](HNDL-CANDIDATE.md)
 for installation in separate environments.
 
@@ -22,8 +22,13 @@ python -m pip install ".[native,vibe,joint]"
 python -c 'from lumen_studio.core_source import verify_joint_core; print(verify_joint_core())'
 ```
 
-Studio records the formulation on every new job. A saved Cycle 28 job
-(`anima-2b-v2`) needs its original checkout and `cycle28` environment. A saved
-native-field job (`native-field-v1`) needs its original checkout and
-`native-field` environment. Each study checks the saved formulation before
-constructing an optimizer.
+Studio records the formulation on every new job. For exact continuation of a
+saved job, use the source and environment recorded with it. The [previous
+checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/721a4dcbe57800e31f71b39d5d65275033275da3)
+includes native-field with ParticleGAN 0.16.0 and joint and Cycle 28 with
+ParticleGAN 0.16.2. Each study checks the saved formulation before constructing
+an optimizer.
+
+Studio rack inference also admits the portable Anima Turbo RAW identities with
+matching projections in the [0.17.0 replay receipt](configs/anima/rack-inference-0.17.json).
+The source-bound FULL and scoped RAW loaders use the recorded training checkout.

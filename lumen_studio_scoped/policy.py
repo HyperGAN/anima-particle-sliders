@@ -1,6 +1,6 @@
 """Explicit opt-in fresh-components policy for current Anima training.
 
-Use the admitted public ParticleGAN 0.16.0 initializer.
+Use the admitted public ParticleGAN initializer.
 Only down matrices receive host-scale QR; declared banks receive R2Normal.
 Every other owned parameter is explicitly KEEP.  Original model modules,
 Parameter objects, forward methods and optimizer ownership remain untouched.
@@ -17,6 +17,7 @@ from pathlib import Path
 import torch
 from torch import nn
 from particlegan import init as pg_init
+from lumen_studio.core_source import PG_VERSION
 
 INIT_SHA256 = "251dd041951c579a82bcaa5f8c83ba1e465e89abb99a939a153f753c314dddfc"
 SCHEMA = "product-owned-ParticleGAN 0.16.0-downQR-bankR2-KEEP-fresh-initialization-v1"
@@ -136,7 +137,8 @@ def initialize(product, adapter, critic, *, construction, options, seed, source_
             or not isinstance(optimizers, (tuple, list)) or len(optimizers) != 0 or type(seed) is not int or not 0 <= seed < 2**63
             or not isinstance(source_identity, dict) or not source_identity):
         raise ValueError("truthful fresh construction before optimizers required; resume/inference never initialize")
-    if metadata.version("particlegan") != ("0.16.2" if options.get("architecture") else "0.16.0") or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
+    # The released initializer bytes match the original policy's source.
+    if metadata.version("particlegan") != PG_VERSION or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
         raise ValueError("admitted ParticleGAN release and initializer source required")
     rows = policies(product, adapter, critic, particles=particles, iris_profile=iris_profile)
     policy = POLICIES[product]

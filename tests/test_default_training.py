@@ -77,15 +77,13 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
     assert study_formulation(tmp_path, fork=old_source == "fork") == LEGACY_FORMULATION
 
 
-def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch):
+@pytest.mark.parametrize("selected", [DEFAULT_FORMULATION, CYCLE28_FORMULATION, LEGACY_FORMULATION])
+def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    release = version("particlegan")
-    if release not in ("0.16.0", "0.16.2"):
+    if version("particlegan") != "0.17.0":
         pytest.skip("Requires an admitted native trainer")
-    legacy = release == "0.16.0"
-    source = json.loads(distribution("particle-sliders-core").read_text("direct_url.json") or "{}")
-    joint = not legacy and source.get("vcs_info", {}).get("commit_id") == COMMIT
-    selected = LEGACY_FORMULATION if legacy else DEFAULT_FORMULATION if joint else CYCLE28_FORMULATION
+    legacy = selected == LEGACY_FORMULATION
+    joint = selected == DEFAULT_FORMULATION
     if joint:
         monkeypatch.delenv("ANIMA_TRAINING_FORMULATION", raising=False)
     else:

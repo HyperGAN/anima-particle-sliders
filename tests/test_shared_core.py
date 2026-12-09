@@ -53,6 +53,39 @@ def test_published_checkpoint_identity_remains_loadable():
     assert not checkpoint_identity_accepted(dict(released, model="other"), current)
 
 
+def test_particle_gan_upgrade_keeps_portable_raw_identity_directional(tmp_path):
+    import pytest
+    from lumen_studio.contracts import file_hash
+    from lumen_studio.provenance import cache_runtime_compatibility, checkpoint_identity_accepted, released_identity
+
+    current = dict(released_identity(), environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"))
+    previous = dict(current, environment_sha256="7fcb34ddfcf58aa2289867ed7cb638bb82cd37685fcdaecec2bb2bab28f86729")
+    assert checkpoint_identity_accepted(previous, current)
+    assert not checkpoint_identity_accepted(current, previous)
+    for key in current:
+        assert not checkpoint_identity_accepted(dict(previous, **{key: "changed"}), current)
+    with pytest.raises(ValueError, match="Cached teacher runtime differs"):
+        cache_runtime_compatibility(tmp_path, previous, current, "unchanged-cache")
+
+
+def test_particle_gan_upgrade_rack_certificates_bind_native_format_and_runtime():
+    from lumen_studio.contracts import digest, file_hash
+    from lumen_studio.particle_merge import rack_identity_accepted
+
+    sources = ('runtime.py', 'backends/anima.py', 'contracts.py', 'particles.py', 'vendor/reference.py')
+    runtime = digest({name: file_hash(runtime_source(name)) for name in sources})
+    environment = file_hash(ROOT / 'configs/anima/requirements.lock')
+    data = json.loads((ROOT / 'configs/anima/rack-inference-0.17.json').read_text())
+    for profile in data['profiles']:
+        target = profile['current']
+        assert target['runtime_sha256'] == runtime and target['environment_sha256'] == environment
+        meta = dict(model_identity=profile['source'], format=profile['format'])
+        assert rack_identity_accepted(meta, target)
+        assert not rack_identity_accepted(dict(meta, format='unverified'), target)
+        assert not rack_identity_accepted(meta, dict(target, runtime_sha256='modified'))
+        assert not rack_identity_accepted(meta, dict(target, sha256='other-weights'))
+
+
 def test_released_inference_accepts_only_the_validated_pop_runtime(tmp_path):
     import pytest
     from lumen_studio.provenance import (

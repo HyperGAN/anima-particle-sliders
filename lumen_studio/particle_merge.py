@@ -309,9 +309,12 @@ def rack_identity_accepted(metadata, current):
     source = metadata["model_identity"]
     if checkpoint_identity_accepted(source, current):
         return True
-    profiles = json.loads((ROOT / "configs/anima/rack-inference-profiles.json").read_text())["profiles"]
-    return any(row["source"] == source and row["current"] == current and row["format"] == metadata["format"]
-               for row in profiles)
+    for name in ("rack-inference-profiles.json", "rack-inference-0.17.json"):
+        profiles = json.loads((ROOT / "configs/anima" / name).read_text())["profiles"]
+        if any(row["source"] == source and row["current"] == current and row["format"] == metadata["format"]
+               for row in profiles):
+            return True
+    return False
 
 
 def load_for_runtime(runtime, path):

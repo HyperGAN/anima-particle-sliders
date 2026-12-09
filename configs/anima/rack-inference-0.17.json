@@ -1,0 +1,76 @@
+{
+  "current_core": "123a1c9f7d37f85d3098b4735a225f8c3a0e6a26",
+  "current_particlegan": "0.17.0",
+  "reference_loader_commit": "cd8f9066b44f0f1571ed8030fa9d4c6b50cc0f00",
+  "reference_core": "317e0c1c1a234db5d440ab3fad97f50b62e0a04b",
+  "reference_particlegan": "0.16.0",
+  "method": "Studio native rack loader on archived RAW bytes and all 224 projection shapes. Seven deterministic FP32 vectors per projection, CPU seed 4242 + projection index. No base denoiser render or optimizer updates.",
+  "profiles": [
+    {
+      "source": {
+        "environment_sha256": "6db7d552954d8941646178e64bc161f242e04dcb0085e5676f81183a84e5c1e2",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "c72097b6368f896d3443b3cbf3bd9a224fb2097b79f03930c5baef67eeb191ab",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "current": {
+        "environment_sha256": "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "a96e697befe983cbe088563ef747b3561a3b06bd91c29f06d96a8cbccb343315",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "format": "anima-turbo-dperpos-particles-v1",
+      "reference_raw_sha256": "b01b097749f89a2322235e2cde362547c87bebbec98b254ec5f50a4823a5ffe5",
+      "projection_output_sha256": "ab1e78deecad88eb57be0408d8b089f4f236fea218d7bbfd5352a0b4369c5210",
+      "projections": 224,
+      "nonzero_projections": 224,
+      "checkpoint_step": 448
+    },
+    {
+      "source": {
+        "environment_sha256": "6db7d552954d8941646178e64bc161f242e04dcb0085e5676f81183a84e5c1e2",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "c72097b6368f896d3443b3cbf3bd9a224fb2097b79f03930c5baef67eeb191ab",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "current": {
+        "environment_sha256": "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "a96e697befe983cbe088563ef747b3561a3b06bd91c29f06d96a8cbccb343315",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "format": "anima-turbo-routed-particles-v1",
+      "reference_raw_sha256": "2574ef4d1a31ff9a08cd65c69cb0d4d3d4f5ee1c9d41d04a8843c9f80939746b",
+      "projection_output_sha256": "5300ef271b22bf3fc5dc61a83158fa594321ba8d7d5ddd3c60766c0eaa561d26",
+      "projections": 224,
+      "nonzero_projections": 224,
+      "checkpoint_step": 448
+    },
+    {
+      "source": {
+        "environment_sha256": "6db7d552954d8941646178e64bc161f242e04dcb0085e5676f81183a84e5c1e2",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "ff998f18d702df91db34dd94a0f77e6730c77ef901754882d317433876c9dd39",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "current": {
+        "environment_sha256": "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f",
+        "identity_schema": "portable-model-v1",
+        "model": "circlestone-labs/Anima:turbo-v1.1",
+        "runtime_sha256": "a96e697befe983cbe088563ef747b3561a3b06bd91c29f06d96a8cbccb343315",
+        "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
+      },
+      "format": "anima-turbo-dperpos-particles-v1",
+      "reference_raw_sha256": "8cf3d8c92aacb03f6ee87948480dbac2619debf8c456b5e747dd24a8ddeb4e55",
+      "projection_output_sha256": "03634b6a15c66385e51c4371c135408194732997eb41c2c54edafb52ebf017cf",
+      "projections": 224,
+      "nonzero_projections": 224,
+      "checkpoint_step": 18
+    }
+  ]
+}

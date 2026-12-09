@@ -12,7 +12,7 @@ from lumen_studio_scoped import open_training, open_inference
 from test_explicit_scoped import arguments, cache_fixture, runtime_fixture
 
 
-@pytest.mark.skipif(version("particlegan") != "0.16.2", reason="paired trainer uses the cycle28 installation")
+@pytest.mark.skipif(version("particlegan") != "0.17.0", reason="paired trainer uses the current installation")
 @pytest.mark.parametrize(("architecture", "sn"), [(BASE, None), (V2, None), (V2, True), (V2, False)])
 def test_fresh_resume_and_raw_load(tmp_path, architecture, sn):
     runtime = runtime_fixture()
@@ -167,7 +167,7 @@ def test_exported_rank8_retains_top_singular_directions_and_native_gain():
     torch.testing.assert_close(left @ right, expected)
 
 
-@pytest.mark.skipif(version("particlegan") != "0.16.2", reason="paired trainer uses the cycle28 installation")
+@pytest.mark.skipif(version("particlegan") != "0.17.0", reason="paired trainer uses the current installation")
 def test_large_image_penalty_sees_the_single_native_frame():
     from particle_sliders.backends import PreparedResponse
     from particlegan._unified_v17.penalty import _orthogonal_unit_probes

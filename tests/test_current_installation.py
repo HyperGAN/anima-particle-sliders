@@ -28,17 +28,23 @@ def test_current_installer_resolves_exact_public_core_and_particlegan():
     assert origin['subdirectory'] == 'packages/particle-sliders-core'
     assert core.version == '0.16.0'
     assert version('anima-particle-sliders') == project['version'] == '0.5.0'
-    assert version('particlegan') == '0.16.0'
+    assert version('particlegan') == '0.17.0'
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, PG_SOURCE_PROFILE
     from lumen_studio.engine_training import ConditionalParticleGAN as product_engine
     assert product_engine is ConditionalParticleGAN
-    assert (PG_VERSION, PG_SOURCE_PROFILE) == ('0.16.0', 'release-0.16.0')
+    assert (PG_VERSION, PG_SOURCE_PROFILE) == ('0.17.0', 'release-0.17.0')
+    for extra in ('native-field', 'joint', 'cycle28'):
+        assert dependency.url in project['optional-dependencies'][extra][0]
+        assert 'particlegan==0.17.0' in project['optional-dependencies'][extra]
 
 
 def test_current_recursive_source_guard_and_old_profile_refusal():
     import pytest
-    from lumen_studio.core_source import verify_core
-    assert len(verify_core()) == 64
+    from lumen_studio.core_source import COMMIT, verify_comparison_core, verify_core, verify_joint_core
+    closure = verify_core()
+    assert len(closure) == 64
+    assert verify_joint_core() == dict(core=COMMIT, particlegan='0.17.0', closure_sha256=closure)
+    assert verify_comparison_core() == dict(core=COMMIT, particlegan='0.17.0')
     from particle_sliders.engine import validate_engine_domain
     # Core main (post-317e0c1c) treats the PG source profile as recorded
     # provenance, not an admission gate; anima's own receipt closure

@@ -10,7 +10,6 @@ import shlex
 import sys
 
 from particlegan import get_recipe
-from particlegan.recipes import DEFAULT_RECIPE
 
 from ..contracts import atomic_json, digest
 from ..paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, study_formulation
@@ -36,7 +35,7 @@ from .training import (
     validate_calibration,
 )
 
-_STOCK_RECIPE = get_recipe()
+_STOCK_RECIPE = get_recipe('unified_v17')
 REFERENCE = {
     "g": _STOCK_RECIPE.lr,
     "d": _STOCK_RECIPE.lr * _STOCK_RECIPE.d_lr_mult,
@@ -317,7 +316,7 @@ def confirm_reserved(outputs, cache, panels, selection):
     confirmation = confirm(outputs, cache, panels, selection["strength"])
     check_confirmation_setting(selection["strength"], confirmation, cases=panels["confirm"])
     if previous is None:
-        measured = dict(vibe=outputs.concept, particlegan=version("particlegan"), preset=DEFAULT_RECIPE,
+        measured = dict(vibe=outputs.concept, particlegan=version("particlegan"), preset='unified_v17',
                         selection="raw", ema_decay=None,
                         teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)
     else:
@@ -435,7 +434,7 @@ def run(args):
         opts = dict(
             schema=STUDY_SCHEMA,
             particlegan=version("particlegan"),
-            preset=DEFAULT_RECIPE,
+            preset='unified_v17',
             model=rt.identity,
             core=core,
             spec=digest(dict(teachers=config, validation=groups)),

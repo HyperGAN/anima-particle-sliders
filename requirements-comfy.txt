@@ -1,2 +1,3 @@
 safetensors>=0.4,<1
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@10d5441b278a93acc0902c8faeecc4c7d2e72b22#subdirectory=packages/particle-sliders-core
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core
+particlegan==0.17.0

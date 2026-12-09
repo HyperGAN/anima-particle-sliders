@@ -1,4 +1,4 @@
-# Native training overlay. The base runtime and historical checkpoint cohort
-# live in their original environment. See INSTALL-COHORTS.md.
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@53bb63a263b1b568dcb318c621a8693f8852ce19#subdirectory=packages/particle-sliders-core
-particlegan==0.16.2
+# Runtime lock for new studies using the Cycle 28 formulation.
+# Historical checkpoints use their original checkout. See INSTALL-COHORTS.md.
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core
+particlegan==0.17.0
