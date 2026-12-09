@@ -477,8 +477,7 @@ class FreshTrainer(EngineTrainer):
                 optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
-                sampling='balanced', recipe_overrides=learning_rates,
-                **({"pg_source_profile": "release-0.16.2"} if architecture else {}))
+                sampling='balanced', recipe_overrides=learning_rates)
             if mode == 'resume':
                 self.game.load_state_dict(packet['game'])
                 if not equal_state(self.game.state_dict(), packet['game']):

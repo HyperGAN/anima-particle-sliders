@@ -1,6 +1,6 @@
 # Learn a vibe from successful image contexts
 
-To train a slider end to end on ParticleGAN 0.16.2, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
+To train a slider end to end on ParticleGAN 0.17.0, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
 
 The opt-in `anima-vibe --vibe` path collects training data using frozen
 Anima and an image-capable Jev judge. Each round retains successful scenes
@@ -479,7 +479,7 @@ The rank-16 Anima adapter keeps 256 four-dimensional particles and width-96 bran
 At each spatial site a width-128 encoder scores the candidate, frozen target and
 frozen neutral in one pass. Live soft-min weights at temperature 0.5 pool the
 site scores. During training the same Gaussian sample perturbs the real and
-generated sides of each pair. ParticleGAN 0.16.2 supplies the native
+generated sides of each pair. ParticleGAN 0.17.0 supplies the native
 `unified_v17` objective and optimizer. Fits use sigma 0.15, RAW weights and no EMA.
 
 The study records its formulation in `training-formulation.json`. Use the

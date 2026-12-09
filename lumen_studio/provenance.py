@@ -119,21 +119,11 @@ def verify_environment():
         return
 
     from packaging.requirements import Requirement
-    locks = [ROOT / "configs/anima/requirements.lock"]
-    if importlib.metadata.version("particlegan") == "0.16.2":
-        # Distinguish the two reviewed 0.16.2 training cohorts by source commit.
-        from .core_source import COMMIT
-        core = importlib.metadata.distribution("particle-sliders-core")
-        source = json.loads(core.read_text("direct_url.json") or "{}")
-        name = "joint" if source.get("vcs_info", {}).get("commit_id") == COMMIT else "cycle28"
-        locks.append(ROOT / f"configs/anima/requirements-{name}.lock")
-    pinned = {}
-    for lock in locks:
-        for line in lock.read_text().splitlines():
-            if line and not line.startswith("#"):
-                requirement = Requirement(line)
-                pinned[requirement.name] = requirement
-    for requirement in pinned.values():
+    lock = ROOT / "configs/anima/requirements.lock"
+    for line in lock.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        requirement = Requirement(line)
         dist = importlib.metadata.distribution(requirement.name)
         if requirement.specifier and dist.version not in requirement.specifier:
             raise ValueError(f"Pinned environment mismatch: {requirement.name} {dist.version}")

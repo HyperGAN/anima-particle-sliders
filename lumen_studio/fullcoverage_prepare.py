@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 
 from .contracts import atomic_json, digest, file_hash
-from .core_source import COMMIT as CORE
+from .core_source import COMMIT as CORE, PG_VERSION
 from .coverage import (compile_coverage, field_metadata, validate_field_membership,
                        validate_index, require_production_rate_coverage,
                        freeze_teacher_membership)
@@ -47,9 +47,9 @@ def prepare_fullcoverage(runtime, manifests, directory, *, variation,
     _require(callable(owner_check) and callable(admission),
              "actual owner and source-bound admission callbacks required")
     _require(source_authority.get("core_commit") == CORE
-             and source_authority.get("PG") == "0.16.0"
+             and source_authority.get("PG") == PG_VERSION
              and source_authority.get("core_version") == "0.16.0",
-             "exact core 0.16.0 / ParticleGAN 0.16.0 authority required")
+             f"exact core 0.16.0 / ParticleGAN {PG_VERSION} authority required")
     _require(source_authority.get("session_weight_EMA") is None
              and source_authority.get("materialized_EMA_shadows") is False
              and source_authority.get("selection") == "raw",
@@ -73,10 +73,7 @@ def prepare_fullcoverage(runtime, manifests, directory, *, variation,
     from .cache import save_tensor_file
     from .core_source import verify_core
     from .numerical_profiles import NAME, require_numerical_profile
-    from particle_sliders.engine import PG_VERSION, PG_SOURCE_PROFILE
     verify_core()
-    _require((PG_VERSION, PG_SOURCE_PROFILE) == ("0.16.0", "release-0.16.0"),
-             "actual installed official ParticleGAN 0.16.0 source differs")
     _require(require_numerical_profile(NAME) == native_profile,
              "actual fresh native numerical profile differs")
     _require(not runtime.mixer.adapters and not runtime.mixer.handles,

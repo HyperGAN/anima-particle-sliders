@@ -401,7 +401,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         mode="resume" if previous else "fork" if parent else "fresh",
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
-                      particlegan="0.16.2" if architecture else PG_VERSION, preset='unified_v17',
+                      particlegan=PG_VERSION, preset='unified_v17',
                       **comparison,
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),

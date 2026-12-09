@@ -15,13 +15,14 @@ from particle_sliders.lifecycle import (
 )
 
 from particle_sliders.inference import InferenceBackend, InferenceBinding, native_identity
+from .core_source import PG_VERSION
 from .learning_rates import recipe_learning_rates
 
 
 CAPABILITIES = Capabilities(
     'routed_particle_gan', render=False, strength_min=0., strength_max=1.,
     base_precisions=('bfloat16',), render_outputs=(),
-    qualification='ParticleGAN 0.16.0 CPU software cohort; pretrained qualification requires fresh source-bound runs',
+    qualification=f'ParticleGAN {PG_VERSION} CPU software cohort; pretrained qualification requires fresh source-bound runs',
     unavailable_reasons=(('render', 'Anima native sampler/decoder parity remains unqualified'),),
 )
 _OPTIONS = {'cache_dir', 'cache_index_sha256', 'model_dir', 'variation', 'device',

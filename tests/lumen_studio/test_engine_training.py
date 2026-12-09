@@ -86,7 +86,7 @@ def test_native_bank_stock_recipe_exact_resume_and_inference_export(tmp_path):
     trainer = EngineTrainer(runtime, cache, tmp_path / 'run', 'finalform', total_steps=4, critic_width=8)
     assert type(trainer.game) is ConditionalParticleGAN
     assert type(trainer.backend) is AnimaRuntimeResponseAdapter
-    assert PG_VERSION == '0.16.0'
+    assert PG_VERSION == '0.17.0'
     assert trainer.game.recipe == get_recipe('unified_v17', batch_size=2, total_steps=4, num_particles=128, z_dim=4)
     assert trainer.game.recipe.critic_formulation == 'unified_v17'
     assert trainer.game.recipe.ema_decay == 0.0
