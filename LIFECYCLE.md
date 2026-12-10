@@ -1,6 +1,6 @@
 # Anima image sessions
 
-The native-field lifecycle installs core 0.16.0 and ParticleGAN 0.17.0 with the `native-field` extra. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
+The native-field lifecycle installs core 0.17.0 and ParticleGAN 0.17.0 with the `native-field` extra. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
 `anima` backend is CPU-only and supports training and numerical response.
 The separately admitted native training API is
 `lumen_studio.engine_training.EngineTrainer`.

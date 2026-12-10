@@ -17,7 +17,9 @@ from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
 from particle_sliders.engine import ConditionalParticleGAN
 from lumen_studio.comparison import ARCHITECTURES, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.core_source import verify_core, verify_comparison_core, verify_joint_core
-from lumen_studio.joint_critic import JOINT, NativeJointCritic, joint_geometry
+from lumen_studio.joint_critic import (
+    JOINT, JOINT2, NativeJointCritic, joint2_geometry, joint_geometry, native_joint2_critic,
+)
 from lumen_studio.learning_rates import recipe_learning_rates
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.engine_training import EngineTrainer, CachedResponses, NativeFieldCritic
@@ -51,7 +53,7 @@ def source_identity(architecture=None, generator_profile=None):
     if architecture is not None:
         from lumen_studio import comparison
         sources["comparison"] = source_record(comparison.__file__)
-        if architecture == JOINT:
+        if architecture in (JOINT, JOINT2):
             from lumen_studio import joint_critic
             sources["joint_core"] = verify_joint_core()
             sources["joint_critic"] = source_record(joint_critic.__file__)
@@ -352,6 +354,9 @@ class FreshTrainer(EngineTrainer):
             learning_rates=learning_rates, numerical_profile=numerical_profile, ema_decay=None,
             variation=variation, preset=preset)
         joint = architecture == JOINT
+        # Fresh default: the joint2 winner (shared-net r16 generator, joint2 critic,
+        # Joint2Game). ``joint`` is the archived soft-min cohort.
+        joint2 = architecture == JOINT2
         self.sources = source_identity(architecture, generator_profile)
         if paired_spectral_norm is not None and (architecture != V2 or type(paired_spectral_norm) is not bool):
             raise ValueError("Paired-form critic requires the v2 generator and a boolean normalization choice")
@@ -370,11 +375,21 @@ class FreshTrainer(EngineTrainer):
         if architecture is None:
             verify_core()
         else:
-            if (not joint and architecture not in ARCHITECTURES) or preset != "unified_v17" or fork is not None:
+            if (not (joint or joint2) and architecture not in ARCHITECTURES) or preset != "unified_v17" or fork is not None:
                 raise ValueError("Image architecture requires fresh or resumed unified_v17")
-            spec = ARCHITECTURES[V2 if joint else architecture]
-            self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
-                                response_layout="single-frame-NCHW")
+            if joint2:
+                from particle_sliders.joint2 import PRESET as JOINT2_PRESET, RESPONSE_SCALE, SIGMA
+                if (preset, sigma, response_scale) != (JOINT2_PRESET, SIGMA, RESPONSE_SCALE):
+                    raise ValueError("particle-joint2-r16-v1 requires unified_v17, sigma 0.15 and response scale 1")
+                if paired_spectral_norm is not None or generator_profile is not None:
+                    raise ValueError("The joint2 winner carries its own generator and critic")
+                geometry = joint2_geometry()
+                self.options.update(architecture=architecture, geometry=geometry,
+                                    critic_width=geometry["critic_width"], response_layout="single-frame-NCHW")
+            else:
+                spec = ARCHITECTURES[V2 if joint else architecture]
+                self.options.update(architecture=architecture, critic_width=spec.critic_width, geometry=asdict(spec),
+                                    response_layout="single-frame-NCHW")
             if joint:
                 geometry = dict(rank=spec.rank, particles=spec.particles, branch_width=spec.branch_width,
                                 **joint_geometry())
@@ -425,8 +440,10 @@ class FreshTrainer(EngineTrainer):
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(seed)
                 self.adapter = ParticleAdapter(runtime.transformer, winner=joint or architecture == V2,
-                                               generator_profile=generator_profile).to(runtime.device)
-                if joint:
+                                               generator_profile=generator_profile, joint2=joint2).to(runtime.device)
+                if joint2:
+                    critic = native_joint2_critic(self.responses.response_shape[1])
+                elif joint:
                     critic = NativeJointCritic(self.responses.response_shape[1], response_scale)
                 elif generator_profile:
                     from lumen_studio.edit_coordinate_critic import EditCoordinateCritic
@@ -470,14 +487,25 @@ class FreshTrainer(EngineTrainer):
             original = self._attachment.attach(self.adapter)
             backend_type = ImageFieldBackend if architecture else ReceiptBackend
             self.backend = backend_type(original, self.initialization, self.sources)
-            rows = ImageFieldRows(self.responses, paired=joint or paired_spectral_norm is not None) if architecture else self.responses
+            paired = joint or joint2 or paired_spectral_norm is not None
+            rows = ImageFieldRows(self.responses, paired=paired) if architecture else self.responses
             # This is the first optimizer construction, after fresh scoped init.
-            self.game = ConditionalParticleGAN(self.backend, rows, critic,
-                particles=self.adapter.particles, preset=preset,
-                optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
-                response_domain='continuous_field', batch_size=batch_size, seed=seed,
-                total_steps=total_steps, response_scale=response_scale, sigma=sigma,
-                sampling='balanced', recipe_overrides=learning_rates)
+            if joint2:
+                from particle_sliders.joint2_game import Joint2Game
+                # Joint2Game reads the shared-net branches from the slider that owns them.
+                self.backend.slider = self.adapter
+                self.game = Joint2Game(self.backend, rows, critic,
+                    particles=self.adapter.particles, preset=preset, optimizer_dense_profile='recipe',
+                    response_domain='continuous_field', batch_size=batch_size, seed=seed,
+                    total_steps=total_steps, response_scale=response_scale, sigma=sigma,
+                    sampling='balanced', recipe_overrides=learning_rates)
+            else:
+                self.game = ConditionalParticleGAN(self.backend, rows, critic,
+                    particles=self.adapter.particles, preset=preset,
+                    optimizer_dense_profile='auto' if preset == 'bispf_optimized' else 'recipe',
+                    response_domain='continuous_field', batch_size=batch_size, seed=seed,
+                    total_steps=total_steps, response_scale=response_scale, sigma=sigma,
+                    sampling='balanced', recipe_overrides=learning_rates)
             if mode == 'resume':
                 self.game.load_state_dict(packet['game'])
                 if not equal_state(self.game.state_dict(), packet['game']):

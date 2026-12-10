@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
-COMMIT = '123a1c9f7d37f85d3098b4735a225f8c3a0e6a26'
+COMMIT = '81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28'
 PG_VERSION = '0.17.0'
 PG_SOURCE_PROFILE = 'release-0.17.0'
 PG_SOURCE_CLOSURE = 'e84664042fecffafa52ce64cf0bda312f3ddcb6acd4dd9728c24a9101e38520b'
@@ -30,7 +30,7 @@ def verify_comparison_core():
 
 
 def verify_joint_core():
-    """Verify the corrected joint critic and its engine."""
+    """Verify the joint2 winner (and the archived soft-min joint critic) and their engine."""
     core = verify_core()
     return dict(core=COMMIT, particlegan=PG_VERSION, closure_sha256=core)
 
@@ -43,7 +43,7 @@ def verify_core():
     receipt = json.loads(LOCK.read_text())
     if (receipt['schema'], receipt['source_commit'], receipt['version'],
             receipt['pg_version'], receipt['pg_source_profile']) != (
-            'anima-engine-core-closure-v1', COMMIT, '0.16.0', PG_VERSION, PG_SOURCE_PROFILE):
+            'anima-engine-core-closure-v1', COMMIT, '0.17.0', PG_VERSION, PG_SOURCE_PROFILE):
         raise ValueError(f'Anima ParticleGAN {PG_VERSION} source receipt contradicts this cohort')
     core = distribution('particle-sliders-core')
     origin = json.loads(core.read_text('direct_url.json') or '{}')

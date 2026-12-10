@@ -23,7 +23,9 @@ def open_runtime(*, training_formulation=None, **options):
     from lumen_studio.model_profiles import load_runtime
 
     comparison = os.environ.get("ANIMA_COMPARISON_ARCHITECTURE")
-    from lumen_studio.paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, LEGACY_FORMULATION
+    from lumen_studio.paired_profile import (
+        CYCLE28_FORMULATION, DEFAULT_FORMULATION, JOINT_1600_FORMULATION, LEGACY_FORMULATION,
+    )
     formulation = training_formulation or os.environ.get("ANIMA_TRAINING_FORMULATION")
     if comparison or formulation == CYCLE28_FORMULATION:
         from lumen_studio.comparison import ARCHITECTURES
@@ -31,7 +33,7 @@ def open_runtime(*, training_formulation=None, **options):
         if comparison and comparison not in ARCHITECTURES:
             raise ValueError("Unknown Anima comparison architecture")
         verify_comparison_core()
-    elif formulation == DEFAULT_FORMULATION:
+    elif formulation in (DEFAULT_FORMULATION, JOINT_1600_FORMULATION):
         from lumen_studio.core_source import verify_joint_core
         verify_joint_core()
     elif formulation == LEGACY_FORMULATION:

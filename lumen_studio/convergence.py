@@ -7,12 +7,9 @@ import math
 import numpy as np
 import torch
 
-from particle_sliders import winning_formulation
-
-from .game import grad_norm
+from .game import STAMP as _STAMP, grad_norm
 from .metrics import residual_breakdown
 
-_STAMP = winning_formulation()
 rp_d_loss, rp_g_loss, particle_vic = _STAMP.losses()
 
 

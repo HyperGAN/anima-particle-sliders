@@ -48,6 +48,8 @@ $$
 x_r=\sigma_t(k)\epsilon,\qquad x_f=\sigma_t(k)\epsilon+e_t,\qquad \epsilon\sim\mathcal N(0,I).
 $$
 
+This section describes the historical routed paired-error game, which keeps the retired soft-min stamp; fresh native training now uses the `particle-joint2-r16-v1` winner (see [VIBE.md](VIBE.md#default-anima-training-and-the-studio-comparison-targets)).
+
 The critic is the pinned joint pair network (core architecture `joint`, formulation `particle-joint-1600-v1`): a single spectral-normed encoder $J$ of width 128 and depth 2 grades a pair per 64-coordinate position of the velocity residual in ONE pass. In residual coordinates the target is the zero field, so per position $J$ sees $[x, 0, 0]$ and the score is those per-position grades pooled by soft-min at temperature 0.5 with live weights (worst positions dominate), bounded as $8\tanh(\cdot/8)$. This is the particle-sliders leaderboard winner (2026-12-08): the single-pass joint critic with soft-min pooling (P-v7, 0.1033 on the frozen paired toy) — not the antisymmetrized comparator, whose composition with soft-min pooling failed in Batch 8 (0.1203). The released checkpoints were trained with the earlier global-mix critic, which remains available in the core as the legacy `gmix` architecture. Separate saved streams choose the D/G rows and noise.
 
 $$

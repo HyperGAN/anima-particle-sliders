@@ -8,7 +8,10 @@ import re
 
 from .contracts import atomic_json
 
-DEFAULT_FORMULATION = "particle-joint-1600-v1"
+# Fresh studies train the joint2 winner (leaderboard handoff 2026-12-09).
+# Studies already bound to the retired soft-min stamp keep it.
+DEFAULT_FORMULATION = "particle-joint2-r16-v1"
+JOINT_1600_FORMULATION = "particle-joint-1600-v1"
 CYCLE28_FORMULATION = "anima-2b-v2"
 LEGACY_FORMULATION = "native-field-v1"
 SCALAR_RATES = {"caption-scalar-2x": 2, "caption-scalar-4x": 4}
@@ -21,7 +24,7 @@ def study_formulation(root, *, fork=False):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     requested = os.environ.get("ANIMA_TRAINING_FORMULATION")
-    known = (DEFAULT_FORMULATION, CYCLE28_FORMULATION, LEGACY_FORMULATION)
+    known = (DEFAULT_FORMULATION, JOINT_1600_FORMULATION, CYCLE28_FORMULATION, LEGACY_FORMULATION)
     if requested is not None and requested not in known:
         raise ValueError("Unknown ordinary Anima training formulation")
     path = root / "training-formulation.json"

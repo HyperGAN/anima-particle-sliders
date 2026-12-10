@@ -1,8 +1,9 @@
 """The product trains the shared winning stamp and pins particle-sliders-core.
 
-The live stamp is the joint pair critic (core PR #648); the historical
-gmix cohort stays pinned in requirements-legacy.txt / core-legacy.lock.json
-and its critic remains importable for released checkpoints.
+The live stamp is the joint2 winner (particle-joint2-r16-v1). The routed
+rank-8 game keeps the retired soft-min joint record it was built against; the
+historical gmix cohort stays pinned in requirements-legacy.txt /
+core-legacy.lock.json and its critic remains importable for released checkpoints.
 """
 import json
 from pathlib import Path
@@ -22,8 +23,14 @@ PIN = (
 )
 
 
-def test_winning_formulation_is_joint_and_pinned():
-    stamp = winning_formulation()
+def test_winning_formulation_is_joint2_and_pinned():
+    from particle_sliders.formulation import joint_softmin_formulation
+    winner = winning_formulation()
+    assert winner.architecture_id == "joint2"
+    assert winner.formulation_id == "particle-joint2-r16-v1"
+    core = json.loads((ROOT / "core.lock.json").read_text())
+    assert (core["architecture_id"], core["formulation_id"]) == (winner.architecture_id, winner.formulation_id)
+    stamp = joint_softmin_formulation()
     assert stamp.architecture_id == "joint"
     assert stamp.formulation_id == "particle-joint-1600-v1"
     assert stamp.spec["noise_hold_ratio"] == 1.3
@@ -35,7 +42,7 @@ def test_winning_formulation_is_joint_and_pinned():
     assert "files" not in lock
     stamp.require(TRAINING_CONFIG)
     assert TRAINING_CONFIG["g_lr"] == 2e-5
-    assert STAMP is stamp
+    assert STAMP.formulation_id == stamp.formulation_id and STAMP.as_dict() == stamp.as_dict()
     assert reference.RoutedMLP.__module__ == "particle_sliders.reference"
     assert reference.GlobalMixErrorCritic.__module__ == "particle_sliders.reference"
     hashed = runtime_source("vendor/reference.py")
@@ -58,8 +65,11 @@ def test_particle_gan_upgrade_keeps_portable_raw_identity_directional(tmp_path):
     from lumen_studio.contracts import file_hash
     from lumen_studio.provenance import cache_runtime_compatibility, checkpoint_identity_accepted, released_identity
 
-    current = dict(released_identity(), environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"))
+    # The 0.16 -> 0.17 trainer-lock transition. The joint2 core pin moved the
+    # current lock past it, so the rule is checked at its recorded lock hash.
+    current = dict(released_identity(), environment_sha256="c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f")
     previous = dict(current, environment_sha256="7fcb34ddfcf58aa2289867ed7cb638bb82cd37685fcdaecec2bb2bab28f86729")
+    assert file_hash(ROOT / "configs/anima/requirements.lock") != current["environment_sha256"]
     assert checkpoint_identity_accepted(previous, current)
     assert not checkpoint_identity_accepted(current, previous)
     for key in current:

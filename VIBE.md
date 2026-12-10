@@ -474,13 +474,20 @@ The render command verifies the local RAW hash against the recorded selection.
 
 ### Default Anima training and the Studio comparison targets
 
-Fresh ordinary Turbo and non-Turbo fits select `particle-joint-1600-v1`.
-The rank-16 Anima adapter keeps 256 four-dimensional particles and width-96 branches.
-At each spatial site a width-128 encoder scores the candidate, frozen target and
-frozen neutral in one pass. Live soft-min weights at temperature 0.5 pool the
-site scores. During training the same Gaussian sample perturbs the real and
-generated sides of each pair. ParticleGAN 0.17.0 supplies the native
-`unified_v17` objective and optimizer. Fits use sigma 0.15, RAW weights and no EMA.
+Fresh ordinary Turbo and non-Turbo fits select `particle-joint2-r16-v1`, the
+current particle-sliders leaderboard winner. Every Anima attention projection
+keeps its own rank-16 down, router and zero-initialized up (alpha 8); all of
+them route through one shared width-384 mixing net and one 256×4 particle bank.
+At each spatial site one width-128 spectrally normalized encoder reads the
+candidate, frozen target and frozen neutral. The critic scores
+`0.5 * (J(c, t, n) - J(t, c, n))`, each term mean-pooled over sites, so the
+target itself scores exactly zero. During training the same Gaussian sample
+perturbs the real and generated sides of each pair. ParticleGAN 0.17.0 supplies
+the native `unified_v17` objective and optimizer through the core's
+`Joint2Game`. Fits use sigma 0.15, RAW weights and no EMA.
+
+Studies already bound to `particle-joint-1600-v1` keep its width-96 branches and
+single-pass soft-min critic, rebuilt through `joint_softmin_formulation()`.
 
 The study records its formulation in `training-formulation.json`. Use the
 original runtime for existing checkpoints. The explicit Cycle 28 and gmix

@@ -10,7 +10,7 @@ from torch import nn
 from safetensors.torch import save_file
 
 from .contracts import canonical
-from .particles import ARCHITECTURE, V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch
+from .particles import ARCHITECTURE, JOINT2_FORMAT, V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch
 from .checkpoint_validation import validated_tensor_state
 
 FORMAT = "anima-turbo-routed-particle-union-v3"
@@ -324,7 +324,9 @@ def load_for_runtime(runtime, path):
     with safe_open(str(path), framework="pt", device="cpu") as f:
         header = f.metadata() or {}
         native = json.loads(header.get("anima", "{}"))
-    if native.get("format") in (field_format, SCALAR_FORMAT):
+    if native.get("format") in (field_format, SCALAR_FORMAT, JOINT2_FORMAT):
+        # Formats the routed ParticleNetwork cannot rebuild load through their
+        # own product adapter, e.g. the joint2 shared-net generator.
         from .particles import ParticleAdapter
         adapter = ParticleAdapter.for_export(runtime.transformer, path)
         adapter.load_export(path, model_identity=runtime.identity)

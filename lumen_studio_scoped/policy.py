@@ -88,8 +88,10 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
     from lumen_studio.comparison import ComparisonCritic, PairedFormCritic
     from lumen_studio.edit_coordinate_critic import EditCoordinateCritic
     from lumen_studio.joint_critic import NativeJointCritic
+    from particle_sliders.joint2 import JointComparatorCritic
     if type(adapter) is not ParticleAdapter or type(critic) not in (
-            NativeFieldCritic, ComparisonCritic, PairedFormCritic, EditCoordinateCritic, NativeJointCritic):
+            NativeFieldCritic, ComparisonCritic, PairedFormCritic, EditCoordinateCritic, NativeJointCritic,
+            JointComparatorCritic):
         raise ValueError("exact original Anima adapter and critic classes required")
     rows, by_id, storages = [], {}, set()
     for prefix, root in (("adapter", adapter), ("critic", critic)):

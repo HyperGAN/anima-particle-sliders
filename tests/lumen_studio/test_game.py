@@ -225,7 +225,12 @@ def test_fixed_probe_rejects_teacher_pairing_corruption(tiny, tmp_path, corrupti
 
 
 def test_training_noise_follows_stamp_hold():
-    stamp = winning_formulation()
+    from lumen_studio.game import STAMP as stamp
+    from particle_sliders.formulation import joint_softmin_formulation
+    # The historical routed game keeps the soft-min record it was built against;
+    # the joint2 winner fixes sigma at 0.15 instead of following a noise curve.
+    assert stamp.formulation_id == joint_softmin_formulation().formulation_id == "particle-joint-1600-v1"
+    assert winning_formulation().noise_std_at(199, 0.98) == 0.15
     edit_rms = 0.98
     hold = edit_rms * float(stamp.spec["noise_hold_ratio"])
     assert stamp.spec["noise_hold_ratio"] == 1.3
