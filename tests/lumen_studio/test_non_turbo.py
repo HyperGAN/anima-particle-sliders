@@ -100,7 +100,8 @@ def test_regular_target_cache_covers_every_step_and_reuses_shards(tmp_path, tiny
     assert again["fingerprint"] == index["fingerprint"]
 
 
-def test_comfy_raw_and_mixed_guidance_batch(tmp_path):
+@pytest.mark.parametrize("joint2", [False, True])
+def test_comfy_raw_and_mixed_guidance_batch(tmp_path, joint2):
     from torch import nn
     from comfy_particle import ParticleWrapper
     from particle_io import ParticleNetwork
@@ -118,7 +119,7 @@ def test_comfy_raw_and_mixed_guidance_batch(tmp_path):
 
     transformer = nn.Module()
     transformer.transformer_blocks = nn.ModuleList([Block(), Block()])
-    adapter = ParticleAdapter(transformer)
+    adapter = ParticleAdapter(transformer, joint2=joint2)
     with torch.no_grad():
         adapter.branches[0].up.weight.fill_(1.)
     path = tmp_path / "raw.safetensors"
@@ -127,6 +128,8 @@ def test_comfy_raw_and_mixed_guidance_batch(tmp_path):
     with pytest.raises(ValueError, match="block count"):
         ParticleNetwork.load(path, block_count=1)
     network, _ = ParticleNetwork.load(path, block_count=2)
+    if joint2:
+        assert {id(branch.net) for branch in network.branches} == {id(network.net)}
     # Provide the Comfy projection names on the host.
     from particle_io import comfy_name
     modules = dict(transformer.named_modules())
@@ -142,4 +145,7 @@ def test_comfy_raw_and_mixed_guidance_batch(tmp_path):
     mixed = wrapper(call, dict(input=value, timestep=0., c={}, cond_or_uncond=[1, 0]))
     assert torch.equal(mixed[:2], before[:2])
     assert not torch.equal(mixed[2:], before[2:])
+    torch.testing.assert_close(
+        mixed[2:], before[2:] + adapter.branches[0](value[2:], adapter.particles), atol=0, rtol=0
+    )
     assert torch.equal(layer(value), before)
