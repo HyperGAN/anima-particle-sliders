@@ -26,7 +26,7 @@ def test_current_installer_resolves_exact_public_core_and_particlegan():
     origin = json.loads(core.read_text('direct_url.json'))
     assert origin['vcs_info']['commit_id'] == commit
     assert origin['subdirectory'] == 'packages/particle-sliders-core'
-    assert core.version == '0.16.0'
+    assert core.version == '0.17.0'
     assert version('anima-particle-sliders') == project['version'] == '0.5.0'
     assert version('particlegan') == '0.17.0'
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, PG_SOURCE_PROFILE

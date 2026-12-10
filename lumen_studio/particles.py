@@ -1,4 +1,10 @@
-"""Independent routed rank-8 branches, summed on the same linear input."""
+"""Independent routed branches, summed on the same linear input.
+
+Fresh training uses the joint2 winner's shared-net generator (``JOINT2_FORMAT``):
+rank-16 branches that route through one shared width-384 mixing net and one
+256 x 4 bank. The routed rank-8 and dperpos (Cycle 28 / soft-min joint) formats
+still load for archived RAWs.
+"""
 import json
 from pathlib import Path
 
@@ -6,7 +12,12 @@ import torch
 from torch import nn
 from safetensors.torch import load_file, save_file
 
-from particle_sliders import winning_formulation
+from particle_sliders.formulation import joint_softmin_formulation
+from particle_sliders.joint2 import (
+    ALPHA as JOINT2_ALPHA, GENERATOR as JOINT2_GENERATOR, NET_WIDTH as JOINT2_NET_WIDTH,
+    PARTICLE_DIM as JOINT2_PARTICLE_DIM, PARTICLES as JOINT2_PARTICLES, PROFILE as JOINT2_PROFILE,
+    RANK as JOINT2_RANK, ROUTER_WIDTH as JOINT2_ROUTER_WIDTH, SharedNetBranch, shared_net, shared_particles,
+)
 from particle_sliders.routed_mixer import Branch, Mixer as RoutedMixer
 
 from . import response_noise
@@ -21,7 +32,16 @@ V2_FORMAT = "anima-turbo-dperpos-particles-v1"
 _winner = ARCHITECTURES[V2]
 V2_ARCHITECTURE = dict(ARCHITECTURE, rank=_winner.rank, particles=_winner.particles,
                        branch_width=_winner.branch_width, alpha=8)
-_STAMP = winning_formulation()
+JOINT2_FORMAT = "anima-turbo-joint2-sharednet-particles-v1"
+JOINT2_ARCHITECTURE = dict(ARCHITECTURE, rank=JOINT2_RANK, particles=JOINT2_PARTICLES,
+                           particle_dim=JOINT2_PARTICLE_DIM, router_width=JOINT2_ROUTER_WIDTH,
+                           alpha=JOINT2_ALPHA, generator=JOINT2_GENERATOR, net_width=JOINT2_NET_WIDTH,
+                           shared_net=True, formulation=JOINT2_PROFILE)
+del JOINT2_ARCHITECTURE["branch_width"]
+# The routed rank-8 export keeps the stamp it was built against: the retired
+# soft-min joint record (same rank-8 routed geometry as the core's pinned
+# routed_mixer.Branch). winning_formulation() is now the joint2 winner.
+_STAMP = joint_softmin_formulation()
 _SPEC = _STAMP.spec
 if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] != _SPEC["parts"]
         or ARCHITECTURE["particle_dim"] != _SPEC["particle_dim"]
@@ -31,8 +51,20 @@ if (ARCHITECTURE["rank"] != _SPEC["adapter_rank"] or ARCHITECTURE["particles"] !
 
 
 class ParticleAdapter(nn.Module):
-    def __init__(self, transformer, *, winner=False, generator_profile=None):
+    def __init__(self, transformer, *, winner=False, generator_profile=None, joint2=False):
         super().__init__()
+        if joint2:
+            if winner or generator_profile is not None:
+                raise ValueError("The joint2 shared-net generator is its own architecture")
+            # Bank, then the ONE shared mixing net, then one branch per target.
+            self.architecture, self.format = JOINT2_ARCHITECTURE, JOINT2_FORMAT
+            self.particles = shared_particles()
+            self.net = shared_net()
+            self.names = self._target_names(transformer)
+            modules = dict(transformer.named_modules())
+            self.branches = nn.ModuleList([SharedNetBranch(modules[n].in_features, modules[n].out_features, self.net)
+                                           for n in self.names])
+            return
         self.architecture = V2_ARCHITECTURE if winner else ARCHITECTURE
         self.format = V2_FORMAT if winner else FORMAT
         branch = WinnerBranch if winner else Branch
@@ -51,12 +83,17 @@ class ParticleAdapter(nn.Module):
             self.branches = nn.ModuleList([WinnerBranch(4 * width, 4 * width)])
             self.spatial = response_noise.SharedCaptionEdit(width, scalar_gain=scalar)
             return
-        self.names = [name for name, mod in transformer.named_modules()
-                      if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
-        if not self.names:
-            raise ValueError("No Anima attention targets found")
+        self.names = self._target_names(transformer)
         modules = dict(transformer.named_modules())
         self.branches = nn.ModuleList([branch(modules[n].in_features, modules[n].out_features) for n in self.names])
+
+    @staticmethod
+    def _target_names(transformer):
+        names = [name for name, mod in transformer.named_modules()
+                 if isinstance(mod, nn.Linear) and any(name.endswith(t) for t in ARCHITECTURE["targets"])]
+        if not names:
+            raise ValueError("No Anima attention targets found")
+        return names
 
     @classmethod
     def for_export(cls, transformer, path):
@@ -67,6 +104,8 @@ class ParticleAdapter(nn.Module):
             return cls(transformer, winner=True, generator_profile=response_noise.SCALAR_PROFILE)
         if meta["format"] == response_noise.FORMAT:
             return cls(transformer, winner=True, generator_profile=response_noise.PROFILE)
+        if meta["format"] == JOINT2_FORMAT:
+            return cls(transformer, joint2=True)
         return cls(transformer, winner=meta["format"] == V2_FORMAT)
 
     def export(self, path, *, model_identity, normalization, manifest_hash, step, ema=None):
@@ -129,6 +168,6 @@ def init_ema(adapter):
 
 @torch.no_grad()
 def update_ema(ema, adapter):
-    decay = float(winning_formulation().spec["ema"])
+    decay = float(joint_softmin_formulation().spec["ema"])
     for k, v in adapter.state_dict().items():
         ema[k].lerp_(v, 1. - decay)

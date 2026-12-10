@@ -13,15 +13,15 @@ license-files = ["LICENSE", "NOTICE", "ANIMA-LICENSE.md"]
 dependencies = [
   "safetensors>=0.4,<1",
   "packaging>=24",
-  "particle-sliders-core>=0.16",
+  "particle-sliders-core>=0.17",
 ]
 
 [project.optional-dependencies]
-joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
-cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
-native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@70d98a31177c440e23497ae988e235cc502def20#subdirectory=packages/particle-slider-merging"]
-vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@7d1784c0088eb4375c24e6039fd1078a1c8d67d5#subdirectory=packages/particle-sliders-vibe"]
+vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@99818b0bf2c85fd82019f3c18aa0521cd4186289#subdirectory=packages/particle-sliders-vibe"]
 native = [
   "numpy>=1.26", "pillow>=13.0.0,<14", "torchvision>=0.21,<1", "accelerate==1.14.0",
   "transformers==5.15.0", "huggingface-hub==1.27.0",

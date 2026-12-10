@@ -4,8 +4,9 @@
 
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
-Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.16.0
-and ParticleGAN 0.17.0. Fresh training uses stock Unified v17. Sessions use
+Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.17.0
+and ParticleGAN 0.17.0. Fresh training uses stock Unified v17 with the
+`particle-joint2-r16-v1` winner. Sessions use
 `ema_decay=None` and RAW
 training, evaluation, export and inference.
 
@@ -328,7 +329,7 @@ Calibration is embedded in the files; do not add an external gain. Bad Intent’
 
 [Source and reproduction](https://github.com/HyperGAN/anima-particle-sliders) · [Catalog](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/catalog.json) · [File hashes](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/release-manifest.json) · [Distillation and alpha audit](DISTILLATION.md).
 
-The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/123a1c9f7d37f85d3098b4735a225f8c3a0e6a26/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint-1600-v1` critic encoder and pooling from `winning_formulation()` with ParticleGAN 0.17.0 and Unified v17. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
+The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/81cd83fc80f8518b1f8a2ea3ee9d93ac8005af28/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN 0.17.0, Unified v17 and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
 
 <details><summary>Historical exports and examples</summary>
 

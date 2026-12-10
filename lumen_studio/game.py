@@ -1,11 +1,16 @@
-"""Paired-error game. The schedule and losses come from winning_formulation()."""
+"""Historical paired-error game for the routed rank-8 generator.
+
+The schedule, losses and critic come from the stamp this path was built
+against, the retired soft-min joint record (``joint_softmin_formulation()``).
+Fresh Anima training uses the joint2 winner through ``lumen_studio_scoped``.
+"""
 import math
 
 import torch
 
-from particle_sliders import winning_formulation
+from particle_sliders.formulation import joint_softmin_formulation
 
-STAMP = winning_formulation()
+STAMP = joint_softmin_formulation()
 # Generator step size is an Anima model surface. Every other knob stays on the stamp.
 TRAINING_CONFIG = {**STAMP.as_dict(), "g_lr": 2e-5}
 STAMP.require(TRAINING_CONFIG)

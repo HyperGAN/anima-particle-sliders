@@ -12,7 +12,7 @@ import sys
 from particlegan import get_recipe
 
 from ..contracts import atomic_json, digest
-from ..paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, study_formulation
+from ..paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, JOINT_1600_FORMULATION, study_formulation
 from .outputs import Outputs, Unmeasured, read
 from .leaderboard import gallery
 from .objectives import BOUND, MATCHED_GAIN, bound_protocol, default_objective, selection_score
@@ -424,6 +424,7 @@ def run(args):
     formulation = study_formulation(root)
     verify = {
         DEFAULT_FORMULATION: verify_joint_core,
+        JOINT_1600_FORMULATION: verify_joint_core,
         CYCLE28_FORMULATION: verify_comparison_core,
     }.get(formulation, verify_core)
     core = verify()

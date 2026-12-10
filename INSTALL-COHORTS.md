@@ -13,7 +13,9 @@ exact source checkout it identifies to reproduce older training or release packe
 
 ## Native Vibe training
 
-Fresh Turbo and non-Turbo studies use the `particle-joint-1600-v1` critic.
+Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner:
+the shared-net rank-16 generator and the joint2 critic. Studies already bound to
+`particle-joint-1600-v1` keep its soft-min critic on the same core.
 Install the native runtime, Vibe support, and the pinned joint cohort together.
 
 ```sh

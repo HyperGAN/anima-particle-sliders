@@ -11,8 +11,10 @@ from safetensors.torch import load_file
 
 from lumen_studio.comparison import V2
 from lumen_studio.core_source import COMMIT
-from lumen_studio.joint_critic import JOINT, NativeJointCritic, joint_geometry
-from lumen_studio.paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, LEGACY_FORMULATION, study_formulation
+from lumen_studio.joint_critic import JOINT, JOINT2, NativeJointCritic, joint2_geometry, joint_geometry
+from lumen_studio.paired_profile import (
+    CYCLE28_FORMULATION, DEFAULT_FORMULATION, JOINT_1600_FORMULATION, LEGACY_FORMULATION, study_formulation,
+)
 from lumen_studio.study.training import arm_path, train
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
@@ -29,10 +31,10 @@ def test_wheel_extra_matches_the_runtime_lock(cohort):
             if line and not line.startswith("#")]
     assert project["optional-dependencies"][cohort] == pins
     common, = [Requirement(dep) for dep in project["dependencies"] if Requirement(dep).name == "particle-sliders-core"]
-    assert common.url is None and "0.16.0" in common.specifier
+    assert common.url is None and "0.17.0" in common.specifier
 
 
-def test_joint_critic_scores_each_native_triplet_once():
+def test_archived_softmin_joint_critic_scores_each_native_triplet_once():
     source = json.loads(distribution("particle-sliders-core").read_text("direct_url.json") or "{}")
     if source.get("vcs_info", {}).get("commit_id") != COMMIT:
         pytest.skip("Requires the joint core")
@@ -77,14 +79,16 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
     assert study_formulation(tmp_path, fork=old_source == "fork") == LEGACY_FORMULATION
 
 
-@pytest.mark.parametrize("selected", [DEFAULT_FORMULATION, CYCLE28_FORMULATION, LEGACY_FORMULATION])
+@pytest.mark.parametrize("selected", [DEFAULT_FORMULATION, JOINT_1600_FORMULATION, CYCLE28_FORMULATION,
+                                      LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
     if version("particlegan") != "0.17.0":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
-    joint = selected == DEFAULT_FORMULATION
-    if joint:
+    joint2 = selected == DEFAULT_FORMULATION
+    joint = joint2 or selected == JOINT_1600_FORMULATION
+    if joint2:
         monkeypatch.delenv("ANIMA_TRAINING_FORMULATION", raising=False)
     else:
         monkeypatch.setenv("ANIMA_TRAINING_FORMULATION", selected)
@@ -114,6 +118,13 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
     if legacy:
         assert "architecture" not in options and options["critic_width"] == 32
         monkeypatch.setenv("ANIMA_TRAINING_FORMULATION", LEGACY_FORMULATION)
+    elif joint2:
+        assert options["architecture"] == JOINT2
+        assert options["geometry"] == joint2_geometry()
+        assert options["geometry"]["formulation"] == "particle-joint2-r16-v1"
+        assert options["sigma"] == .15 and options["response_scale"] == 1 and options["ema_decay"] is None
+        assert ordinary["sources"]["joint_core"]["core"] == COMMIT
+        assert ordinary["game"]["config"]["formulation"] == joint2_geometry()
     elif joint:
         assert options["architecture"] == JOINT
         assert options["geometry"] == dict(rank=16, particles=256, branch_width=96, **joint_geometry())
@@ -137,6 +148,7 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
 
 @pytest.mark.parametrize("formulation,comparison,expected", [
     (DEFAULT_FORMULATION, None, "joint-core"),
+    (JOINT_1600_FORMULATION, None, "joint-core"),
     (CYCLE28_FORMULATION, None, "comparison-core"),
     (LEGACY_FORMULATION, None, "native-field-core"),
     (None, "gmix-base", "comparison-core"),
