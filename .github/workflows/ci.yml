@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: ".", extras: "native,vibe"}
+          - {suite: ".", extras: "native,vibe,test"}
     uses: HyperGAN/particle-sliders/.github/workflows/product-suite.yml@main
     with:
       suite: ${{ matrix.suite }}
