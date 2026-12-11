@@ -35,11 +35,14 @@ def test_default_measures_damage_and_reuse_in_both_orders(tmp_path):
         damage = 0.5
 
         def _decide(self, images, state, questions):
-            if "repeat" in questions:
+            (name, _), = questions.items()
+            if name == "repeat":
                 seen.append([im.identity()["sha256"] for im in images])
                 return {"repeat": self.repeat}
-            if "damage" in questions:
-                return {"damage": self.damage, "collapse": 0.0}
+            if name == "damage":
+                return {"damage": self.damage}
+            if name == "collapse":
+                return {"collapse": 0.0}
             return {
                 "boss_distinction": 0.0
                 if images[0].identity() == images[1].identity()

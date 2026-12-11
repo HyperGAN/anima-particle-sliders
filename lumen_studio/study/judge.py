@@ -60,6 +60,15 @@ def provider_decision(provider, receipts, role, images, state, questions):
     return None
 
 
+def decide_each(judge, images, state, questions):
+    """Measure every question in its own decision call; a joint call can let questions contaminate one another."""
+    values = {}
+    for name, question in questions.items():
+        answer = judge._decide(images, state, {name: question})
+        values[name] = answer.get(name) if answer else None
+    return values
+
+
 class StudyJudge(JevJudge):
     def __init__(self, receipts, concept, provider=None):
         super().__init__(receipts, concept)
