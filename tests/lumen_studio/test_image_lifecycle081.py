@@ -47,7 +47,15 @@ def ban_training_construction(monkeypatch):
 
 
 def test_product_runtime_imports_from_installed_wheel():
-    assert Path(lifecycle.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+    from importlib.metadata import distribution
+    from urllib.parse import unquote, urlparse
+    module = Path(lifecycle.__file__).resolve()
+    origin = json.loads(distribution('anima-particle-sliders').read_text('direct_url.json') or '{}')
+    if origin.get('dir_info', {}).get('editable'):
+        # An editable install (as CI does) must import this project's own checkout.
+        assert module.is_relative_to(Path(unquote(urlparse(origin['url']).path)).resolve())
+    else:
+        assert module.is_relative_to(Path(sys.prefix).resolve())
 
 
 def request_from(session):
