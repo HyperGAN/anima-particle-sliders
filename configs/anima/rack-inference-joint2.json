@@ -1,5 +1,5 @@
 {
-  "current_core": "0f72a7fdb1364dacead7807a03224cee807d760d",
+  "current_core": "d19d573645001a4bdffebe933d79911319965d21",
   "current_particlegan": "0.17.0",
   "reference_loader_commit": "cd8f9066b44f0f1571ed8030fa9d4c6b50cc0f00",
   "reference_core": "317e0c1c1a234db5d440ab3fad97f50b62e0a04b",
@@ -15,7 +15,7 @@
         "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
       },
       "current": {
-        "environment_sha256": "f78ef21ff4fe0ccb4c4d93305a4fe6ed23165950857cc51136ade1622bb60214",
+        "environment_sha256": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
         "identity_schema": "portable-model-v1",
         "model": "circlestone-labs/Anima:turbo-v1.1",
         "runtime_sha256": "404f2989cf5bf2cd1a05de07f6b0b4a6dcb3e91210941ceddf9dd11c610c18bb",
@@ -37,7 +37,7 @@
         "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
       },
       "current": {
-        "environment_sha256": "f78ef21ff4fe0ccb4c4d93305a4fe6ed23165950857cc51136ade1622bb60214",
+        "environment_sha256": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
         "identity_schema": "portable-model-v1",
         "model": "circlestone-labs/Anima:turbo-v1.1",
         "runtime_sha256": "404f2989cf5bf2cd1a05de07f6b0b4a6dcb3e91210941ceddf9dd11c610c18bb",
@@ -59,7 +59,7 @@
         "sha256": "eb5520f293d42a19df9242d8d442d5d2068e5121620814418c2b50a97de0552f"
       },
       "current": {
-        "environment_sha256": "f78ef21ff4fe0ccb4c4d93305a4fe6ed23165950857cc51136ade1622bb60214",
+        "environment_sha256": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
         "identity_schema": "portable-model-v1",
         "model": "circlestone-labs/Anima:turbo-v1.1",
         "runtime_sha256": "404f2989cf5bf2cd1a05de07f6b0b4a6dcb3e91210941ceddf9dd11c610c18bb",

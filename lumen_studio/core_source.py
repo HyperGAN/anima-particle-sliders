@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
-COMMIT = '0f72a7fdb1364dacead7807a03224cee807d760d'
+COMMIT = 'd19d573645001a4bdffebe933d79911319965d21'
 PG_VERSION = '0.17.0'
 PG_SOURCE_PROFILE = 'release-0.17.0'
 PG_SOURCE_CLOSURE = 'e84664042fecffafa52ce64cf0bda312f3ddcb6acd4dd9728c24a9101e38520b'
