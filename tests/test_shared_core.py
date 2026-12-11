@@ -85,7 +85,8 @@ def test_particle_gan_upgrade_rack_certificates_bind_native_format_and_runtime()
     sources = ('runtime.py', 'backends/anima.py', 'contracts.py', 'particles.py', 'vendor/reference.py')
     runtime = digest({name: file_hash(runtime_source(name)) for name in sources})
     environment = file_hash(ROOT / 'configs/anima/requirements.lock')
-    data = json.loads((ROOT / 'configs/anima/rack-inference-0.17.json').read_text())
+    data = json.loads((ROOT / 'configs/anima/rack-inference-joint2.json').read_text())
+    assert data['current_core'] == json.loads((ROOT / 'core.lock.json').read_text())['commit']
     for profile in data['profiles']:
         target = profile['current']
         assert target['runtime_sha256'] == runtime and target['environment_sha256'] == environment

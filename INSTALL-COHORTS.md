@@ -32,5 +32,5 @@ ParticleGAN 0.16.2. Each study checks the saved formulation before constructing
 an optimizer.
 
 Studio rack inference also admits the portable Anima Turbo RAW identities with
-matching projections in the [0.17.0 replay receipt](configs/anima/rack-inference-0.17.json).
+matching projections in the [joint2 replay receipt](configs/anima/rack-inference-joint2.json).
 The source-bound FULL and scoped RAW loaders use the recorded training checkout.

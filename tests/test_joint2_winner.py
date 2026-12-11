@@ -126,6 +126,31 @@ def test_archived_dperpos_raw_still_loads_its_own_branches(tmp_path):
         ParticleAdapter(host, joint2=True).load_export(path, model_identity=IDENTITY)
 
 
+def test_joint2_raw_replays_across_the_paired_profile_core_extension(tmp_path):
+    from types import SimpleNamespace
+    from lumen_studio.contracts import file_hash
+    from lumen_studio.particle_merge import load_for_runtime
+    from lumen_studio.provenance import ROOT, cache_runtime_compatibility
+
+    old = dict(IDENTITY, environment_sha256="73c26ba9f76a9d5e2bd04b5fd2294bae29ecf0e1df1bb3f6e45c04013a1e3892")
+    current = dict(old, environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"))
+    assert current != old
+    host = FakeTransformer()
+    adapter = ParticleAdapter(host, joint2=True)
+    path = tmp_path / "first-joint2.safetensors"
+    adapter.export(path, model_identity=old, normalization={"cache_fingerprint": "f"},
+                   manifest_hash="a" * 64, step=3)
+    runtime = SimpleNamespace(transformer=host, device="cpu", identity=current)
+    restored = load_for_runtime(runtime, path)
+    for key, value in adapter.state_dict().items():
+        torch.testing.assert_close(restored.state_dict()[key], value, atol=0, rtol=0)
+    runtime.identity = dict(current, runtime_sha256="changed")
+    with pytest.raises(ValueError, match="different model runtime"):
+        load_for_runtime(runtime, path)
+    with pytest.raises(ValueError, match="Cached teacher runtime differs"):
+        cache_runtime_compatibility(tmp_path, old, current, "f")
+
+
 def test_native_joint2_critic_is_the_core_comparator_on_nchw_fields():
     torch.manual_seed(2)
     critic = native_joint2_critic(4)

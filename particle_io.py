@@ -6,17 +6,30 @@ import torch
 from torch import nn
 from safetensors import safe_open
 from safetensors.torch import load_file
+from particle_sliders.joint2 import SharedNetBranch, shared_net
 
 try:
     from .lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
-    from .lumen_studio.particles import Branch, ARCHITECTURE, FORMAT, V2_ARCHITECTURE, V2_FORMAT, WinnerBranch
+    from .lumen_studio.particles import (ARCHITECTURE, FORMAT, JOINT2_ARCHITECTURE, JOINT2_FORMAT,
+                                         V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch)
     from .lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from .single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
 except ImportError:
     from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
-    from lumen_studio.particles import Branch, ARCHITECTURE, FORMAT, V2_ARCHITECTURE, V2_FORMAT, WinnerBranch
+    from lumen_studio.particles import (ARCHITECTURE, FORMAT, JOINT2_ARCHITECTURE, JOINT2_FORMAT,
+                                        V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch)
     from lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
+
+
+def native_architecture(format_name):
+    if format_name in (SINGLE_FORMAT, SINGLE_ALPHA_FORMAT):
+        return SINGLE_ARCH
+    if format_name == V2_FORMAT:
+        return V2_ARCHITECTURE
+    if format_name == JOINT2_FORMAT:
+        return JOINT2_ARCHITECTURE
+    return ARCHITECTURE
 
 
 def comfy_name(name):
@@ -34,16 +47,20 @@ class ParticleNetwork(nn.Module):
         super().__init__()
         self.names = metadata['targets']
         single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-        winner = metadata['format'] == V2_FORMAT
-        arch = V2_ARCHITECTURE if winner else ARCHITECTURE
-        branch_class = WinnerBranch if winner else Branch
+        joint2 = metadata['format'] == JOINT2_FORMAT
+        arch = native_architecture(metadata['format'])
+        branch_class = WinnerBranch if metadata['format'] == V2_FORMAT else Branch
         self.particles = nn.Parameter(torch.empty(1 if single else arch['particles'], 4), requires_grad=False)
+        if joint2:
+            self.net = shared_net()
         self.branches = nn.ModuleList()
         for i,name in enumerate(self.names):
             down=state[f'branches.{i}.down.weight']; up=state[f'branches.{i}.up.weight']
             if down.ndim!=2 or up.ndim!=2 or down.shape[0]!=arch['rank'] or up.shape[1]!=arch['rank']:
                 raise ValueError('Invalid particle branch rank')
-            self.branches.append(branch_class(down.shape[1],up.shape[0]))
+            branch = (SharedNetBranch(down.shape[1], up.shape[0], self.net) if joint2
+                      else branch_class(down.shape[1], up.shape[0]))
+            self.branches.append(branch)
         alphas = (single_alphas(metadata,state) if single else alpha_values(metadata, state) if metadata['format'] == ALPHA_FORMAT
                   else [8.] * len(self.names))
         self.load_state_dict({k:v for k,v in state.items() if not k.endswith('.alpha')},strict=True)
@@ -61,12 +78,14 @@ class ParticleNetwork(nn.Module):
         except ImportError:
             from lumen_studio import particle_merge
         merged = metadata['format'] in (particle_merge.FORMAT, particle_merge.V2_UNION_FORMAT)
-        single=metadata['format'] in (SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
-        winner = metadata["format"] in (V2_FORMAT, particle_merge.V2_UNION_FORMAT)
-        expected_arch = SINGLE_ARCH if single else V2_ARCHITECTURE if winner else ARCHITECTURE
-        if (not merged and metadata['format'] not in (FORMAT,V2_FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
+        expected_arch = (V2_ARCHITECTURE if metadata["format"] == particle_merge.V2_UNION_FORMAT
+                         else native_architecture(metadata['format']))
+        if (not merged and metadata['format'] not in
+                (FORMAT,V2_FORMAT,JOINT2_FORMAT,ALPHA_FORMAT,SINGLE_FORMAT,SINGLE_ALPHA_FORMAT)
                 or metadata['architecture'] != expected_arch):
             raise ValueError('Expected a native Anima particle adapter')
+        if metadata['format'] == JOINT2_FORMAT and metadata.get('weights') != 'live':
+            raise ValueError('Joint2 Anima adapters require live RAW weights')
         model = metadata['model_identity']['model']
         names = metadata['targets']
         if model not in (TURBO_MODEL, REGULAR_MODEL):

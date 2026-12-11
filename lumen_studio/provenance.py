@@ -23,8 +23,12 @@ def runtime_source(name):
 
 
 _PORTABLE_KEYS = ("model", "sha256", "identity_schema", "environment_sha256")
-_PREVIOUS_TRAINER_LOCK = "7fcb34ddfcf58aa2289867ed7cb638bb82cd37685fcdaecec2bb2bab28f86729"
-_PG017_TRAINER_LOCK = "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f"
+_PORTABLE_TRAINER_UPDATES = (
+    ("7fcb34ddfcf58aa2289867ed7cb638bb82cd37685fcdaecec2bb2bab28f86729",
+     "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f"),
+    ("73c26ba9f76a9d5e2bd04b5fd2294bae29ecf0e1df1bb3f6e45c04013a1e3892",
+     "f78ef21ff4fe0ccb4c4d93305a4fe6ed23165950857cc51136ade1622bb60214"),
+)
 
 
 def released_identity():
@@ -41,10 +45,12 @@ def checkpoint_identity_accepted(recorded, current):
     """Verify an exported slider for inference; training resume and caches use their own identities."""
     if recorded == current:
         return True
-    if (isinstance(current, dict) and current.get("environment_sha256") == _PG017_TRAINER_LOCK
-            and recorded == dict(current, environment_sha256=_PREVIOUS_TRAINER_LOCK)):
-        # Only the training-engine pins changed in this lock transition. Every
-        # model and renderer identity field must still match for portable RAW.
+    if isinstance(current, dict) and any(
+        current.get("environment_sha256") == new and recorded == dict(current, environment_sha256=old)
+        for old, new in _PORTABLE_TRAINER_UPDATES
+    ):
+        # These exact lock changes leave the portable model and renderer
+        # identity intact. FULL and teacher-cache admission stay source-bound.
         return True
     if isinstance(recorded, dict) and recorded.get("model") == "anima:non-turbo":
         # Exact directional inference replay across the HTTP/file-lock refresh.

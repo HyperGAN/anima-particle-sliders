@@ -122,6 +122,8 @@ def run(gpu, worker, arguments, product=None):
         env["PYTHONPATH"] += os.pathsep + env["SLIDERS_ANIMA_V2_LIBS"]
     elif env.get("ANIMA_TRAINING_FORMULATION") == "particle-joint-1600-v1" and env.get("SLIDERS_ANIMA_JOINT_LIBS"):
         env["PYTHONPATH"] += os.pathsep + env["SLIDERS_ANIMA_JOINT_LIBS"]
+    elif env.get("ANIMA_TRAINING_FORMULATION") == "particle-joint2-r16-v1" and env.get("SLIDERS_ANIMA_JOINT2_LIBS"):
+        env["PYTHONPATH"] += os.pathsep + env["SLIDERS_ANIMA_JOINT2_LIBS"]
     with stem.with_suffix(".log").open("x", buffering=1) as log:
         managed = os.environ.get("SLIDERS_WORKER_PROCESS_GROUP") == "1"
         child = subprocess.Popen(
