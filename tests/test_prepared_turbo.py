@@ -22,7 +22,7 @@ def conversion(tmp_path, monkeypatch):
     (root / model).write_bytes(b"pinned model")
     (root / TRAINING_STYLE_FILE).write_bytes(b"local style")
     portable = {"components": [{"pretrained_model_name_or_path": "$MODEL_ROOT"}]}
-    lock = dict(model="Turbo", revision="pinned", environment_sha256="original",
+    lock = dict(model="Turbo", revision="pinned", environment_sha256="original", defaults={"cfg": 1},
                 files={index: digest(portable), model: file_hash(root / model)})
     atomic_json(config / "released-identity.json", {"sha256": digest(lock)})
     lock["files"][index] = "original-index-sha"
@@ -47,7 +47,7 @@ def test_verifies_relocated_conversion_and_retains_local_stamp(conversion, fresh
 
 @pytest.mark.parametrize("damage", [
     "omitted", "missing", "replaced", "rewritten", "env", "revision",
-    "external", "altered", "extra", "symlink", "traversal",
+    "external", "altered", "extra", "symlink", "traversal", "type", "oversized",
 ])
 def test_reject_changed_model_even_when_locally_rehashed(conversion, damage):
     root, lock = conversion
@@ -66,6 +66,10 @@ def test_reject_changed_model_even_when_locally_rehashed(conversion, damage):
         lock["environment_sha256"] = "unrelated"
     elif damage == "revision":
         lock["revision"] = "other"
+    elif damage == "type":
+        lock["defaults"]["cfg"] = True
+    elif damage == "oversized":
+        lock["revision"] = "x" * (4 << 20)
     elif damage in ("external", "altered"):
         component = {"pretrained_model_name_or_path": str(root)}
         if damage == "external":

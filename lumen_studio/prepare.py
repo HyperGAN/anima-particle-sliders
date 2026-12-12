@@ -12,6 +12,14 @@ from .study.scene_prompts import TRAINING_STYLE_FILE
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _read_metadata(path):
+    with path.open("rb") as stream:
+        data = stream.read((4 << 20) + 1)
+    if len(data) > 4 << 20:
+        raise ValueError("Turbo metadata exceeds 4 MiB")
+    return data
+
+
 def verify_prepared_turbo(directory):
     """Check a local Turbo conversion against the product pins without loading a model.
 
@@ -42,15 +50,16 @@ def verify_prepared_turbo(directory):
         return obj
 
     index = "modular_model_index.json"
-    index_bytes = (root / index).read_bytes()
+    index_bytes = _read_metadata(root / index)
     trusted["files"][index] = digest(json.loads(index_bytes, object_hook=local_component))
     if digest(trusted) != released["sha256"]:
         raise ValueError("Turbo pipeline differs from the released conversion")
     trusted["files"][index] = hashlib.sha256(index_bytes).hexdigest()
-    local = json.loads((root / "anima-lock.json").read_bytes())
+    local = json.loads(_read_metadata(root / "anima-lock.json"))
     # Preserve the original conversion stamp on released weights. A fresh
     # native conversion records the active requirements lock instead.
-    if local != trusted and local != dict(trusted, environment_sha256=file_hash(config / "requirements.lock")):
+    current = dict(trusted, environment_sha256=file_hash(config / "requirements.lock"))
+    if digest(local) not in (digest(trusted), digest(current)):
         raise ValueError("Turbo manifest differs from the pinned conversion")
     for name, expected in trusted["files"].items():
         if file_hash(root / name) != expected:
