@@ -4,6 +4,25 @@ This opt-in path distributes the **fit** in the native Turbo Joint2 Vibe workflo
 
 This pilot assumes mutually trusted processes on the same Linux host, running as one user with separate assigned devices and access to the same pinned model and target cache. Use the [current native Vibe training environment](INSTALL-COHORTS.md#native-vibe-training) on every device. The recipe is `particle-joint2-r16-v1`. Existing studies keep their recorded training stack.
 
+## Check the primary training slot
+
+From the checkout, probe a physical GPU index under the same service account and `ANIMA_GPU_LOCK_DIR` as the [training guard](research/post-training/guard.py).
+
+```sh
+PYTHONPATH=research/post-training python -B -c 'import guard; print(guard.preflight(0))'
+```
+
+The result includes `gpu`, `free_mib`, `host_available_mib` and a list of `blockers`. The probe briefly checks existing primary leases in launch order, releases them, then reads free GPU and host memory. It creates no lease files or job directory and starts no training. An empty list is a snapshot. The guard checks again at launch.
+
+| Blocker | Meaning |
+| --- | --- |
+| `lease_busy` | Another process holds a primary training lease. |
+| `lock_access` | The guard could not access the configured lease location. |
+| `gpu_free_mib` | The device has less than 13 GiB free. |
+| `host_available_mib` | Available host memory is below the smaller of 16 GiB and `ANIMA_WORKER_RAM_GIB` (default 24), plus `ANIMA_HOST_RESERVE_GIB` (default 2). |
+
+Device discovery errors and invalid RAM settings raise an exception. The probe covers primary admission only. The supervisor checks auxiliary capacity and the prepared model separately.
+
 ## Supervisor contract
 
 The default [Vibe fit](research/vibe-regime/regime.py) stays local when `ANIMA_FEDERATION_DIR` is absent. The supervisor can enable a fresh ordinary Turbo fit with the following environment on the master.
