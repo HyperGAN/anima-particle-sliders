@@ -24,6 +24,11 @@ def conversion(tmp_path, monkeypatch):
     portable = {"components": [{"pretrained_model_name_or_path": "$MODEL_ROOT"}]}
     lock = dict(model="Turbo", revision="pinned", environment_sha256="original", defaults={"cfg": 1},
                 files={index: digest(portable), model: file_hash(root / model)})
+    for subdir in ("tokenizer", "t5_tokenizer"):
+        name = subdir + "/tokenizer_config.json"
+        (root / subdir).mkdir()
+        (root / name).write_text('{"local_files_only": false, "extra_ids": 100}')
+        lock["files"][name] = file_hash(root / name)
     atomic_json(config / "released-identity.json", {"sha256": digest(lock)})
     lock["files"][index] = "original-index-sha"
     atomic_json(config / "converted-model.lock.json", lock)
@@ -43,6 +48,27 @@ def test_verifies_relocated_conversion_and_retains_local_stamp(conversion, fresh
         lock["environment_sha256"] = file_hash(root.parent / "configs/anima/requirements.lock")
         atomic_json(root / "anima-lock.json", lock)
     assert prepare.verify_prepared_turbo(root) == lock
+
+
+@pytest.mark.parametrize("variation", ["offline", "mixed", "modified"])
+def test_only_exact_offline_tokenizer_pair_is_accepted(conversion, variation):
+    root, lock = conversion
+    for subdir in ("tokenizer", "t5_tokenizer"):
+        name = subdir + "/tokenizer_config.json"
+        path = root / name
+        data = path.read_text().replace("false", "true")
+        if variation == "modified":
+            data = data.replace("100", "101")
+        path.write_text(data)
+        lock["files"][name] = file_hash(path)
+        if variation == "mixed":
+            break
+    atomic_json(root / "anima-lock.json", lock)
+    if variation == "offline":
+        assert prepare.verify_prepared_turbo(root) == lock
+    else:
+        with pytest.raises(ValueError):
+            prepare.verify_prepared_turbo(root)
 
 
 @pytest.mark.parametrize("damage", [

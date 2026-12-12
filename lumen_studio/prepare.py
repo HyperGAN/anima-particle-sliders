@@ -20,6 +20,25 @@ def _read_metadata(path):
     return data
 
 
+def _offline_tokenizers(root, files):
+    """Recognize the exact pair saved by Transformers under HF_HUB_OFFLINE.
+
+    Require both files to reproduce their published bytes after changing only
+    this one flag. Never rewrite the local files or their training identity.
+    """
+    flag = b'"local_files_only": true'
+    updates = {}
+    for name in ("tokenizer/tokenizer_config.json", "t5_tokenizer/tokenizer_config.json"):
+        raw = _read_metadata(root / name)
+        if raw.count(flag) != 1:
+            return {}
+        original = raw.replace(flag, b'"local_files_only": false')
+        if hashlib.sha256(original).hexdigest() != files[name]:
+            return {}
+        updates[name] = hashlib.sha256(raw).hexdigest()
+    return updates
+
+
 def verify_prepared_turbo(directory):
     """Check a local Turbo conversion against the product pins without loading a model.
 
@@ -55,6 +74,7 @@ def verify_prepared_turbo(directory):
     if digest(trusted) != released["sha256"]:
         raise ValueError("Turbo pipeline differs from the released conversion")
     trusted["files"][index] = hashlib.sha256(index_bytes).hexdigest()
+    trusted["files"].update(_offline_tokenizers(root, trusted["files"]))
     local = json.loads(_read_metadata(root / "anima-lock.json"))
     # Preserve the original conversion stamp on released weights. A fresh
     # native conversion records the active requirements lock instead.
