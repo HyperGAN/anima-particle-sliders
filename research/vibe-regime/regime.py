@@ -436,6 +436,9 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
 
 
 def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *, architecture=None):
+    from lumen_studio.federated import Federation
+
+    federation = Federation.from_environment()
     choice = out.root / f"regime-rates-{updates}.json"
     if architecture and (recipe := os.environ.get("ANIMA_PAIRED_RECIPE")):
         from lumen_studio.paired_profile import fit_rates
@@ -453,6 +456,7 @@ def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *,
 
     result = train(out, cache, {}, rates, updates, "fit", schedule_horizon=horizon,
                    observation_steps=[min(48, updates)], preview=preview,
+                   **(dict(federation=federation) if federation is not None else {}),
                    **(dict(architecture=architecture) if architecture else {}))
     return rates, result
 
