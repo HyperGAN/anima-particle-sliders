@@ -43,6 +43,14 @@ Chain two particle nodes to mix Candlelit and Moonlit. The nodes use independent
 
 The custom node maps the eight Q/K/V/output branches in each transformer block to ComfyUI’s separate projections. The published Turbo sliders have 224 branches. It registers temporary hooks inside the clone's model-call wrapper and removes them in `finally`, including after failures. It does not modify the original model's persistent weights. Use the particle files with this node.
 
+### Joint2 sliders exported at unit strength
+
+For a calibrated Joint2 download, set **Anima Particle Slider (ntc-ai)** to **1** for the selected effect, **0.5** for half the edit gain, or **0** for off. The file already includes the selected gain. For example, if the trainer chose 3.65625, use 1 in the node. The rendered image can change nonlinearly as the strength changes.
+
+The [export helper](lumen_studio/unit_strength.py) multiplies only the final output projection of each branch by the native gain. It records the original checkpoint digest and gain in the `anima` header under `inference_export` with schema `anima-unit-strength-v1`. The existing Studio and ComfyUI loaders apply the sampling strength once. FP32 rounding can differ slightly from applying the native gain after projection.
+
+Keep the original RAW and its sidecars for replay, continuation and distillation. Older RAW files retain the strength in their own `use.json`.
+
 ## Distilled ordinary LoRAs
 
 Download the files from [distilled/comfyui](https://huggingface.co/ntc-ai/anima-particle-sliders/tree/main/distilled/comfyui), give them distinct local names such as `candlelit-distilled.safetensors`, and place them in `ComfyUI/models/loras/`.
