@@ -1,14 +1,61 @@
 """Pinned official conversion; does not use or mutate Music Studio environments."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import urllib.request
 
-from .contracts import atomic_json, file_hash
+from .contracts import atomic_json, digest, file_hash
 from .study.scene_prompts import TRAINING_STYLE_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def verify_prepared_turbo(directory):
+    """Check a local Turbo conversion against the product pins without loading a model.
+
+    The install path and conversion environment may differ from the release.
+    Check both explicitly and keep the local identity for training and replay.
+    """
+    from .provenance import model_identity
+
+    config = ROOT / "configs/anima"
+    trusted = json.loads((config / "converted-model.lock.json").read_bytes())
+    released = json.loads((config / "released-identity.json").read_bytes())
+    root = Path(directory).resolve(strict=True)
+    names = set(trusted["files"]) | {"anima-lock.json"}
+    for path in root.rglob("*"):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError("Expected regular files in the Turbo conversion")
+        if path.is_file() and path.relative_to(root).as_posix() not in names | {TRAINING_STYLE_FILE}:
+            raise ValueError("Unexpected file in the Turbo conversion")
+    if not all((root / name).is_file() for name in names):
+        raise ValueError("Incomplete Turbo conversion")
+
+    def local_component(obj):
+        key = "pretrained_model_name_or_path"
+        if key in obj:
+            if obj[key] != str(root):
+                raise ValueError("Turbo component points outside the model directory")
+            obj[key] = "$MODEL_ROOT"
+        return obj
+
+    index = "modular_model_index.json"
+    index_bytes = (root / index).read_bytes()
+    trusted["files"][index] = digest(json.loads(index_bytes, object_hook=local_component))
+    if digest(trusted) != released["sha256"]:
+        raise ValueError("Turbo pipeline differs from the released conversion")
+    trusted["files"][index] = hashlib.sha256(index_bytes).hexdigest()
+    local = json.loads((root / "anima-lock.json").read_bytes())
+    # Preserve the original conversion stamp on released weights. A fresh
+    # native conversion records the active requirements lock instead.
+    if local != trusted and local != dict(trusted, environment_sha256=file_hash(config / "requirements.lock")):
+        raise ValueError("Turbo manifest differs from the pinned conversion")
+    for name, expected in trusted["files"].items():
+        if file_hash(root / name) != expected:
+            raise ValueError(f"Turbo file hash mismatch: {name}")
+    return model_identity(root)
 
 
 def pinned_converters(converter, lock):
