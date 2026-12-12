@@ -42,8 +42,19 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
         # packaging versions differ in how they space the direct URL separator.
         actual = [Requirement(value) for value in project['optional-dependencies'][extra]]
         assert actual == [dependency, Requirement(runtime)]
-    for name in ('configs/anima/requirements.lock', 'requirements-comfy.txt'):
-        assert runtime in (ROOT / name).read_text().splitlines()
+    for name in ('configs/anima/requirements.lock', 'configs/anima/requirements-joint.lock',
+                 'configs/anima/requirements-cycle28.lock', 'requirements-comfy.txt'):
+        pins = [Requirement(row) for row in (ROOT / name).read_text().splitlines()
+                if row and not row.startswith('#')]
+        assert [pin for pin in pins if pin.name == 'hypergan'] == [Requirement(runtime)]
+        assert [pin for pin in pins if pin.name == dependency.name] == [dependency]
+        assert all(pin.name != 'particlegan' for pin in pins)
+    foldlite, = [Requirement(row) for row in (ROOT / 'configs/anima/requirements.lock').read_text().splitlines()
+                 if row.startswith('foldlitedb==')]
+    hypergan_db, = [Requirement(row) for row in distribution('hypergan').requires
+                    if Requirement(row).name == 'foldlitedb' and not Requirement(row).marker]
+    pinned, = foldlite.specifier
+    assert pinned.version in hypergan_db.specifier
     for group in [project['dependencies'], *project['optional-dependencies'].values()]:
         assert all(Requirement(value).name != 'particlegan' for value in group)
 
