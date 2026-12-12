@@ -1,0 +1,18 @@
+{
+  "recorded_core": "d19d573645001a4bdffebe933d79911319965d21",
+  "current_core": "3139586d084cc118b0604f1a6b576197cfd33917",
+  "recorded_environment": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
+  "current_environment": "f2a6f7ac36338473912cbc3eb8b7a88e0c26ec23a0948e1398f424b870087449",
+  "scope": "Forward RAW inference with identical model bytes. No FULL or cache migration.",
+  "method": "Load synthetic nonzero RAWs exported with Anima 31f8d4ac on the two-block fake transformer from tests/test_joint2_winner.py. Mixer outputs match for seven FP32 inputs at strength 1. This checks the adapter only.",
+  "models": {
+    "circlestone-labs/Anima:turbo-v1.1": {
+      "recorded_runtime": "404f2989cf5bf2cd1a05de07f6b0b4a6dcb3e91210941ceddf9dd11c610c18bb",
+      "current_runtime": "a0a4da4bc592bce9a7f1d13cd09a17bc28dbd31bb374e78fa87a143129374a5b"
+    },
+    "anima:non-turbo": {
+      "recorded_runtime": "bab5b37732463af2468b104e86bb49b72b1150496645d5067f159589922b814f",
+      "current_runtime": "7c605d131b7b22d07d9af602db64a9bfbb1ffbe5bb7c604bf18b38cd3ba6f7e5"
+    }
+  }
+}

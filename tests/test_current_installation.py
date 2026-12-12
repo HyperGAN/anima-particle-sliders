@@ -1,4 +1,5 @@
 """Current installer identity; historical locks have separate environments."""
+import ast
 from importlib.metadata import distribution, version
 import json
 from pathlib import Path
@@ -10,7 +11,9 @@ from packaging.requirements import Requirement
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_current_installer_resolves_exact_public_core_and_particlegan():
+def test_current_installer_resolves_exact_public_core_and_hypergan():
+    from hypergan import backend
+
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
     dependency, = [Requirement(value) for value in project['optional-dependencies']['native-field']
                    if Requirement(value).name == 'particle-sliders-core']
@@ -28,14 +31,34 @@ def test_current_installer_resolves_exact_public_core_and_particlegan():
     assert origin['subdirectory'] == 'packages/particle-sliders-core'
     assert core.version == '0.17.0'
     assert version('anima-particle-sliders') == project['version'] == '0.5.0'
-    assert version('particlegan') == '0.17.0'
+    assert backend.version() == '0.17.0'
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, PG_SOURCE_PROFILE
     from lumen_studio.engine_training import ConditionalParticleGAN as product_engine
     assert product_engine is ConditionalParticleGAN
     assert (PG_VERSION, PG_SOURCE_PROFILE) == ('0.17.0', 'release-0.17.0')
+    runtime = 'hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@' + receipt['hypergan_commit']
+    assert runtime in project['dependencies']
     for extra in ('native-field', 'joint', 'cycle28'):
-        assert dependency.url in project['optional-dependencies'][extra][0]
-        assert 'particlegan==0.17.0' in project['optional-dependencies'][extra]
+        assert project['optional-dependencies'][extra] == [str(dependency), runtime]
+    for name in ('configs/anima/requirements.lock', 'requirements-comfy.txt'):
+        assert runtime in (ROOT / name).read_text().splitlines()
+    for group in [project['dependencies'], *project['optional-dependencies'].values()]:
+        assert all(Requirement(value).name != 'particlegan' for value in group)
+
+
+def test_anima_training_uses_hypergan_for_backend_operations():
+    # Include the source-only native Vibe entry points the runner packages.
+    for directory in ('lumen_studio', 'lumen_studio_scoped', 'research/vibe-regime'):
+        for source in (ROOT / directory).rglob('*.py'):
+            for node in ast.walk(ast.parse(source.read_text())):
+                if isinstance(node, ast.Import):
+                    assert all(item.name.split('.')[0] != 'particlegan' for item in node.names), source
+                if isinstance(node, ast.ImportFrom):
+                    assert (node.module or '').split('.')[0] != 'particlegan', source
+                if isinstance(node, ast.Call) and node.args:
+                    name = getattr(node.func, 'attr', None) or getattr(node.func, 'id', None)
+                    if name in ('version', 'distribution', 'import_module', '__import__'):
+                        assert getattr(node.args[0], 'value', None) != 'particlegan', source
 
 
 def test_current_recursive_source_guard_and_old_profile_refusal():
@@ -67,3 +90,17 @@ def test_current_receipt_tampering_refuses_before_runtime(tmp_path, monkeypatch)
     monkeypatch.setattr(core_source, 'LOCK', path)
     with pytest.raises(ValueError, match='contradicts'):
         lifecycle.validate_runtime({})
+
+
+def test_runtime_and_backend_tampering_refused_before_training(monkeypatch):
+    import pytest
+    from lumen_studio import core_source
+
+    receipt = json.loads(core_source.LOCK.read_text())
+    with pytest.raises(ValueError, match='pinned HyperGAN'):
+        core_source._verify_hypergan(dict(receipt, hypergan_commit='0' * 40))
+    with pytest.raises(ValueError, match='HyperGAN source closure'):
+        core_source._verify_hypergan(dict(receipt, hypergan_sha256='0' * 64))
+    monkeypatch.setattr(core_source, 'PG_SOURCE_CLOSURE', '0' * 64)
+    with pytest.raises(ValueError, match='source closure'):
+        core_source.verify_joint_core()

@@ -3,20 +3,25 @@ annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
 certifi==2026.11.20
+cffi==2.1.1
 charset-normalizer==2.1.1
 click==8.5.0
+cryptography==50.0.2
 cuda-bindings==12.9.7
 cuda-pathfinder==1.6.0
 cuda-toolkit==12.6.3
 diffusers @ git+https://github.com/huggingface/diffusers.git@d5baa4fb548294f47dbca49890abd4b291204c60
 fastapi==0.141.1
 filelock==4.3.2
+foldlitedb==0.5.2
 fsspec==2026.7.0
 h11==0.16.0
 hf-xet==1.6.0
+hndl==0.16.0
 httpcore==1.0.9
 httpx==0.28.1
 huggingface-hub==1.27.0
+hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce
 idna==3.20
 importlib-metadata==7.1.0
 iniconfig==2.3.0
@@ -44,12 +49,12 @@ nvidia-nvshmem-cu12==3.4.5
 nvidia-nvtx-cu12==12.6.77
 packaging==24.2
 particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@70d98a31177c440e23497ae988e235cc502def20#subdirectory=packages/particle-slider-merging
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core
-particlegan==0.17.0
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core
 peft==0.20.0
 pillow==13.0.0
 pluggy==1.6.0
 psutil==7.2.2
+pycparser==3.12
 pydantic==2.13.5
 pydantic-core==2.46.5
 pygments==2.21.0

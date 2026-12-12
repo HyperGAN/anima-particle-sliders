@@ -1,3 +1,3 @@
 # Runtime lock for the current joint2 winner (particle-joint2-r16-v1).
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core
-particlegan==0.17.0
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core
+hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce

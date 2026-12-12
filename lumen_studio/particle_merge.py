@@ -304,14 +304,16 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
 
 
 def rack_identity_accepted(metadata, current):
-    from .provenance import ROOT, checkpoint_identity_accepted
+    from .provenance import ROOT, before_hypergan, checkpoint_identity_accepted
 
     source = metadata["model_identity"]
     if checkpoint_identity_accepted(source, current):
         return True
+    # Preserve the original format-specific replay certificates unchanged.
+    previous = before_hypergan(current)
     for name in ("rack-inference-profiles.json", "rack-inference-0.17.json", "rack-inference-joint2.json"):
         profiles = json.loads((ROOT / "configs/anima" / name).read_text())["profiles"]
-        if any(row["source"] == source and row["current"] == current and row["format"] == metadata["format"]
+        if any(row["source"] == source and row["current"] in (current, previous) and row["format"] == metadata["format"]
                for row in profiles):
             return True
     return False

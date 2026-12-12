@@ -1,11 +1,16 @@
 # Anima installation cohorts
 
-The current native-field, joint and Cycle 28 profiles run ParticleGAN 0.17.0 with PyTorch 2.13 or later. Fresh training uses Unified v17. Their source install, native environment and release validator use the core revision in `core.lock.json`. GPU workers running phrase training install the `vibe` extra. The corresponding CUDA environment lock is `configs/anima/requirements-vibe.lock` (PyTorch cu126 wheel index). The independent HNDL candidate pins 0.11.1.
+The native-field, joint and Cycle 28 profiles use the pinned `hypergan[joint2]`
+build. HyperGAN supplies ParticleGAN 0.17.0 and HNDL 0.16.0 for the Unified v17
+control. Keep the standard HyperGAN `train` and `all` extras in separate
+environments because they select a newer backend. GPU workers running phrase
+training install the `vibe` extra with `configs/anima/requirements-vibe.lock`
+(PyTorch cu126 wheel index). The independent HNDL candidate pins HNDL 0.10.0.
 See the [default lifecycle](LIFECYCLE.md) and [optional HNDL build](HNDL-CANDIDATE.md)
 for installation in separate environments.
 
 The [current ComfyUI installation](COMFYUI.md) and fresh plugin ZIP builds use
-the same core and ParticleGAN as the native-field lifecycle.
+the same core and HyperGAN revisions as the native-field lifecycle.
 
 The published ComfyUI release bundle retains its recorded inference
 dependencies. Use the [previous installation guide](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/INSTALL-COHORTS.md) and the
@@ -24,6 +29,11 @@ python -m pip install ".[native,vibe,joint]"
 python -c 'from lumen_studio.core_source import verify_joint_core; print(verify_joint_core())'
 ```
 
+Keep the Git URLs and revisions in the installer. Anima checks the installed
+core and HyperGAN sources against `lumen_studio/engine-source.json`. HyperGAN
+checks the numerical backend version and source digest. An editable checkout
+shadowing either pinned distribution fails admission.
+
 Studio records the formulation on every new job. For exact continuation of a
 saved job, use the source and environment recorded with it. The [previous
 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/721a4dcbe57800e31f71b39d5d65275033275da3)
@@ -33,4 +43,8 @@ an optimizer.
 
 Studio rack inference also admits the portable Anima Turbo RAW identities with
 matching projections in the [joint2 replay receipt](configs/anima/rack-inference-joint2.json).
+The [HyperGAN transition](configs/anima/hypergan-replay.json) covers forward
+RAW inference from the original Joint2 environment on identical model weights.
+It preserves the underlying format-specific rack checks. The CPU comparison
+used synthetic nonzero adapter weights, without running the pretrained model.
 The source-bound FULL and scoped RAW loaders use the recorded training checkout.

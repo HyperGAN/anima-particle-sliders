@@ -86,15 +86,42 @@ def test_particle_gan_upgrade_rack_certificates_bind_native_format_and_runtime()
     runtime = digest({name: file_hash(runtime_source(name)) for name in sources})
     environment = file_hash(ROOT / 'configs/anima/requirements.lock')
     data = json.loads((ROOT / 'configs/anima/rack-inference-joint2.json').read_text())
-    assert data['current_core'] == json.loads((ROOT / 'core.lock.json').read_text())['commit']
+    replay = json.loads((ROOT / 'configs/anima/hypergan-replay.json').read_text())
+    assert data['current_core'] == replay['recorded_core']
+    assert replay['current_core'] == json.loads((ROOT / 'core.lock.json').read_text())['commit']
     for profile in data['profiles']:
-        target = profile['current']
-        assert target['runtime_sha256'] == runtime and target['environment_sha256'] == environment
+        target = dict(profile['current'], runtime_sha256=runtime, environment_sha256=environment)
         meta = dict(model_identity=profile['source'], format=profile['format'])
+        assert rack_identity_accepted(meta, profile['current'])
         assert rack_identity_accepted(meta, target)
         assert not rack_identity_accepted(dict(meta, format='unverified'), target)
         assert not rack_identity_accepted(meta, dict(target, runtime_sha256='modified'))
         assert not rack_identity_accepted(meta, dict(target, sha256='other-weights'))
+
+
+def test_hypergan_upgrade_has_a_directional_raw_only_inference_boundary(tmp_path):
+    import pytest
+    from lumen_studio.contracts import digest, file_hash
+    from lumen_studio.provenance import cache_runtime_compatibility, checkpoint_identity_accepted
+
+    replay = json.loads((ROOT / 'configs/anima/hypergan-replay.json').read_text())
+    assert replay['current_environment'] == file_hash(ROOT / 'configs/anima/requirements.lock')
+    assert set(replay['models']) == {'anima:non-turbo', 'circlestone-labs/Anima:turbo-v1.1'}
+    for model, profile in replay['models'].items():
+        files = ['runtime.py', 'backends/anima.py', 'contracts.py', 'particles.py', 'vendor/reference.py']
+        if model == 'anima:non-turbo':
+            files += ['backends/regular.py', 'model_profiles.py']
+        assert profile['current_runtime'] == digest({f: file_hash(runtime_source(f)) for f in files})
+        old = dict(identity_schema='portable-model-v1', model=model, sha256='a' * 64,
+                   environment_sha256=replay['recorded_environment'], runtime_sha256=profile['recorded_runtime'])
+        new = dict(old, environment_sha256=replay['current_environment'], runtime_sha256=profile['current_runtime'])
+        assert checkpoint_identity_accepted(old, new)
+        assert not checkpoint_identity_accepted(new, old)
+        for key in new:
+            assert not checkpoint_identity_accepted(old, dict(new, **{key: 'changed'}))
+            assert not checkpoint_identity_accepted(dict(old, **{key: 'changed'}), new)
+        with pytest.raises(ValueError, match='Cached teacher runtime differs'):
+            cache_runtime_compatibility(tmp_path, old, new, 'f')
 
 
 def test_released_inference_accepts_only_the_validated_pop_runtime(tmp_path):

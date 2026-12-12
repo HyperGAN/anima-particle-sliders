@@ -2,14 +2,13 @@
 
 import argparse
 import fcntl
-from importlib.metadata import version
 import json
 import math
 from pathlib import Path
 import shlex
 import sys
 
-from particlegan import get_recipe
+from hypergan import backend
 
 from ..contracts import atomic_json, digest
 from ..paired_profile import CYCLE28_FORMULATION, DEFAULT_FORMULATION, JOINT_1600_FORMULATION, study_formulation
@@ -35,7 +34,7 @@ from .training import (
     validate_calibration,
 )
 
-_STOCK_RECIPE = get_recipe('unified_v17')
+_STOCK_RECIPE = backend.recipe('unified_v17')
 REFERENCE = {
     "g": _STOCK_RECIPE.lr,
     "d": _STOCK_RECIPE.lr * _STOCK_RECIPE.d_lr_mult,
@@ -316,7 +315,7 @@ def confirm_reserved(outputs, cache, panels, selection):
     confirmation = confirm(outputs, cache, panels, selection["strength"])
     check_confirmation_setting(selection["strength"], confirmation, cases=panels["confirm"])
     if previous is None:
-        measured = dict(vibe=outputs.concept, particlegan=version("particlegan"), preset='unified_v17',
+        measured = dict(vibe=outputs.concept, particlegan=backend.version(), preset='unified_v17',
                         selection="raw", ema_decay=None,
                         teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)
     else:
@@ -434,7 +433,7 @@ def run(args):
     try:
         opts = dict(
             schema=STUDY_SCHEMA,
-            particlegan=version("particlegan"),
+            particlegan=backend.version(),
             preset='unified_v17',
             model=rt.identity,
             core=core,

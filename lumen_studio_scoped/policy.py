@@ -1,6 +1,6 @@
 """Explicit opt-in fresh-components policy for current Anima training.
 
-Use the admitted public ParticleGAN initializer.
+Use HyperGAN's verified initializer and keep the product's parameter roles here.
 Only down matrices receive host-scale QR; declared banks receive R2Normal.
 Every other owned parameter is explicitly KEEP.  Original model modules,
 Parameter objects, forward methods and optimizer ownership remain untouched.
@@ -9,14 +9,13 @@ this helper cannot detect arbitrary earlier load_state_dict calls.
 """
 from dataclasses import dataclass
 import hashlib
-from importlib import metadata
 import json
 import math
 from pathlib import Path
 
 import torch
 from torch import nn
-from particlegan import init as pg_init
+from hypergan import backend
 from lumen_studio.core_source import PG_VERSION
 
 INIT_SHA256 = "251dd041951c579a82bcaa5f8c83ba1e465e89abb99a939a153f753c314dddfc"
@@ -32,20 +31,6 @@ class Construction:
     options_sha256: str
     restored_from: str | None = None
     completed_steps: int = 0
-
-
-class _DeclaredOwnedParameters(nn.Module):
-    """Private declarations only; host classes/global host declarations stay exact."""
-    def __init__(self, rows):
-        super().__init__()
-        self.specs = {}
-        for index, row in enumerate(rows):
-            name = f"p{index}"
-            self.register_parameter(name, row["parameter"])
-            self.specs[name] = row["distribution"]
-
-
-pg_init.register(_DeclaredOwnedParameters, lambda module: module.specs)
 
 
 def canonical(value):
@@ -101,13 +86,13 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
             if id(parameter) in by_id:
                 raise ValueError("aliased component parameter ownership")
             row = dict(parameter=parameter, name=prefix + "." + name,
-                       distribution=pg_init.KEEP, role="constructor-law-KEEP")
+                       distribution="keep", role="constructor-law-KEEP")
             rows.append(row)
             by_id[id(parameter)] = row
     if (type(particles) is not nn.Parameter or tuple(particles.shape) != (adapter.architecture["particles"], 4)
             or adapter.particles is not particles or id(particles) not in by_id):
         raise ValueError("the existing actual adapter bank Parameter is required")
-    by_id[id(particles)].update(distribution=pg_init.R2Normal(0., 1.), role="declared-bank-R2")
+    by_id[id(particles)].update(distribution=("r2_normal", 0., 1.), role="declared-bank-R2")
     if not list(adapter.branches):
         raise ValueError("empty adapter cannot receive a receipt")
     for branch in adapter.branches:
@@ -115,8 +100,8 @@ def policies(product, adapter, critic, *, particles=None, iris_profile=None):
         if id(down) not in by_id or id(up) not in by_id or not bool(torch.all(up == 0)):
             raise ValueError("original owned down and protected zero-UP required")
         bound = 1 / math.sqrt(branch.down.in_features)  # original a=sqrt(5) host law
-        by_id[id(down)].update(distribution=pg_init.Uniform(-bound, bound), role="declared-host-scale-down-QR")
-        by_id[id(up)].update(distribution=pg_init.KEEP, role="protected-zero-UP")
+        by_id[id(down)].update(distribution=("uniform", -bound, bound), role="declared-host-scale-down-QR")
+        by_id[id(up)].update(distribution="keep", role="protected-zero-UP")
     for row in rows:
         p = row["parameter"]
         if (type(p) is not nn.Parameter or p.grad is not None or not p.is_contiguous()
@@ -140,29 +125,30 @@ def initialize(product, adapter, critic, *, construction, options, seed, source_
             or not isinstance(source_identity, dict) or not source_identity):
         raise ValueError("truthful fresh construction before optimizers required; resume/inference never initialize")
     # The released initializer bytes match the original policy's source.
-    if metadata.version("particlegan") != PG_VERSION or source_record(pg_init.__file__)["sha256"] != INIT_SHA256:
+    initializer = backend.initializer_source()
+    if backend.version() != PG_VERSION or initializer["sha256"] != INIT_SHA256:
         raise ValueError("admitted ParticleGAN release and initializer source required")
     rows = policies(product, adapter, critic, particles=particles, iris_profile=iris_profile)
     policy = POLICIES[product]
     before = [tensor_sha(row["parameter"]) for row in rows]
     ids = [id(row["parameter"]) for row in rows]
-    holder = _DeclaredOwnedParameters(rows)
-    seeds = {f"p{i}": parameter_seed(policy, seed, row["name"]) for i, row in enumerate(rows)}
-    # Strict complete private declarations; no patch to host/global layer declarations.
-    pg_init.deterministic_orthogonal_(holder, strict=True, parameter_seeds=seeds)
+    parameters = {row["name"]: row["parameter"] for row in rows}
+    distributions = {row["name"]: row["distribution"] for row in rows}
+    seeds = {name: parameter_seed(policy, seed, name) for name in parameters}
+    declarations = backend.initialize(parameters, distributions, seeds)
     if ids != [id(row["parameter"]) for row in rows]:
         raise RuntimeError("initializer replaced an owned Parameter")
     detail = []
     for i, row in enumerate(rows):
         after = tensor_sha(row["parameter"])
-        if row["distribution"] is pg_init.KEEP and before[i] != after:
+        if row["distribution"] == "keep" and before[i] != after:
             raise RuntimeError("explicit constructor/zero-UP KEEP changed")
         detail.append(dict(name=row["name"], role=row["role"], shape=list(row["parameter"].shape),
-            dtype=str(row["parameter"].dtype), seed=seeds[f"p{i}"],
-            distribution=repr(row["distribution"]), before_sha256=before[i], after_sha256=after))
+            dtype=str(row["parameter"].dtype), seed=seeds[row["name"]],
+            distribution=declarations[row["name"]], before_sha256=before[i], after_sha256=after))
     receipt = dict(schema=SCHEMA, policy=policy, product=product, cohort_id=construction.cohort_id,
         completed_steps=0, restored_from=None, seed=seed, source_identity=source_identity,
-        initializer=source_record(pg_init.__file__), helper=source_record(__file__),
+        initializer=initializer, helper=source_record(__file__),
         parameter_identity_preserved=True, parameter_policies=detail, selection="raw", ema_decay=None)
     digest = hashlib.sha256(canonical(receipt).encode()).hexdigest()
     for row in rows: setattr(row["parameter"], MARKER, digest)

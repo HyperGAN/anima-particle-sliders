@@ -1,26 +1,53 @@
 """Admit the pinned training sources before construction or attachment."""
 import hashlib
-from importlib.metadata import distribution, version
+from importlib.metadata import distribution
 import json
 from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
-COMMIT = 'd19d573645001a4bdffebe933d79911319965d21'
+COMMIT = '3139586d084cc118b0604f1a6b576197cfd33917'
 PG_VERSION = '0.17.0'
 PG_SOURCE_PROFILE = 'release-0.17.0'
 PG_SOURCE_CLOSURE = 'e84664042fecffafa52ce64cf0bda312f3ddcb6acd4dd9728c24a9101e38520b'
 
 
-def _verify_namespace(dist, module, namespaces, expected):
+def _source_files(dist, module, namespaces):
     root = Path(dist.locate_file('')).resolve()
-    if Path(module.__file__).resolve() != root / namespaces[0] / '__init__.py':
+    if Path(module.__file__).resolve() != root / module.__name__ / '__init__.py':
         raise ValueError('Training module is shadowed: ' + module.__name__)
-    files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-             for ns in namespaces for p in (root / ns).rglob('*')
-             if p.is_file() and '__pycache__' not in p.parts}
+    files = {}
+    for namespace in namespaces:
+        package = root / namespace
+        if package.is_symlink() or not package.is_dir():
+            raise ValueError('Anima source closure requires real package directories')
+        for path in package.rglob('*'):
+            if '__pycache__' in path.parts:
+                continue
+            if path.is_symlink():
+                raise ValueError('Anima source closure rejects symlinks')
+            if path.is_file():
+                files[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return files
+
+
+def _verify_hypergan(receipt):
+    import hypergan
+    from hypergan import backend
+
+    runtime = distribution('hypergan')
+    origin = json.loads(runtime.read_text('direct_url.json') or '{}')
+    if (origin.get('url') != 'https://github.com/HyperGAN/HyperGAN.git'
+            or origin.get('vcs_info', {}).get('commit_id') != receipt['hypergan_commit']
+            or origin.get('subdirectory') is not None):
+        raise ValueError('Anima requires the pinned HyperGAN training build')
+    files = _source_files(runtime, hypergan, ['hypergan'])
+    # The build stamp varies by wheel builder. Verify the Git revision above
+    # and hash all the installed code and data independently of that stamp.
+    files.pop('hypergan/_build_provenance.json', None)
     encoded = json.dumps(files, sort_keys=True, separators=(',', ':')).encode()
-    if hashlib.sha256(encoded).hexdigest() != expected:
-        raise ValueError('Training source closure differs for ' + module.__name__)
+    if hashlib.sha256(encoded).hexdigest() != receipt['hypergan_sha256']:
+        raise ValueError('Anima HyperGAN source closure differs')
+    backend.verify_source(version=PG_VERSION, sha256=PG_SOURCE_CLOSURE)
 
 
 def verify_comparison_core():
@@ -36,8 +63,7 @@ def verify_joint_core():
 
 
 def verify_core():
-    """Check both published distributions and return the bound core receipt hash."""
-    import particlegan
+    """Check the product core and HyperGAN training build before opening a fit."""
     import particle_sliders
     from particle_sliders import engine
     receipt = json.loads(LOCK.read_text())
@@ -47,7 +73,7 @@ def verify_core():
         raise ValueError(f'Anima ParticleGAN {PG_VERSION} source receipt contradicts this cohort')
     core = distribution('particle-sliders-core')
     origin = json.loads(core.read_text('direct_url.json') or '{}')
-    if (core.version != receipt['version'] or version('particlegan') != PG_VERSION
+    if (core.version != receipt['version']
             or (engine.PG_VERSION, engine.PG_SOURCE_PROFILE) != (PG_VERSION, PG_SOURCE_PROFILE)
             or receipt.get('namespaces') != ['concept_slider_core', 'particle_sliders']
             or (receipt.get('pg_source_commit'), receipt.get('pg_wheel_sha256')) != (
@@ -56,22 +82,7 @@ def verify_core():
             or origin.get('vcs_info', {}).get('commit_id') != COMMIT
             or origin.get('subdirectory') != 'packages/particle-sliders-core'):
         raise ValueError(f'Anima requires core {COMMIT} and ParticleGAN {PG_VERSION}')
-    root = Path(core.locate_file('')).resolve()
-    if Path(particle_sliders.__file__).resolve() != root / 'particle_sliders/__init__.py':
-        raise ValueError('Anima shared-core import is shadowed')
-    actual = {}
-    for namespace in receipt['namespaces']:
-        package = root / namespace
-        if package.is_symlink() or not package.is_dir():
-            raise ValueError('Anima core source closure requires real package directories')
-        for path in package.rglob('*'):
-            if '__pycache__' in path.parts:
-                continue
-            if path.is_symlink():
-                raise ValueError('Anima core source closure rejects symlinks')
-            if path.is_file():
-                actual[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
-    if actual != receipt['source_sha256']:
+    if _source_files(core, particle_sliders, receipt['namespaces']) != receipt['source_sha256']:
         raise ValueError('Anima recursive core source/data closure differs')
-    _verify_namespace(distribution('particlegan'), particlegan, ('particlegan',), PG_SOURCE_CLOSURE)
+    _verify_hypergan(receipt)
     return hashlib.sha256(LOCK.read_bytes()).hexdigest()

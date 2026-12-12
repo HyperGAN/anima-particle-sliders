@@ -41,10 +41,32 @@ def same_portable_model(recorded, current):
         recorded.get(key) == current.get(key) for key in _PORTABLE_KEYS)
 
 
+def before_hypergan(current):
+    """Map the exact new renderer to its verified predecessor for RAW inference only."""
+    if (not isinstance(current, dict) or current.get("identity_schema") != "portable-model-v1"
+            or not isinstance(current.get("model"), str) or not current.get("sha256")):
+        return None
+    replay = json.loads((ROOT / "configs/anima/hypergan-replay.json").read_text())
+    if current.get("environment_sha256") != replay["current_environment"]:
+        return None
+    model = replay["models"].get(current.get("model"))
+    if model and current.get("runtime_sha256") == model["current_runtime"]:
+        return dict(current, environment_sha256=replay["recorded_environment"],
+                    runtime_sha256=model["recorded_runtime"])
+    return None
+
+
 def checkpoint_identity_accepted(recorded, current):
     """Verify an exported slider for inference; training resume and caches use their own identities."""
     if recorded == current:
         return True
+    previous = before_hypergan(current)
+    if previous is not None:
+        # The earlier release's portable trainer update still applies to this
+        # exact renderer. It never transfers FULL or cache ownership.
+        if recorded == previous:
+            return True
+        current = previous
     if isinstance(current, dict) and any(
         current.get("environment_sha256") == new and recorded == dict(current, environment_sha256=old)
         for old, new in _PORTABLE_TRAINER_UPDATES
