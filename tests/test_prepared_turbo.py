@@ -13,6 +13,7 @@ def conversion(tmp_path, monkeypatch):
     config = tmp_path / "configs/anima"
     config.mkdir(parents=True)
     (config / "requirements.lock").write_bytes(b"current")
+    atomic_json(config / "hypergan-replay.json", {"prior_environments": {"previous": "previous-core"}})
     monkeypatch.setattr(prepare, "ROOT", tmp_path)
     root = tmp_path / "local"
     root.mkdir()
@@ -41,12 +42,13 @@ def conversion(tmp_path, monkeypatch):
     return root, lock
 
 
-@pytest.mark.parametrize("fresh", [True, False])
-def test_verifies_relocated_conversion_and_retains_local_stamp(conversion, fresh):
+@pytest.mark.parametrize("stamp", ["current", "original", "previous"])
+def test_verifies_relocated_conversion_and_retains_local_stamp(conversion, stamp):
     root, lock = conversion
-    if fresh:
-        lock["environment_sha256"] = file_hash(root.parent / "configs/anima/requirements.lock")
-        atomic_json(root / "anima-lock.json", lock)
+    if stamp == "current":
+        stamp = file_hash(root.parent / "configs/anima/requirements.lock")
+    lock["environment_sha256"] = stamp
+    atomic_json(root / "anima-lock.json", lock)
     assert prepare.verify_prepared_turbo(root) == lock
 
 

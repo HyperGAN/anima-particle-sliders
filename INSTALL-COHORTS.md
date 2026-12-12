@@ -1,8 +1,8 @@
 # Anima installation cohorts
 
-The native-field, joint and Cycle 28 profiles use the pinned `hypergan[train]`
-build. Fresh games use ParticleGAN 0.18.0 Unified v20. The runtime lock
-selects HNDL 0.18.1. Use the [earlier checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/edd773030640205522bba7084bafa71dee1e3576)
+The native-field, joint and Cycle 28 profiles use [HyperGAN ea6e227f](https://github.com/HyperGAN/HyperGAN/commit/ea6e227fbe63b26b0129390d2589ea6ab1316ee7).
+Its `train` extra selects ParticleGAN 0.18.0 Unified v20. The runtime lock
+selects HNDL 0.18.1 and FoldliteDB 0.6.0. Use the [earlier checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/edd773030640205522bba7084bafa71dee1e3576)
 and its separate `hypergan[joint2]` environment for 0.17.0 Unified v17 runs. GPU workers running phrase
 training install the `vibe` extra with `configs/anima/requirements-vibe.lock`
 (PyTorch cu126 wheel index). The independent HNDL candidate pins HNDL 0.10.0.
@@ -43,8 +43,17 @@ an optimizer.
 
 Studio rack inference also admits the portable Anima Turbo RAW identities with
 matching projections in the [joint2 replay receipt](configs/anima/rack-inference-joint2.json).
-The [HyperGAN transition](configs/anima/hypergan-replay.json) covers forward
-RAW inference from the original Joint2 environment on identical model weights.
-It preserves the underlying format-specific rack checks. The CPU comparison
-used synthetic nonzero adapter weights, without running the pretrained model.
-The source-bound FULL and scoped RAW loaders use the recorded training checkout.
+The [HyperGAN replay receipt](configs/anima/hypergan-replay.json) covers forward
+RAW inference from the original Joint2 environment and the two previous
+HyperGAN training locks on identical model weights. Each format retains its
+rack checks. We compared synthetic nonzero Joint2, dperpos and routed adapters
+from [the 0.17 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/132feca95cb57ca365eb186ccccfb4205fd3936c)
+and [the 0.18 checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/813997cfcd13c240b384e4139856000146cba8e5).
+All 12 CPU mixer outputs matched exactly for the Turbo and non-Turbo identities
+on a small test transformer. This check covers adapters only.
+
+Prepared Turbo v1.1 weights can keep their original conversion receipt from
+either previous HyperGAN lock. Preflight still verifies the pinned manifest,
+tokenizers and all model files. Training records the active environment.
+Use the recorded training checkout and lock for FULL resume, scoped RAW
+loading and teacher cache reuse.
