@@ -692,7 +692,8 @@ def training_targets(root):
     return directory, SCENE_METHOD
 
 
-def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None):
+def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None,
+        fit_context=None):
     teaching_scenes, pairs = teaching_budget()
     if (teaching_scenes is not None or pairs is not None) and (architecture or panels is not None):
         raise ValueError("Custom teaching counts require an ordinary written-scene run")
@@ -830,9 +831,12 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 return
             # The constant gain that reproduces the taught edit. Guided targets are taught at CFG times the raw edit.
             unit = 1 / (edit_scale or 1)
-            rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
-                                    **(dict(architecture=architecture) if architecture else {}),
-                                    **({} if unit == 1 else {"unit": unit}))
+            # Time the same boundary for native and federated runs, including
+            # previews and worker startup but excluding the final strength search.
+            with fit_context if fit_context is not None else nullcontext():
+                rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
+                                        **(dict(architecture=architecture) if architecture else {}),
+                                        **({} if unit == 1 else {"unit": unit}))
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
                                        **({} if unit == 1 else {"unit": unit}))
