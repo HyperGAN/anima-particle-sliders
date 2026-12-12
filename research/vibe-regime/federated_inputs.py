@@ -19,6 +19,7 @@ from lumen_studio.federated import verify_native_raw
 from lumen_studio.joint_critic import JOINT2, JOINT_SIGMA
 from lumen_studio.model_profiles import TURBO, TURBO_MODEL
 from lumen_studio.paired_profile import DEFAULT_FORMULATION
+from lumen_studio.provenance import checkpoint_identity_accepted
 from lumen_studio.study import scene_questions
 from lumen_studio.study.boss_targets import BLENDED_SCENE_METHOD, SCENE_METHOD, add_boss_scenes
 from lumen_studio_scoped.training import source_identity
@@ -38,23 +39,45 @@ def _require(ok, message):
         raise ValueError(message)
 
 
-def _image(ref, prompt, seed, model):
+def _public_fields(pairs):
+    """Only ordinary study inputs may pass through to a new arm."""
+    data = dict(pairs)
+    _require(len(data) == len(pairs), "Duplicate study input field")
+    private = {"authorization", "password", "secret", "api_key", "apikey", "access_token",
+               "token", "training_provider"}
+    _require(not private.intersection(k.lower().replace("-", "_") for k in data),
+             "Unexpected private settings in training inputs")
+    return data
+
+
+def _image(ref, prompt, seed, model, *, teacher=False):
     path = Path(ref["path"])
     _require(path.is_absolute() and path.is_file() and file_hash(path) == ref["sha256"],
              "Missing or changed teacher or OFF image")
     record = dict(path=str(path), bytes=path.stat().st_size, sha256=ref["sha256"])
-    identity = dict(prompt=prompt, seed=seed, runtime=model, size=512, sampler=TURBO.label,
+    render = _read(path.with_name("render.json"))
+    # A native refit can keep images from a compatible archived renderer.
+    # Its targets and every evaluation case must still be current.
+    recorded = render["identity"]["runtime"]
+    if teacher:
+        _require(recorded["sha256"] == model["sha256"] and checkpoint_identity_accepted(recorded, model),
+                 "Teacher image belongs to a different model")
+    identity = dict(prompt=prompt, seed=seed, runtime=recorded if teacher else model, size=512, sampler=TURBO.label,
                     raw=None, variation=None, gains=None)
-    _require(_read(path.with_name("render.json")) == dict(identity=identity, image=record)
+    _require(render == dict(identity=identity, image=record)
              and ref in (record, dict(path=record["path"], sha256=record["sha256"])),
              "Image differs from the saved Turbo prompt, seed or runtime")
+    return digest(render)
 
 
 def _panels(source, result, spec, model, questions, provider, kept):
     """Resolve the exact reservation for the published RAW and strength."""
     root = source / "verification" / str(result["updates"])
     panels = {}
-    occupied = {row["id"] for group in ("teaching", "watched") for row in spec[group]} | set(kept)
+    occupied = {row["id"] for row in spec["teaching"]} | set(kept)
+    for row in spec["watched"]:
+        _require(row["id"] not in occupied, "Panels must be disjoint")
+        occupied.add(row["id"])
     seen = {row[side + "_image"]["sha256"] for row in kept.values() for side in ("neutral", "positive")}
     for group in PANELS:
         scenes = spec[group]
@@ -100,6 +123,7 @@ def _targets(directory, model, spec, teachers):
              and teachers["selection"]["limit"] == len(kept)
              and [shard["row"] for shard in shards] == list(kept),
              "Teacher selection or row order differs from the target cache")
+    renders = []
     for shard in shards:
         name = shard["row"]
         pair = kept[name]
@@ -109,7 +133,7 @@ def _targets(directory, model, spec, teachers):
                  and shard["count"] == 2 * TURBO.steps and not (directory / shard["path"]).is_symlink(),
                  "Invalid target shard name, seed or row count")
         for side in ("neutral", "positive"):
-            _image(pair[f"{side}_image"], pair[side], seed, model)
+            renders.append(_image(pair[f"{side}_image"], pair[side], seed, model, teacher=True))
     fingerprint = digest(identity)
     _require(index["input_fingerprint"] == fingerprint
              and index["fingerprint"] == digest(dict(input=fingerprint, shards=shards)),
@@ -117,23 +141,33 @@ def _targets(directory, model, spec, teachers):
     # Reuse the native existing-cache admission. This reconstructs the exact
     # scene and teacher identity and verifies each shard through TargetCache.
     method = identity["field_recipe"]["method"]
-    _require(method in (SCENE_METHOD, BLENDED_SCENE_METHOD), "Expected whole-scene targets")
+    _require(method in (SCENE_METHOD, BLENDED_SCENE_METHOD), REGENERATE)
     variation = "vibe-" + digest(dict(vibe=spec["vibe"], kept=sorted(kept)))[:16]
     cache = add_boss_scenes(SimpleNamespace(identity=model, sampling=TURBO), None, directory,
                             kept, variation=variation, whole_scene=True, scene_method=method)
     _require(cache.index == index, "Target index changed during admission")
     for i, shard in enumerate(shards):
-        row = cache[i * shard["count"]]
+        start = i * shard["count"]
+        row = cache[start]
         pair = kept[shard["row"]]
+        selection = {side: dict(output=dict(pair[f"{side}_image"], prompt=pair[side], seed=pair["seed"]))
+                     for side in ("neutral", "positive")}
         _require(row["seed"] == pair["seed"] and row["row"]["id"] == shard["row"]
+                 and row["row"]["selection"] == selection
                  and all(row["row"][side] == pair[side] for side in ("neutral", "positive")),
                  "Target shard contains a different teacher")
-    return index
+        for j in range(shard["count"]):
+            entry = cache[start + j]
+            _require(entry["position"] == j % TURBO.steps
+                     and entry["trajectory"] == ("neutral", "positive")[j // TURBO.steps],
+                     "Target denoising trajectory changed")
+    return index, digest(renders)
 
 
 def _fit(training, source, model, result, budget, index):
     rates, updates, horizon = budget["rates"], budget["updates"], budget["horizon"]
-    _require(type(updates) is int and type(horizon) is int and 1 <= updates <= horizon
+    _require(set(budget) == {"rates", "updates", "horizon"}
+             and type(updates) is int and type(horizon) is int and 1 <= updates <= horizon
              and updates == result["step"] == result["updates"] and rates == result["rates"]
              and set(rates) == {"g", "d", "particle"}
              and all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in rates.values()),
@@ -155,7 +189,8 @@ def _fit(training, source, model, result, budget, index):
                     variation=index["identity"]["variation"],
                     learning_rates=dict(lr=rates["g"], d_lr_mult=rates["d"] / rates["g"],
                                         prior_lr_mult=rates["particle"] / rates["g"]))
-    _require(native["completed_steps"] == updates and native["cache_fingerprint"] == index["fingerprint"]
+    _require(native["completed_steps"] == native["inherited_steps"] == updates
+             and _read(path.with_suffix(".scoped.json"))["cache_identity"]["index"] == index
              and native["sources"] == source_identity(JOINT2) and type(options["seed"]) is int
              and all(options[key] == value for key, value in expected.items()),
              "Native source, seed, cache, recipe, rates or schedule horizon differs")
@@ -177,8 +212,9 @@ def _capture(source, model):
         "spec.json", "teachers.json", "training-model.json", "decision-provider.json", "scene-questions.json")}
     for name in ("training-formulation.json", choice):
         documents[name] = (training / name).read_bytes()
-    inputs = {name: json.loads(raw) for name, raw in documents.items()}
-    _require(model["model"] == TURBO_MODEL and model["identity_schema"] == "portable-model-v1"
+    inputs = {name: json.loads(raw, object_pairs_hook=_public_fields) for name, raw in documents.items()}
+    _require(set(model) == {"model", "identity_schema", "sha256", "runtime_sha256", "environment_sha256"}
+             and model["model"] == TURBO_MODEL and model["identity_schema"] == "portable-model-v1"
              and all(re.fullmatch("[0-9a-f]{64}", model[key])
                      for key in ("sha256", "runtime_sha256", "environment_sha256"))
              and inputs["training-model.json"] == model, REGENERATE)
@@ -192,7 +228,7 @@ def _capture(source, model):
              and result["teachers"] == len(teachers["kept"]) and questions == scene_questions.build(vibe),
              "Phrase, teacher count or scoring questions changed")
     targets = training / "targets"
-    index = _targets(targets, model, spec, teachers)
+    index, teacher_renders = _targets(targets, model, spec, teachers)
     fit = _fit(training, source, model, result, inputs[choice], index)
     panels = _panels(source, result, spec, model, questions, provider, teachers["kept"])
     files = {name: hashlib.sha256(data).hexdigest() for name, data in documents.items()}
@@ -200,7 +236,7 @@ def _capture(source, model):
     manifest = dict(schema=SCHEMA, source=str(source), model=model, provider=provider, vibe=vibe,
                     formulation=DEFAULT_FORMULATION, fingerprint=index["fingerprint"],
                     manifest_sha256=index["identity"]["manifest_sha256"], panels_sha256=digest(panels),
-                    files=files, result=digest(result), **fit)
+                    files=files, teacher_renders_sha256=teacher_renders, result=digest(result), **fit)
     return dict(manifest, digest=digest(manifest)), panels, documents, targets.resolve()
 
 
@@ -221,8 +257,9 @@ def _verified(directory, model):
     checksum = saved.pop("digest")
     _require(saved["schema"] == SCHEMA and checksum == digest(saved), "Frozen manifest checksum differs")
     snapshot = _capture(Path(saved["source"]), model)
-    manifest, panels, _, _ = snapshot
-    _require(checksum == manifest["digest"] and _read(directory / "comparison-panels.json") == panels,
+    manifest = snapshot[0]
+    _require(checksum == manifest["digest"]
+             and digest(_read(directory / "comparison-panels.json")) == manifest["panels_sha256"],
              "Frozen study inputs have changed")
     return snapshot
 
@@ -248,13 +285,15 @@ def bind(directory: Path, root: Path, model_identity: dict) -> dict:
     """Bind a fresh ordinary study, returning the OFF cases for regime.run(panels=...)."""
     _, panels, documents, targets = _verified(directory, model_identity)
     reserved = set(documents) | {"rates", "targets", "matched-scene-v2", "images", "readings", "verification",
+                                 "provider-readings", "fit-time.json", "training-formulation.lock",
                                  "slider", "slider-generations", "result.json", "pending-slider.json",
                                  "search-scenes.json", "data-config.json", "comparison.json"}
     _require(not root.is_symlink() and root.is_dir()
              and all(p.name not in reserved and not p.name.startswith("regime-rates-") for p in root.iterdir()),
              "A fresh comparison arm without training state is required")
     for name, data in documents.items():
-        with (root / name).open("xb") as stream:
+        fd = os.open(root / name, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "wb") as stream:
             stream.write(data)
     (root / "targets").symlink_to(targets, target_is_directory=True)
     return panels

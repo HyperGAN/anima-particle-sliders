@@ -220,3 +220,37 @@ def test_reject_escaping_shards_and_overlapping_panels(tmp_path):
     with pytest.raises(ValueError, match="disjoint"):
         inputs.prepare(source, directory, model)
     assert not directory.exists()
+
+
+def test_current_refit_can_use_compatible_old_teacher_images_only(tmp_path):
+    from lumen_studio.provenance import before_hypergan
+
+    replay = read(Path(__file__).parents[1] / "configs/anima/hypergan-replay.json")
+    model = dict(model=TURBO_MODEL, identity_schema="portable-model-v1", sha256="a" * 64,
+                 environment_sha256=replay["current_environment"],
+                 runtime_sha256=replay["models"][TURBO_MODEL]["current_runtime"])
+    source, directory = tmp_path / "done", tmp_path / "inputs"
+    completed_study(source, runtime=SimpleNamespace(identity=model))
+    archived = before_hypergan(model)
+
+    def change_image_runtime(ref):
+        path = Path(ref["path"]).with_name("render.json")
+        saved = read(path)
+        saved["identity"]["runtime"] = archived
+        atomic_json(path, saved)
+
+    change_image_runtime(read(source / "teachers.json")["kept"]["teaching"]["positive_image"])
+    assert inputs.prepare(source, directory, model) == inputs.verify(directory, model)
+    change_image_runtime(read(source / "search-scenes.json")["search"]["off"])
+    with pytest.raises(ValueError, match="runtime"):
+        inputs.verify(directory, model)
+
+
+def test_private_settings_cannot_leak_into_bound_arm(tmp_path):
+    source, directory = tmp_path / "done", tmp_path / "inputs"
+    model = completed_study(source)
+    path = source / "spec.json"
+    atomic_json(path, dict(read(path), prompt_writer={"api_key": "not-for-training"}))
+    with pytest.raises(ValueError, match="private settings"):
+        inputs.prepare(source, directory, model)
+    assert not directory.exists()
