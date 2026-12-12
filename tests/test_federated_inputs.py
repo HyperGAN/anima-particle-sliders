@@ -27,6 +27,58 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def _image(root, model, prompt, seed, *, result=None):
+    identity = dict(prompt=prompt, seed=seed, runtime=model, size=512, sampler=TURBO.label,
+                    raw=None, variation=None, gains=None)
+    if result:
+        identity.update(raw=result["raw"]["sha256"], variation=f"regime-{result['updates']}",
+                        gains=[result["alpha"]] * TURBO.steps)
+    path = root / "images" / digest(identity) / "image.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (8, 8), color="#" + digest(identity)[:6]).save(path)
+    record = asdict(file_pin(path))
+    atomic_json(path.with_name("render.json"), dict(identity=identity, image=record))
+    return record
+
+
+def measured_panels(root, result, panels, *, score=.8):
+    """Add synthetic searched samples, reservations and matched-panel receipts to a test arm."""
+    model = read(root / "training-model.json")
+    spec = read(root / "spec.json")
+    folder = root / "verification" / str(result["updates"])
+    for group in inputs.PANELS:
+        cases = {scene["id"]: panels[scene["id"]] for scene in spec[group]}
+        off = {key: case["off"] for key, case in cases.items()}
+        on = {key: _image(root, model, case["prompt"], case["seed"], result=result)
+              for key, case in cases.items()}
+        if group == "search":
+            atomic_json(root / "search-scenes.json", cases)
+            result["samples"] = dict(off=off, on=on)
+            continue
+        binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=spec[group],
+                              raw=result["raw"]["sha256"], runtime=model, alpha=result["alpha"],
+                              questions=read(root / "scene-questions.json"),
+                              provider=read(root / "decision-provider.json")))
+        atomic_json(folder / "cases" / group / f"{binding}.json",
+                    dict(binding=binding, cases=cases, cases_sha256=digest(cases)))
+        rows = {}
+        for key, case in cases.items():
+            baseline = case["baseline"]
+            rows[key] = dict(case=score, on=on[key], original=baseline["effect"], off_broken=baseline["broken"],
+                             baseline_structure=baseline["structure"], candidate_structure="pass")
+        measured = dict(off=off, status="pass", score=score, working=len(cases), rows=rows)
+        result[group] = measured
+        receipt = dict(**measured, binding=binding, alpha=result["alpha"], raw=result["raw"],
+                       measurement_sha256=digest(measured))
+        atomic_json(folder / "panels" / group / f"{binding}.json", receipt)
+        atomic_json(folder / f"{group}.json", receipt)
+    identity = dict(raw=result["raw"]["sha256"], sampler=asdict(TURBO), unit=1.,
+                    scenes={k: spec[k] for k in inputs.PANELS})
+    selection = dict(alpha=result["alpha"], groups=["confirmation", "ranking"], **result["samples"])
+    atomic_json(folder / "selection" / f"{digest(identity)}.json",
+                dict(identity=identity, selection=selection, selection_sha256=digest(selection)))
+
+
 def completed_study(source: Path, *, nested=False, runtime=None):
     """Create a miniature completed study with an actual serialized target cache."""
     source.mkdir(mode=0o700)
@@ -48,18 +100,8 @@ def completed_study(source: Path, *, nested=False, runtime=None):
     atomic_json(source / "studio-request.json", {"api_key": "do-not-copy"})
     atomic_json(training / "training-formulation.json", dict(schema=1, formulation=DEFAULT_FORMULATION))
 
-    def image(prompt, seed):
-        identity = dict(prompt=prompt, seed=seed, runtime=model, size=512, sampler=TURBO.label,
-                        raw=None, variation=None, gains=None)
-        path = source / "images" / digest(identity) / "image.png"
-        path.parent.mkdir(parents=True)
-        Image.new("RGB", (8, 8), color=(seed, len(prompt), 1)).save(path)
-        record = asdict(file_pin(path))
-        atomic_json(path.with_name("render.json"), dict(identity=identity, image=record))
-        return record
-
     def teacher_image(prompt):
-        ref = image(prompt, 1)
+        ref = _image(source, model, prompt, 1)
         return dict(path=ref["path"], sha256=ref["sha256"])
 
     kept = dict(teaching=dict(seed=1, neutral="scene 1", positive="evening!", framing="full",
@@ -103,24 +145,13 @@ def completed_study(source: Path, *, nested=False, runtime=None):
     arm = training / "rates" / digest(rates)[:20]
     for name in ("cursor.json", "updates/000001.json"):
         atomic_json(arm / name, dict(step=1, rates=rates, raw=raw))
+    panels = {}
     for group in groups[2:]:
         scene, = spec[group]
-        off = image(scene["neutral"], scene["seed"])
-        cases = {scene["id"]: dict(prompt=scene["neutral"], seed=scene["seed"], framing="full",
-                                   off=off, baseline=dict(effect=.1, broken=0., structure="pass"))}
-        if group == "search":
-            atomic_json(source / "search-scenes.json", cases)
-            result["samples"] = dict(off={group: off})
-            continue
-        binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=spec[group],
-                              raw=raw["sha256"], runtime=model, alpha=1., questions=questions, provider=provider))
-        root = source / "verification/1"
-        atomic_json(root / "cases" / group / f"{binding}.json",
-                    dict(binding=binding, cases=cases, cases_sha256=digest(cases)))
-        measured = dict(off={group: off}, status="pass", score=.8, working=1)
-        result[group] = measured
-        atomic_json(root / f"{group}.json", dict(**measured, binding=binding, alpha=1., raw=raw,
-                                                 measurement_sha256=digest(measured)))
+        off = _image(source, model, scene["neutral"], scene["seed"])
+        panels[scene["id"]] = dict(prompt=scene["neutral"], seed=scene["seed"], framing="full",
+                                    off=off, baseline=dict(effect=.1, broken=0., structure="pass"))
+    measured_panels(source, result, panels)
     atomic_json(source / "result.json", result)
     return model
 
@@ -254,3 +285,107 @@ def test_private_settings_cannot_leak_into_bound_arm(tmp_path):
     with pytest.raises(ValueError, match="private settings"):
         inputs.prepare(source, directory, model)
     assert not directory.exists()
+
+
+@pytest.mark.parametrize("damage", [
+    "latest", "bound", "missing", "selection", "search_on", "on", "prompt", "seed", "runtime",
+    "raw", "variation", "gains", "original", "off_broken", "baseline_structure", "missing_reading",
+])
+def test_both_capture_and_arm_validation_reject_changed_evidence(tmp_path, damage):
+    source = tmp_path / "done"
+    model = completed_study(source)
+    manifest = inputs.prepare(source, tmp_path / "frozen", model)
+    result = read(source / "result.json")
+    folder = source / "verification/1"
+    latest = folder / "ranking.json"
+    receipt = read(latest)
+    bound = folder / "panels/ranking" / f"{receipt['binding']}.json"
+    row = result["ranking"]["rows"]["ranking"]
+    if damage in ("latest", "bound"):
+        atomic_json(latest if damage == "latest" else bound, dict(receipt, measurement_sha256="0" * 64))
+    elif damage == "missing":
+        bound.unlink()
+    elif damage == "selection":
+        path = next((folder / "selection").glob("*.json"))
+        doc = read(path)
+        doc["selection"]["alpha"] = 1.5
+        atomic_json(path, dict(doc, selection_sha256=digest(doc["selection"])))
+    elif damage in ("search_on", "on"):
+        ref = row["on"] if damage == "on" else result["samples"]["on"]["search"]
+        Path(ref["path"]).write_bytes(b"altered")
+    elif damage in ("original", "off_broken", "baseline_structure", "missing_reading"):
+        # A consistent rewrite of all measurements still contradicts the frozen OFF case.
+        if damage == "missing_reading":
+            del row["original"]
+        else:
+            row[damage] = "fail" if damage == "baseline_structure" else .25
+        receipt.update(result["ranking"], measurement_sha256=digest(result["ranking"]))
+        atomic_json(bound, receipt)
+        atomic_json(latest, receipt)
+        atomic_json(source / "result.json", result)
+    else:
+        path = Path(row["on"]["path"]).with_name("render.json")
+        doc = read(path)
+        doc["identity"][damage] = {"prompt": "other", "seed": 77, "runtime": dict(model, sha256="d" * 64),
+                                   "raw": "c" * 64, "variation": "regime-2", "gains": [2.] * 10}[damage]
+        atomic_json(path, doc)
+    with pytest.raises(ValueError):
+        inputs.verified_panels(source, result, manifest)
+    with pytest.raises(ValueError):
+        inputs.prepare(source, tmp_path / "new", model)
+
+
+def test_row_order_is_bound_even_when_dictionary_hashes_match(tmp_path):
+    source = tmp_path / "done"
+    model = completed_study(source)
+    inputs.prepare(source, tmp_path / "first", model)
+    cases = read(tmp_path / "first/comparison-panels.json")
+    result = read(source / "result.json")
+    spec = read(source / "spec.json")
+    second = dict(id="ranking2", neutral="extra", seed=11, framing="full")
+    spec["ranking"].append(second)
+    atomic_json(source / "spec.json", spec)
+    cases["ranking2"] = dict(cases["ranking"], prompt="extra", seed=11, off=_image(source, model, "extra", 11))
+    measured_panels(source, result, cases)
+    atomic_json(source / "result.json", result)
+    manifest = inputs.prepare(source, tmp_path / "second", model)
+    folder = source / "verification/1"
+    receipt = read(folder / "ranking.json")
+    receipt["rows"] = dict(reversed(list(receipt["rows"].items())))
+    atomic_json(folder / "panels/ranking" / f"{receipt['binding']}.json", receipt)
+    with pytest.raises(ValueError, match="ranking"):
+        inputs.verified_panels(source, result, manifest)
+
+
+def test_partial_arm_checks_retained_rows_and_cannot_claim_pass(tmp_path):
+    source = tmp_path / "done"
+    model = completed_study(source)
+    manifest = inputs.prepare(source, tmp_path / "inputs", model)
+    result = read(source / "result.json")
+    result["confirmation"] = dict(status="unmeasured", error_type="RuntimeError")
+    with pytest.raises(ValueError, match="confirmation"):
+        inputs.verified_panels(source, result, manifest)
+    result["qualification"] = dict(status="unmeasured")
+    assert set(inputs.verified_panels(source, result, manifest)) == {"search", "ranking"}
+    Path(result["ranking"]["rows"]["ranking"]["on"]["path"]).unlink()
+    with pytest.raises(ValueError, match="image"):
+        inputs.verified_panels(source, result, manifest)
+
+
+def test_refuse_prior_search_work_or_an_incomplete_source(tmp_path):
+    source, directory, root = tmp_path / "done", tmp_path / "inputs", tmp_path / "arm"
+    model = completed_study(source)
+    inputs.prepare(source, directory, model)
+    (root / "search").mkdir(parents=True)
+    with pytest.raises(ValueError, match="fresh comparison"):
+        inputs.bind(directory, root, model)
+    arm = next((source / "rates").iterdir())
+    atomic_json(arm / "pending-update.json", {})
+    with pytest.raises(ValueError, match="pending update"):
+        inputs.verify(directory, model)
+    (arm / "pending-update.json").unlink()
+    cursor = dict(read(arm / "cursor.json"), federated={"events": []})
+    atomic_json(arm / "cursor.json", cursor)
+    atomic_json(arm / "updates/000001.json", cursor)
+    with pytest.raises(ValueError, match="completed native"):
+        inputs.prepare(source, tmp_path / "new", model)

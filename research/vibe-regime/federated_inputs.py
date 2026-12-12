@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+from dataclasses import asdict
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -31,7 +32,10 @@ PANELS = ("search", "confirmation", "ranking")
 
 
 def _read(path):
-    return json.loads(path.read_bytes())
+    try:
+        return json.loads(path.read_bytes())
+    except FileNotFoundError as exc:
+        raise ValueError(f"Missing native study evidence at {path}") from exc
 
 
 def _require(ok, message):
@@ -50,10 +54,10 @@ def _public_fields(pairs):
     return data
 
 
-def _image(ref, prompt, seed, model, *, teacher=False):
+def _image(ref, prompt, seed, model, *, teacher=False, result=None):
     path = Path(ref["path"])
     _require(path.is_absolute() and path.is_file() and file_hash(path) == ref["sha256"],
-             "Missing or changed teacher or OFF image")
+             "Missing or changed teacher or evaluation image")
     record = dict(path=str(path), bytes=path.stat().st_size, sha256=ref["sha256"])
     render = _read(path.with_name("render.json"))
     # A native refit can keep images from a compatible archived renderer.
@@ -64,16 +68,60 @@ def _image(ref, prompt, seed, model, *, teacher=False):
                  "Teacher image belongs to a different model")
     identity = dict(prompt=prompt, seed=seed, runtime=recorded if teacher else model, size=512, sampler=TURBO.label,
                     raw=None, variation=None, gains=None)
-    _require(render == dict(identity=identity, image=record)
-             and ref in (record, dict(path=record["path"], sha256=record["sha256"])),
+    if result is not None:
+        identity.update(raw=result["raw"]["sha256"], variation=f"regime-{result['updates']}",
+                        gains=[result["alpha"]] * TURBO.steps)
+    _require(digest(render) == digest(dict(identity=identity, image=record))
+             and (ref == record or teacher and ref == dict(path=record["path"], sha256=record["sha256"])),
              "Image differs from the saved Turbo prompt, seed or runtime")
     return digest(render)
 
 
-def _panels(source, result, spec, model, questions, provider, kept):
+def _measurement(root, group, result, binding, cases):
+    """Reconcile the published measurement with both native verification records."""
+    measured = result[group]
+    _require(measured["status"] in ("pass", "fail", "unmeasured")
+             and (result.get("qualification", {}).get("status") != "passed" or measured["status"] == "pass"),
+             f"Held-out {group} status disagrees with native qualification")
+    _require(list(measured["rows"]) == list(measured["off"]) == list(cases),
+             f"Held-out {group} row order differs from the reservation")
+    expected = digest(dict(measured, binding=binding, measurement_sha256=digest(measured),
+                           raw=result["raw"], alpha=result["alpha"]))
+    for path in (root / f"{group}.json", root / "panels" / group / f"{binding}.json"):
+        saved = _read(path)
+        _require(digest(saved) == expected and list(saved["rows"]) == list(saved["off"]) == list(cases),
+                 f"Held-out {group} measurement differs from its saved evidence")
+    on = {}
+    fields = dict(original="effect", off_broken="broken", baseline_structure="structure")
+    for name, row in measured["rows"].items():
+        baseline = cases[name]["baseline"]
+        _require("on" in row and all(row.get(key) == baseline[field] for key, field in fields.items()),
+                 f"Held-out {group} measurement differs from the OFF baseline")
+        on[name] = row["on"]
+    return on
+
+
+def _check_selection(root, result, spec):
+    """When strength was reserved, match the recorded search samples and gain."""
+    folder = root / "selection"
+    if folder.exists():
+        identity = dict(raw=result["raw"]["sha256"], sampler=asdict(TURBO),
+                        unit=result.get("strength_unit", 1.), scenes={key: spec[key] for key in PANELS})
+        saved = _read(folder / f"{digest(identity)}.json")
+        selection = saved["selection"]
+        _require(saved["identity"] == identity and saved["selection_sha256"] == digest(selection)
+                 and selection["alpha"] == result["alpha"]
+                 and all(selection[side] == result["samples"][side] for side in ("off", "on")),
+                 "Published strength or samples differ from the saved selection")
+
+
+def _panels(source, result, spec, model, questions, provider, kept, *, allow_partial=False):
     """Resolve the exact reservation for the published RAW and strength."""
     root = source / "verification" / str(result["updates"])
-    panels = {}
+    panels, pinned = {}, {}
+    _require(result.get("strength_mode") == "searched" and type(result["alpha"]) in (float, int)
+             and 0 < result["alpha"] < math.inf, "Expected a measured native strength")
+    _check_selection(root, result, spec)
     occupied = {row["id"] for row in spec["teaching"]} | set(kept)
     for row in spec["watched"]:
         _require(row["id"] not in occupied, "Panels must be disjoint")
@@ -83,8 +131,16 @@ def _panels(source, result, spec, model, questions, provider, kept):
         scenes = spec[group]
         if group == "search":
             cases = _read(source / "search-scenes.json")
-            off = result["samples"]["off"]
+            off, on = result["samples"]["off"], result["samples"]["on"]
         else:
+            # A judge outage before the panel was rendered leaves only an
+            # error status. Never accept such a group as evidence for a pass.
+            if allow_partial and (group not in result or (
+                    result[group].get("status") == "unmeasured"
+                    and set(result[group]) <= {"status", "error_type"})):
+                continue
+            _require(group in result and {"off", "rows", "status"} <= result[group].keys(),
+                     f"Expected retained {group} measurements")
             binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=scenes,
                                   raw=result["raw"]["sha256"], runtime=model, alpha=result["alpha"],
                                   questions=questions, provider=provider))
@@ -93,9 +149,12 @@ def _panels(source, result, spec, model, questions, provider, kept):
             _require(reservation == dict(binding=binding, cases=cases, cases_sha256=digest(cases)),
                      "Held-out OFF reservation differs from its receipt")
             off = result[group]["off"]
+            on = _measurement(root, group, result, binding, cases)
         _require(cases and list(cases) == [scene["id"] for scene in scenes]
+                 and set(on) == set(cases)
                  and off == {key: case["off"] for key, case in cases.items()},
                  "Held-out scenes differ from the published evaluation")
+        pinned[group] = digest(cases)
         for scene in scenes:
             name = scene["id"]
             case = cases[name]
@@ -110,8 +169,9 @@ def _panels(source, result, spec, model, questions, provider, kept):
                      and baseline["structure"] == "pass" and 0 <= baseline["effect"] <= .35
                      and 0 <= baseline["broken"] <= .5, "Invalid OFF baseline")
             _image(pin, case["prompt"], case["seed"], model)
+            _image(on[name], case["prompt"], case["seed"], model, result=result)
             panels[name] = case
-    return panels
+    return panels, pinned
 
 
 def _targets(directory, model, spec, teachers):
@@ -175,6 +235,8 @@ def _fit(training, source, model, result, budget, index):
     arm = training / "rates" / digest(rates)[:20]
     cursor = _read(arm / "cursor.json")
     raw = result["raw"]
+    _require("federated" not in cursor and not (arm / "pending-update.json").exists(),
+             "Expected a completed native fit without a pending update")
     _require(cursor == _read(arm / "updates" / f"{updates:06d}.json") and cursor["step"] == updates
              and cursor["raw"] == raw
              and all(math.isclose(cursor["rates"][key], v, rel_tol=1e-12) for key, v in rates.items()),
@@ -230,13 +292,14 @@ def _capture(source, model):
     targets = training / "targets"
     index, teacher_renders = _targets(targets, model, spec, teachers)
     fit = _fit(training, source, model, result, inputs[choice], index)
-    panels = _panels(source, result, spec, model, questions, provider, teachers["kept"])
+    panels, pinned = _panels(source, result, spec, model, questions, provider, teachers["kept"])
     files = {name: hashlib.sha256(data).hexdigest() for name, data in documents.items()}
     files["targets/index.json"] = file_hash(targets / "index.json")
     manifest = dict(schema=SCHEMA, source=str(source), model=model, provider=provider, vibe=vibe,
                     formulation=DEFAULT_FORMULATION, fingerprint=index["fingerprint"],
                     manifest_sha256=index["identity"]["manifest_sha256"], panels_sha256=digest(panels),
-                    files=files, teacher_renders_sha256=teacher_renders, result=digest(result), **fit)
+                    files=files, teacher_renders_sha256=teacher_renders, panel_sha256=pinned,
+                    result=digest(result), **fit)
     return dict(manifest, digest=digest(manifest)), panels, documents, targets.resolve()
 
 
@@ -274,10 +337,13 @@ def verified_panels(root: Path, result: dict, manifest: dict) -> dict:
     for name in ("spec.json", "teachers.json", "scene-questions.json", "decision-provider.json",
                  "training-model.json"):
         _require(file_hash(root / name) == manifest["files"][name], "Comparison arm inputs changed")
-    panels = _panels(root, result, _read(root / "spec.json"), manifest["model"],
-                     _read(root / "scene-questions.json"), manifest["provider"],
-                     _read(root / "teachers.json")["kept"])
-    _require(digest(panels) == manifest["panels_sha256"], "Held-out cases differ from the frozen study")
+    partial = result.get("qualification", {}).get("status") != "passed"
+    panels, pinned = _panels(root, result, _read(root / "spec.json"), manifest["model"],
+                             _read(root / "scene-questions.json"), manifest["provider"],
+                             _read(root / "teachers.json")["kept"], allow_partial=partial)
+    _require(all(value == manifest["panel_sha256"][key] for key, value in pinned.items())
+             and (partial or digest(panels) == manifest["panels_sha256"]),
+             "Held-out cases differ from the frozen study")
     return panels
 
 
@@ -285,7 +351,7 @@ def bind(directory: Path, root: Path, model_identity: dict) -> dict:
     """Bind a fresh ordinary study, returning the OFF cases for regime.run(panels=...)."""
     _, panels, documents, targets = _verified(directory, model_identity)
     reserved = set(documents) | {"rates", "targets", "matched-scene-v2", "images", "readings", "verification",
-                                 "provider-readings", "fit-time.json", "training-formulation.lock",
+                                 "provider-readings", "fit-time.json", "training-formulation.lock", "search",
                                  "slider", "slider-generations", "result.json", "pending-slider.json",
                                  "search-scenes.json", "data-config.json", "comparison.json"}
     _require(not root.is_symlink() and root.is_dir()
