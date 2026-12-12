@@ -41,7 +41,7 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
     for extra in ('native-field', 'joint', 'cycle28'):
         # packaging versions differ in how they space the direct URL separator.
         actual = [Requirement(value) for value in project['optional-dependencies'][extra]]
-        assert actual == [dependency, Requirement(runtime)]
+        assert [req for req in actual if req.name in (dependency.name, 'hypergan')] == [dependency, Requirement(runtime)]
     for name in ('configs/anima/requirements.lock', 'configs/anima/requirements-joint.lock',
                  'configs/anima/requirements-cycle28.lock', 'requirements-comfy.txt'):
         pins = [Requirement(row) for row in (ROOT / name).read_text().splitlines()

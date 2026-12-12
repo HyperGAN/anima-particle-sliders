@@ -76,10 +76,11 @@ def verify_prepared_turbo(directory):
     trusted["files"][index] = hashlib.sha256(index_bytes).hexdigest()
     trusted["files"].update(_offline_tokenizers(root, trusted["files"]))
     local = json.loads(_read_metadata(root / "anima-lock.json"))
-    # Preserve the original conversion stamp on released weights. A fresh
-    # native conversion records the active requirements lock instead.
-    current = dict(trusted, environment_sha256=file_hash(config / "requirements.lock"))
-    if digest(local) not in (digest(trusted), digest(current)):
+    # A verified conversion retains its own stamp. The active training
+    # environment is independently bound by model_identity below.
+    prior = json.loads((config / "hypergan-replay.json").read_bytes())["prior_environments"]
+    stamps = (trusted["environment_sha256"], file_hash(config / "requirements.lock"), *prior)
+    if digest(local) not in {digest(dict(trusted, environment_sha256=stamp)) for stamp in stamps}:
         raise ValueError("Turbo manifest differs from the pinned conversion")
     for name, expected in trusted["files"].items():
         if file_hash(root / name) != expected:

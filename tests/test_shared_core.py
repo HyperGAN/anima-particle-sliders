@@ -106,6 +106,10 @@ def test_hypergan_upgrade_has_a_directional_raw_only_inference_boundary(tmp_path
 
     replay = json.loads((ROOT / 'configs/anima/hypergan-replay.json').read_text())
     assert replay['current_environment'] == file_hash(ROOT / 'configs/anima/requirements.lock')
+    assert replay['prior_environments'] == {
+        'd288ffeb50c21f9934d17ea4835d3a5b354b8d2eba45b6e22141fb6c131c6b63': '2f07578a628c9c6a0d2349a3dc0140dea6642af2',
+        'd783a8cd31ff93922f2d17e2d56d2ef3dff5323ad447e0cb17c7628b217d224e': 'e61aea24da8bbc427b04c779f0d628afd45303ed',
+    }
     assert set(replay['models']) == {'anima:non-turbo', 'circlestone-labs/Anima:turbo-v1.1'}
     for model, profile in replay['models'].items():
         files = ['runtime.py', 'backends/anima.py', 'contracts.py', 'particles.py', 'vendor/reference.py']
@@ -115,13 +119,15 @@ def test_hypergan_upgrade_has_a_directional_raw_only_inference_boundary(tmp_path
         old = dict(identity_schema='portable-model-v1', model=model, sha256='a' * 64,
                    environment_sha256=replay['recorded_environment'], runtime_sha256=profile['recorded_runtime'])
         new = dict(old, environment_sha256=replay['current_environment'], runtime_sha256=profile['current_runtime'])
-        assert checkpoint_identity_accepted(old, new)
-        assert not checkpoint_identity_accepted(new, old)
-        for key in new:
-            assert not checkpoint_identity_accepted(old, dict(new, **{key: 'changed'}))
-            assert not checkpoint_identity_accepted(dict(old, **{key: 'changed'}), new)
-        with pytest.raises(ValueError, match='Cached teacher runtime differs'):
-            cache_runtime_compatibility(tmp_path, old, new, 'f')
+        sources = [old] + [dict(new, environment_sha256=stamp) for stamp in replay['prior_environments']]
+        for source in sources:
+            assert checkpoint_identity_accepted(source, new)
+            assert not checkpoint_identity_accepted(new, source)
+            for key in new:
+                assert not checkpoint_identity_accepted(source, dict(new, **{key: 'changed'}))
+                assert not checkpoint_identity_accepted(dict(source, **{key: 'changed'}), new)
+            with pytest.raises(ValueError, match='Cached teacher runtime differs'):
+                cache_runtime_compatibility(tmp_path, source, new, 'f')
 
 
 def test_released_inference_accepts_only_the_validated_pop_runtime(tmp_path):
