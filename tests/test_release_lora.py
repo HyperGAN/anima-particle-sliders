@@ -69,6 +69,50 @@ def test_alpha_export_comfy_particle_and_lora_agree(tmp_path, ema):
         for h in handles:h.remove()
 
 
+@pytest.mark.parametrize("teacher_args", [{"joint2": True}, {"winner": True}], ids=["joint2", "cycle28"])
+def test_rank16_distillation_scores_the_exported_rank8_lora(tmp_path, teacher_args):
+    from release_tools.distill import fit
+
+    model = nn.Module()
+    model.to_k = nn.Linear(16, 16, bias=False)
+    adapter = ParticleAdapter(model, **teacher_args)
+    nn.init.eye_(adapter.branches[0].up.weight)
+    teacher = tmp_path / "teacher.safetensors"
+    adapter.export(teacher, model_identity={"model": "test"}, normalization={"test": True},
+                   manifest_hash="a" * 64, step=1)
+
+    # With identity inputs and up projection, the ridge solve shrinks each
+    # diagonal entry equally. Only the first eight survive compression.
+    x = torch.eye(16)
+    y = torch.diag(torch.arange(16, 0, -1).float())
+    dev = 2 * x, 2 * y
+    downs, report = fit(adapter, [(x, y)], [dev])
+    save_loras(adapter, downs, tmp_path, "ridge", teacher)
+    path = tmp_path / "native/ridge.safetensors"
+    native = load_file(str(path))
+    comfy = load_file(str(tmp_path / "comfyui/ridge.safetensors"))
+    down, up = native["to_k.lora_A.weight"], native["to_k.lora_B.weight"]
+    assert down.shape == (8, 16) and up.shape == (16, 8)
+    assert torch.equal(down, comfy["diffusion_model.k_proj.lora_down.weight"])
+    assert torch.equal(up, comfy["diffusion_model.k_proj.lora_up.weight"])
+    assert native["to_k.alpha"] == comfy["diffusion_model.k_proj.alpha"] == 8
+
+    inputs, routed = dev
+    target = routed * (8 / 16)
+    expected = target / (1 + report["projections"][0]["ridge"])
+    expected[8:] = 0
+    base = model.to_k(inputs)
+    hooks = attach_lora(model, path, 1)
+    try:
+        delta = model.to_k(inputs) - base
+    finally:
+        for hook in hooks:
+            hook.remove()
+    torch.testing.assert_close(delta, expected)
+    relative_mse = (delta - target).square().sum() / target.square().sum()
+    assert report["heldout_projection_relative_mse"] == pytest.approx(relative_mse.item())
+
+
 @pytest.mark.parametrize('alpha',[float('nan'),float('inf'),0.,-1.])
 def test_invalid_lora_alpha_is_rejected(tmp_path,alpha):
     model=nn.Module();model.projection=nn.Linear(12,16,bias=False)
