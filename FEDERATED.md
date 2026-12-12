@@ -33,6 +33,8 @@ The [study loop](lumen_studio/study/training.py) records the matching HyperGAN c
 
 Resume the original study on a compatible master with its recorded inputs, rates, horizon, FULL, cursor and update receipts. Use a fresh control directory and keep federation enabled. The loader checks the master step, tensor contents and fit contract before rejoining workers. Each worker starts with fresh local history and adopts the master snapshot. A failed preview or auxiliary loss does not undo committed training.
 
+Before publishing the native artifact, call `lumen_studio.federated.verify_native_raw(path, sha256=..., size_bytes=..., model_identity=...)` with the committed RAW pin and training model identity. This verifies the file bytes, scoped and engine records and initialization. It returns the completed step count, lineage and sidecar hashes. The publisher checks the recipe, strength and qualification separately.
+
 ## CPU verification
 
 Run `python -m pytest -q tests/test_federated_fit.py` with the pinned core and HyperGAN builds. The fixture uses a tiny random Cosmos transformer and synthetic target rows. It compares ordinary versus master-only state, starts an independent worker over loopback TLS, checks the reloaded adapter’s contribution through the native mixer, and resumes with no workers. It also interrupts publication after FULL, checks the committed counters, and rejects a mismatched checkpoint or target index.

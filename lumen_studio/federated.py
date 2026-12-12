@@ -20,6 +20,20 @@ from .contracts import atomic_json, digest, file_hash
 SCHEMA = "anima-federated-fit-v1"
 
 
+def verify_native_raw(path: str | Path, *, sha256: str, size_bytes: int, model_identity):
+    """Check a released native RAW and its two sidecars against the master's pin.
+
+    Returns the native lineage and sidecar digests for a delivery receipt. The
+    caller still checks the requested recipe, step, strength and qualification.
+    """
+    from lumen_studio_scoped.training import Checkpoint, _read_parent
+
+    if type(size_bytes) is not int or size_bytes <= 0:
+        raise ValueError("Expected a positive native RAW byte count")
+    pin = Checkpoint(path=str(Path(path).absolute()), bytes=size_bytes, sha256=sha256)
+    return _read_parent(pin, model_identity)
+
+
 def _private_directory(directory: Path):
     if not directory.is_absolute() or directory.is_symlink() or not directory.is_dir():
         raise ValueError("An absolute private federation directory is required")

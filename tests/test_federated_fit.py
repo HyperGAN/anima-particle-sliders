@@ -11,7 +11,7 @@ from safetensors.torch import load_file
 import torch
 
 from lumen_studio.contracts import atomic_json, digest
-from lumen_studio.federated import SCHEMA, Federation, run_worker
+from lumen_studio.federated import SCHEMA, Federation, run_worker, verify_native_raw
 from lumen_studio.study import training
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
@@ -109,6 +109,16 @@ def test_joint2_live_merge_and_resume(tmp_path):
     assert weights.keys() == control.keys()
     assert any(not torch.equal(weights[k], control[k]) for k in control)
     assert torch.isfinite(field).all() and not torch.equal(field, solo_field)
+
+    raw = Checkpoint(**cursor["raw"])
+    kwargs = dict(sha256=raw.sha256, size_bytes=raw.bytes, model_identity=runtime.identity)
+    delivery = verify_native_raw(Path(raw.path), **kwargs)
+    assert delivery["completed_steps"] == 1
+    assert delivery["raw"]["sha256"] == raw.sha256
+    with pytest.raises(ValueError, match="whole-file pin"):
+        verify_native_raw(raw.path, **dict(kwargs, sha256="0" * 64))
+    with pytest.raises(ValueError, match="for this model"):
+        verify_native_raw(raw.path, **dict(kwargs, model_identity="other"))
 
     # Restore with no workers and retain the previous contribution exactly once.
     restored, full, _, _ = _fit(study, runtime, cache, 2, _control(tmp_path / "resumed"))
