@@ -1,8 +1,8 @@
 """Small CPU Cosmos fixture. No pretrained weights, provider calls or GPUs."""
+from copy import deepcopy
 import json
 import multiprocessing
 import time
-from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,8 +10,8 @@ import pytest
 from safetensors.torch import load_file
 import torch
 
-from lumen_studio.contracts import atomic_json
-from lumen_studio.federated import Federation, run_worker
+from lumen_studio.contracts import atomic_json, digest
+from lumen_studio.federated import SCHEMA, Federation, run_worker
 from lumen_studio.study import training
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
@@ -69,7 +69,10 @@ def test_joint2_live_merge_and_resume(tmp_path):
     cache = cache_fixture(tmp_path / "cache", runtime)
     frozen = deepcopy(runtime.transformer.state_dict())
     _, native, ordinary, native_field = _fit(tmp_path / "native", runtime, cache, 1, None)
-    _, solo, control, solo_field = _fit(tmp_path / "solo", runtime, cache, 1, _control(tmp_path / "solo-control"))
+    alone = _control(tmp_path / "solo-control")
+    atomic_json(alone.directory / "revoked.json", ["retired"])
+    initial, solo, control, solo_field = _fit(tmp_path / "solo", runtime, cache, 1, alone)
+    assert initial["federated"]["checkpoint"]["revoked"] == ["retired"]
     assert equal_state(native["game"], solo["game"])
     assert equal_state(ordinary, control)
     assert torch.equal(solo_field, native_field)
@@ -132,7 +135,8 @@ def test_federated_full_and_sync_receipt_recover_together(tmp_path, monkeypatch)
             _fit(study, runtime, cache, 1, _control(tmp_path / "before"))
     pending = json.loads((arm / "pending-update.json").read_text())
     assert Path(pending["output"]).exists()
-    assert json.loads((tmp_path / "before/status.json").read_text())["phase"] == "failed"
+    status = json.loads((tmp_path / "before/status.json").read_text())
+    assert status["phase"] == "failed" and status["master_step"] == 0
     cursor, _, _, _ = _fit(study, runtime, cache, 1, _control(tmp_path / "after"))
     assert cursor["federated"] == pending["federated"]
     assert not (arm / "pending-update.json").exists()
@@ -161,3 +165,15 @@ def test_opt_in_and_private_epoch(tmp_path, monkeypatch):
         _fit(tmp_path / "study", runtime, cache, 1, Federation.from_environment())
     assert not runtime.mixer.adapters
     assert not (directory / "ready.json").exists()
+
+
+def test_worker_rejects_wrong_target_index_before_opening_training(tmp_path):
+    runtime = runtime_fixture()
+    cache = cache_fixture(tmp_path / "cache", runtime)
+    control = _control(tmp_path / "control")
+    binding = dict(model=runtime.identity, cache="wrong index")
+    atomic_json(control.directory / "ready.json",
+                dict(schema=SCHEMA, binding=binding, contract=digest(binding), targets=str(cache.directory)))
+    with pytest.raises(ValueError, match="target index differs"):
+        run_worker(control.directory, "aux", tmp_path / "scratch", runtime)
+    assert not (tmp_path / "scratch").exists()

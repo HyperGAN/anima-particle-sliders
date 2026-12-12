@@ -74,11 +74,12 @@ class Federation:
             session = _MasterFit(master, contract, target_steps, self.directory)
             phase = "failed"
             try:
-                session.revoke_retired()
                 session.publish()
+                session.revoke_retired()
                 if self.max_workers and owner.step < target_steps:
                     atomic_json(ready, dict(schema=SCHEMA, master_uri=master.uri, token=token,
                                            contract=contract, binding=binding,
+                                           target_steps=target_steps,
                                            targets=str(cache.directory.resolve())))
                     # Opt-in grace for very short fits. A missed round never
                     # prevents a master from making progress alone.
@@ -99,6 +100,7 @@ class _MasterFit:
     target_steps: int
     directory: Path
     revoked: set[str] = field(default_factory=set)
+    committed: dict = field(default_factory=dict)
 
     def revoke_retired(self):
         path = self.directory / "revoked.json"
@@ -115,10 +117,12 @@ class _MasterFit:
         return dict(self.master.status(), target_steps=self.target_steps)
 
     def publish(self, phase="fit"):
-        status = self.status()
-        if phase != "fit":
-            status.update(active_workers=0, queue_depth=0)
-        atomic_json(self.directory / "status.json", dict(status, phase=phase))
+        if phase == "fit":
+            self.committed = self.status()
+        else:
+            # A failed save may leave live counters ahead of the cursor.
+            self.committed.update(active_workers=0, queue_depth=0)
+        atomic_json(self.directory / "status.json", dict(self.committed, phase=phase))
 
     def checkpoint(self, events, start_ms=0, end_ms=0):
         return dict(contract=self.contract, checkpoint=self.master.state_dict(),
@@ -127,11 +131,12 @@ class _MasterFit:
 
     def advance(self, step, start_ms, end_ms):
         self.revoke_retired()
+        events = self.master.advance(step=step)
         if step == self.target_steps:
             # Release already queued rounds; do not start another local step
             # while the final native FULL, RAW and previews are being written.
             (self.directory / "ready.json").unlink(missing_ok=True)
-        return self.checkpoint(self.master.advance(step=step), start_ms, end_ms)
+        return self.checkpoint(events, start_ms, end_ms)
 
 
 def run_worker(directory: Path, worker_id: str, scratch: Path, runtime):
@@ -160,7 +165,7 @@ def run_worker(directory: Path, worker_id: str, scratch: Path, runtime):
     if digest(cache.index) != binding["cache"]:
         raise ValueError("Federated target index differs")
     options = binding["options"]
-    seed = int(digest([launch["contract"], worker_id])[:15], 16)
+    seed = int(digest([options["seed"], worker_id])[:15], 16)
     owner = open_training(
         runtime, cache, scratch, options["variation"], mode="fresh",
         cohort_id="anima-worker-" + digest([binding["cohort"], worker_id]),
@@ -181,7 +186,7 @@ def run_worker(directory: Path, worker_id: str, scratch: Path, runtime):
                 if not ready.is_file():
                     break
                 event = worker.sync(local_steps=1)
-                if event["phase"] == "stopped":
+                if event["phase"] == "stopped" or event["master_step"] >= launch["target_steps"]:
                     break
     except (TransportError, OSError):
         # A master may retire the lease while the worker is loading, stepping

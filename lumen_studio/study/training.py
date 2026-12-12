@@ -147,9 +147,9 @@ def recover_pending(arm, previous, *, through_step=None):
         # A federated FULL is published only after its matching HyperGAN
         # state has been journaled. Never recover only half of the step.
         federation = {}
+        if ("federated" in previous) != ("federated" in pending):
+            raise ValueError("Pending FULL has inconsistent federation state")
         if "federated" in previous:
-            if "federated" not in pending:
-                raise ValueError("Pending FULL lacks its federated state")
             federation["federated"] = pending["federated"]
         if receipt.is_file():
             row = read(receipt)
@@ -455,6 +455,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         ):
             raise ValueError("Unexpected stock ParticleGAN recipe")
         actual = resolve_rates(owner.game, rates)
+        if previous is not None and owner.step != previous["step"]:
+            raise ValueError("Restored cursor differs from committed FULL")
         master = None
         if federation is not None:
             restored = previous["federated"] if previous else None
@@ -469,8 +471,6 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             if master is not None:
                 previous["federated"] = master.checkpoint([])
             atomic_json(cursor, previous)
-        if owner.step != previous["step"]:
-            raise ValueError("Restored cursor differs from committed FULL")
         new_milestone = owner.step in milestones and "raw" not in previous
         if new_milestone:
             previous["raw"] = asdict(owner.entry_RAW)
@@ -479,8 +479,6 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             atomic_json(cursor, previous)
             if needs_commit:
                 intent.unlink()
-        if master is not None:
-            master.publish()
         if owner.step in milestones:
             observe(owner.step, Checkpoint(**previous["raw"]))
         while owner.step < end:
