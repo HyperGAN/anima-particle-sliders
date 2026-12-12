@@ -84,7 +84,7 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
                                       LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    if backend.version() != "0.17.0":
+    if backend.version() != "0.18.0":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
     joint2 = selected == DEFAULT_FORMULATION

@@ -34,7 +34,7 @@ from .training import (
     validate_calibration,
 )
 
-_STOCK_RECIPE = backend.recipe('unified_v17')
+_STOCK_RECIPE = backend.recipe('unified_v20')
 REFERENCE = {
     "g": _STOCK_RECIPE.lr,
     "d": _STOCK_RECIPE.lr * _STOCK_RECIPE.d_lr_mult,
@@ -315,7 +315,7 @@ def confirm_reserved(outputs, cache, panels, selection):
     confirmation = confirm(outputs, cache, panels, selection["strength"])
     check_confirmation_setting(selection["strength"], confirmation, cases=panels["confirm"])
     if previous is None:
-        measured = dict(vibe=outputs.concept, particlegan=backend.version(), preset='unified_v17',
+        measured = dict(vibe=outputs.concept, particlegan=backend.version(), preset='unified_v20',
                         selection="raw", ema_decay=None,
                         teacher_cache=cache.index["fingerprint"], confirmation=confirmation, **selection)
     else:
@@ -434,7 +434,7 @@ def run(args):
         opts = dict(
             schema=STUDY_SCHEMA,
             particlegan=backend.version(),
-            preset='unified_v17',
+            preset='unified_v20',
             model=rt.identity,
             core=core,
             spec=digest(dict(teachers=config, validation=groups)),

@@ -1,9 +1,9 @@
 # Anima installation cohorts
 
-The native-field, joint and Cycle 28 profiles use the pinned `hypergan[joint2]`
-build. HyperGAN supplies ParticleGAN 0.17.0 and HNDL 0.16.0 for the Unified v17
-control. Keep the standard HyperGAN `train` and `all` extras in separate
-environments because they select a newer backend. GPU workers running phrase
+The native-field, joint and Cycle 28 profiles use the pinned `hypergan[train]`
+build. Fresh games use ParticleGAN 0.18.0 Unified v20. The runtime lock
+selects HNDL 0.18.1. Use the [earlier checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/edd773030640205522bba7084bafa71dee1e3576)
+and its separate `hypergan[joint2]` environment for 0.17.0 Unified v17 runs. GPU workers running phrase
 training install the `vibe` extra with `configs/anima/requirements-vibe.lock`
 (PyTorch cu126 wheel index). The independent HNDL candidate pins HNDL 0.10.0.
 See the [default lifecycle](LIFECYCLE.md) and [optional HNDL build](HNDL-CANDIDATE.md)

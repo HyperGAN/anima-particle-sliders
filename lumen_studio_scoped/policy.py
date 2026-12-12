@@ -19,7 +19,8 @@ from hypergan import backend
 from lumen_studio.core_source import PG_VERSION
 
 INIT_SHA256 = "251dd041951c579a82bcaa5f8c83ba1e465e89abb99a939a153f753c314dddfc"
-SCHEMA = "product-owned-ParticleGAN 0.16.0-downQR-bankR2-KEEP-fresh-initialization-v1"
+SCHEMA = f"product-owned-ParticleGAN {PG_VERSION}-downQR-bankR2-KEEP-fresh-initialization-v1"
+# Keep the original attribute so the same parameter cannot be initialized twice.
 MARKER = "_fresh_ParticleGAN 0.16.0_initialization_receipt_sha256"
 POLICIES = {"anima": "anima-fresh-downQR-sqrt5-bankR2std1-otherKEEP-v1"}
 

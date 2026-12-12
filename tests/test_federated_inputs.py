@@ -128,7 +128,7 @@ def completed_study(source: Path, *, nested=False, runtime=None):
     path.write_bytes(b"fixture release")
     raw = asdict(file_pin(path))
     sources = source_identity(JOINT2)
-    options = dict(architecture=JOINT2, preset="unified_v17", seed=1, total_steps=4, batch_size=2,
+    options = dict(architecture=JOINT2, preset="unified_v20", seed=1, total_steps=4, batch_size=2,
                    sigma=JOINT_SIGMA, response_scale=1., variation=variation, ema_decay=None,
                    learning_rates=dict(lr=rates["g"], d_lr_mult=rates["d"] / rates["g"],
                                        prior_lr_mult=rates["particle"] / rates["g"]))

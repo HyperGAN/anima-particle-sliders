@@ -183,7 +183,7 @@ def run_worker(directory: Path, worker_id: str, scratch: Path, runtime):
     owner = open_training(
         runtime, cache, scratch, options["variation"], mode="fresh",
         cohort_id="anima-worker-" + digest([binding["cohort"], worker_id]),
-        architecture=JOINT2, sigma=JOINT_SIGMA, preset="unified_v17",
+        architecture=JOINT2, sigma=JOINT_SIGMA, preset="unified_v20",
         seed=seed, batch_size=2, total_steps=options["total_steps"], ema_decay=None,
         native_admission=lambda request: check_native_cache(runtime, cache, request),
         **options["learning_rates"],

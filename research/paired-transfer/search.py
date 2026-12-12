@@ -77,7 +77,7 @@ def run_search(args):
                 slots.put(gpu)
         d=json.loads(p.read_text())
         if not (d['protocol']=='paired-effect-transfer-v2' and d['seed']==seed and d['recipe']==expected and d['steps']==448 and
-                d['source']==protocol['research/paired-transfer/toy.py'] and d['pg_version']=='0.16.2'):
+                d['source']==protocol['research/paired-transfer/toy.py'] and d['pg_version']=='0.18.0'):
             raise ValueError(f"Unmatched receipt {p}")
         return d['score']
 
