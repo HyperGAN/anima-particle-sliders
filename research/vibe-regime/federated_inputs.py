@@ -303,6 +303,15 @@ def _capture(source, model):
     return dict(manifest, digest=digest(manifest)), panels, documents, targets.resolve()
 
 
+def inspect_source(source: Path, model_identity: dict) -> dict:
+    """Validate a trusted native study without creating an experiment.
+
+    The returned manifest is private. A later prepare always recaptures the
+    study, so this inspection cannot substitute for the experiment's pins.
+    """
+    return _capture(source, model_identity)[0]
+
+
 def prepare(source: Path, directory: Path, model_identity: dict) -> dict:
     """Pin one completed study. Keep its original files accessible until all arms finish."""
     manifest, panels, _, _ = _capture(source, model_identity)

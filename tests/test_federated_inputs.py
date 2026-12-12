@@ -161,7 +161,11 @@ def test_three_fresh_arms_share_only_the_frozen_inputs(tmp_path, nested):
     source, directory = tmp_path / "done", tmp_path / "inputs"
     model = completed_study(source, nested=nested)
     training = source / "matched-scene-v2" if nested else source
+    before = {p: file_hash(p) for p in tmp_path.rglob("*") if p.is_file()}
+    inspected = inputs.inspect_source(source, model)
+    assert before == {p: file_hash(p) for p in tmp_path.rglob("*") if p.is_file()}
     manifest = inputs.prepare(source, directory, model)
+    assert manifest == inspected
     assert manifest == inputs.verify(directory, model) == read(directory / "manifest.json")
     assert manifest["fingerprint"] == read(training / "targets/index.json")["fingerprint"]
     assert directory.stat().st_mode & 0o777 == 0o700
@@ -370,6 +374,15 @@ def test_partial_arm_checks_retained_rows_and_cannot_claim_pass(tmp_path):
     Path(result["ranking"]["rows"]["ranking"]["on"]["path"]).unlink()
     with pytest.raises(ValueError, match="image"):
         inputs.verified_panels(source, result, manifest)
+
+
+def test_inspection_rejects_federated_cursor_even_with_zero_workers(tmp_path):
+    source = tmp_path / "done"
+    model = completed_study(source, nested=False)
+    cursor, = source.glob("rates/*/cursor.json")
+    atomic_json(cursor, dict(read(cursor), federated={"events": []}))
+    with pytest.raises(ValueError, match="completed native fit"):
+        inputs.inspect_source(source, model)
 
 
 def test_refuse_prior_search_work_or_an_incomplete_source(tmp_path):
