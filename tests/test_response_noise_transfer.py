@@ -20,7 +20,7 @@ def test_native_steps_matched_noise_resume_and_reopen(tmp_path,name,profile,fact
     rt = runtime_fixture()
     cache = cache_fixture(tmp_path/"cache", rt)
     recipe = json.loads((Path(__file__).parents[1]/"research/paired-transfer"/(name+".json")).read_text())
-    args = arguments(rt, cache, tmp_path/"fresh") | dict(architecture=V2, preset="unified_v17") | options(recipe)
+    args = arguments(rt, cache, tmp_path/"fresh") | dict(architecture=V2, preset="unified_v20") | options(recipe)
     from lumen_studio.study.training import resolve_rates
     rates=fit_rates(dict(g=.00075,d=.009,particle=.03),recipe)
     assert rates == dict(g=.00075*factor,d=.009,particle=.03)

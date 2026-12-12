@@ -1,7 +1,7 @@
 """Train a candidate on a frozen miniature Cosmos DiT through the Anima product trainer."""
 import argparse
 from dataclasses import asdict, dataclass
-from importlib.metadata import version
+from hypergan import backend
 import json
 import math
 from pathlib import Path
@@ -170,7 +170,7 @@ def run(args):
         train = open_training(rt, cache, root/"fit", VARIATION, mode="fresh", cohort_id="paired-transfer-toy",
                               architecture=V2, paired_spectral_norm=True, pair_width=recipe.width,
                               pair_coordinates=recipe.coordinates, sigma=recipe.sigma,
-                              seed=args.seed, preset="unified_v17", response_scale=1., batch_size=2,
+                              seed=args.seed, preset="unified_v20", response_scale=1., batch_size=2,
                               total_steps=1024, lr=.00075, d_lr_mult=12., prior_lr_mult=40.,
                               ema_decay=None, native_admission=admit)
         try:
@@ -186,7 +186,7 @@ def run(args):
             result = dict(protocol="paired-effect-transfer-v2", seed=args.seed, recipe=asdict(recipe),
                           steps=args.steps, **measured, calibration=calibration,
                           geometry=train.options["geometry"], options=train.options,
-                          pg_version=version("particlegan"), source=file_hash(Path(__file__)),
+                          pg_version=backend.version(), source=file_hash(Path(__file__)),
                           gpu=torch.cuda.get_device_name() if rt.device.type=="cuda" else "cpu",
                           seconds=time.monotonic()-t0)
             atomic_json(args.output, result)

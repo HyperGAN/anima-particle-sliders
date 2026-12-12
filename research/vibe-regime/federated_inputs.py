@@ -246,7 +246,7 @@ def _fit(training, source, model, result, budget, index):
              and path.suffix == ".safetensors" and not path.is_symlink(), "Unexpected native release")
     native = verify_native_raw(path, sha256=raw["sha256"], size_bytes=raw["bytes"], model_identity=model)
     options = native["options"]
-    expected = dict(architecture=JOINT2, preset="unified_v17", seed=1, total_steps=horizon,
+    expected = dict(architecture=JOINT2, preset="unified_v20", seed=1, total_steps=horizon,
                     batch_size=2, sigma=JOINT_SIGMA, response_scale=1., ema_decay=None,
                     variation=index["identity"]["variation"],
                     learning_rates=dict(lr=rates["g"], d_lr_mult=rates["d"] / rates["g"],

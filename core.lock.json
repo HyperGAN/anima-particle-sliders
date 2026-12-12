@@ -1,13 +1,13 @@
 {
   "repository": "https://github.com/HyperGAN/particle-sliders",
-  "commit": "2f07578a628c9c6a0d2349a3dc0140dea6642af2",
+  "commit": "e61aea24da8bbc427b04c779f0d628afd45303ed",
   "subdirectory": "packages/particle-sliders-core",
   "package": "particle-sliders-core",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "import": "particle_sliders",
   "entry_point": "winning_formulation",
   "architecture_id": "joint2",
   "formulation_id": "particle-joint2-r16-v1",
   "formulation_provisional": false,
-  "note": "joint2 winner from the particle-sliders leaderboard handoff of 2026-12-09 (shared-net rank 16 generator, antisymmetrized mean-pooled joint2 critic, ParticleGAN 0.17.0 unified_v17). Archived particle-joint-1600-v1 critics rebuild through joint_softmin_formulation(); archived gmix exports retain the sources recorded in their release receipts."
+  "note": "Fresh training uses the Joint2 rank-16 shared generator and antisymmetrized mean-pooled critic with ParticleGAN 0.18.0 Unified v20. The 2026-12-09 leaderboard handoff used 0.17.0 Unified v17. Archived particle-joint-1600-v1 critics rebuild through joint_softmin_formulation(). Archived gmix exports retain the sources recorded in their release receipts."
 }

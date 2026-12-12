@@ -1,4 +1,5 @@
 # Runtime lock for new studies using the Cycle 28 formulation.
 # Historical checkpoints use their original checkout. See INSTALL-COHORTS.md.
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-core
-hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@e61aea24da8bbc427b04c779f0d628afd45303ed#subdirectory=packages/particle-sliders-core
+hypergan[train] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3
+cryptography==50.0.2

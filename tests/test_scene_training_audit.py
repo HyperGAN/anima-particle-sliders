@@ -363,8 +363,8 @@ def test_shifted_milestone_exports_restored_raw_and_reaches_odd_budget(tmp_path,
         return file_pin(path)
     atomic_json(arm / "cursor.json", dict(step=3, full=asdict(pin("FULL3")), rates=rates))
     owner = SimpleNamespace(step=3, game=SimpleNamespace(recipe=SimpleNamespace(
-        effective_critic_formulation="unified_v17", optimizer_family="unified_v17_equil",
-        prior_regularizer="unified_v17", ema_decay=0.0)), entry_RAW=pin("RAW3"))
+        effective_critic_formulation="unified_v20", optimizer_family="unified_v20_equil",
+        prior_regularizer="unified_v20", ema_decay=0.0)), entry_RAW=pin("RAW3"))
     def update():
         owner.step += 1
         return dict(step=owner.step)

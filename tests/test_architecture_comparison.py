@@ -12,13 +12,13 @@ from lumen_studio_scoped import open_training, open_inference
 from test_explicit_scoped import arguments, cache_fixture, runtime_fixture
 
 
-@pytest.mark.skipif(backend.version() != "0.17.0", reason="paired trainer uses the current installation")
+@pytest.mark.skipif(backend.version() != "0.18.0", reason="paired trainer uses the current installation")
 @pytest.mark.parametrize(("architecture", "sn"), [(BASE, None), (V2, None), (V2, True), (V2, False)])
 def test_fresh_resume_and_raw_load(tmp_path, architecture, sn):
     runtime = runtime_fixture()
     cache = cache_fixture(tmp_path / "cache", runtime)
     args = arguments(runtime, cache, tmp_path / "fresh")
-    args.update(architecture=architecture, preset="unified_v17")
+    args.update(architecture=architecture, preset="unified_v20")
     if sn is not None:
         args.update(paired_spectral_norm=sn, sigma=0.15)
     owner = open_training(**args)
@@ -167,7 +167,7 @@ def test_exported_rank8_retains_top_singular_directions_and_native_gain():
     torch.testing.assert_close(left @ right, expected)
 
 
-@pytest.mark.skipif(backend.version() != "0.17.0", reason="paired trainer uses the current installation")
+@pytest.mark.skipif(backend.version() != "0.18.0", reason="paired trainer uses the current installation")
 def test_large_image_penalty_sees_the_single_native_frame():
     from particle_sliders.backends import PreparedResponse
     from lumen_studio_scoped.training import ImageFieldRows
@@ -183,7 +183,7 @@ def test_large_image_penalty_sees_the_single_native_frame():
     assert target.shape == images.response_shape == (1, 16, 32, 32)
     torch.testing.assert_close(target.unsqueeze(2), field)
     critic = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(target[0].numel(), 1))
-    recipe = backend.recipe('unified_v17', batch_size=2, ema_decay=0.0)
+    recipe = backend.recipe('unified_v20', batch_size=2, ema_decay=0.0)
     _, _, _, penalty, _ = backend.training_components(recipe, torch.nn.Linear(2, 2), critic, None)
     batch = torch.cat((target, -target))
     assert torch.isfinite(penalty(critic, batch, -batch)).all()

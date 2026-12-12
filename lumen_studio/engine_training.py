@@ -278,7 +278,7 @@ class EngineTrainer:
         try:
             self.backend = AnimaRuntimeResponseAdapter(runtime, self.adapter, variation)
             self.game = ConditionalParticleGAN(self.backend, self.responses, critic,
-                particles=self.adapter.particles, preset='unified_v17', optimizer_dense_profile='recipe',
+                particles=self.adapter.particles, preset='unified_v20', optimizer_dense_profile='recipe',
                 response_domain='continuous_field', batch_size=batch_size, seed=seed,
                 total_steps=total_steps, response_scale=response_scale, sigma=sigma,
                 sampling='balanced', recipe_overrides=learning_rates)

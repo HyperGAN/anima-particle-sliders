@@ -244,7 +244,7 @@ def prepare(options, *, runtime=None):
             critic = NativeFieldCritic(responses.response_shape[1],
                 responses.embedding_width + 4, options.get('critic_width', 32)).to(dtype=torch.float32)
         game = ConditionalParticleGAN(backend, responses, critic,
-            particles=owner.adapter.particles, preset='unified_v17', optimizer_dense_profile='recipe',
+            particles=owner.adapter.particles, preset='unified_v20', optimizer_dense_profile='recipe',
             response_domain='continuous_field', sampling='balanced',
             batch_size=options.get('batch', 2), seed=options.get('seed', 7),
             total_steps=options.get('steps', 4),

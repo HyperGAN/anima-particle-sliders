@@ -802,7 +802,7 @@ def test_bundled_recipes_bind_the_confirmed_budgets_and_holdouts(tmp_path):
     from hypergan import backend
     from lumen_studio.study.cli import arguments, study_panels, training_plan
 
-    recipe = backend.recipe('unified_v17')
+    recipe = backend.recipe('unified_v20')
     stock = dict(g=recipe.lr, d=recipe.lr * recipe.d_lr_mult, particle=recipe.lr * recipe.prior_lr_mult)
     for title, budget in (
         ("Final Boss", 192),

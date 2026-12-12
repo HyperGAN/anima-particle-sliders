@@ -48,8 +48,8 @@ def prepare_fullcoverage(runtime, manifests, directory, *, variation,
              "actual owner and source-bound admission callbacks required")
     _require(source_authority.get("core_commit") == CORE
              and source_authority.get("PG") == PG_VERSION
-             and source_authority.get("core_version") == "0.17.0",
-             f"exact core 0.17.0 / ParticleGAN {PG_VERSION} authority required")
+             and source_authority.get("core_version") == "0.18.0",
+             f"exact core 0.18.0 / ParticleGAN {PG_VERSION} authority required")
     _require(source_authority.get("session_weight_EMA") is None
              and source_authority.get("materialized_EMA_shadows") is False
              and source_authority.get("selection") == "raw",

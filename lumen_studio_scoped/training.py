@@ -324,7 +324,7 @@ class FreshTrainer(EngineTrainer):
                  resume=None, fork=None, critic_from=None, seed=7, batch_size=2, total_steps=100,
                  response_scale=1., sigma=1., critic_width=32,
                  native_admission=None, lr=None, d_lr_mult=None,
-                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset='unified_v17', architecture=None,
+                 prior_lr_mult=None, numerical_profile=None, ema_decay=None, preset='unified_v20', architecture=None,
                  paired_spectral_norm=None, pair_width=128, pair_coordinates="absolute", generator_profile=None):
         # All intent/packet/config checks precede the first component constructor.
         if mode not in ('fresh', 'resume', 'fork') or not isinstance(cohort_id, str) or not cohort_id.strip():
@@ -341,7 +341,7 @@ class FreshTrainer(EngineTrainer):
                 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                        or not math.isfinite(x) or x <= 0 for x in (response_scale, sigma))):
             raise ValueError('invalid explicit new-profile construction options')
-        if preset not in ('unified_v17', "empf", "bispf_optimized"):
+        if preset not in ('unified_v20', "empf", "bispf_optimized"):
             raise ValueError("unsupported Anima training preset")
         self.directory = Path(directory).absolute()
         if self.directory.exists():
@@ -375,12 +375,12 @@ class FreshTrainer(EngineTrainer):
         if architecture is None:
             verify_core()
         else:
-            if (not (joint or joint2) and architecture not in ARCHITECTURES) or preset != "unified_v17" or fork is not None:
-                raise ValueError("Image architecture requires fresh or resumed unified_v17")
+            if (not (joint or joint2) and architecture not in ARCHITECTURES) or preset != "unified_v20" or fork is not None:
+                raise ValueError("Image architecture requires fresh or resumed unified_v20")
             if joint2:
                 from particle_sliders.joint2 import PRESET as JOINT2_PRESET, RESPONSE_SCALE, SIGMA
                 if (preset, sigma, response_scale) != (JOINT2_PRESET, SIGMA, RESPONSE_SCALE):
-                    raise ValueError("particle-joint2-r16-v1 requires unified_v17, sigma 0.15 and response scale 1")
+                    raise ValueError("particle-joint2-r16-v1 requires unified_v20, sigma 0.15 and response scale 1")
                 if paired_spectral_norm is not None or generator_profile is not None:
                     raise ValueError("The joint2 winner carries its own generator and critic")
                 geometry = joint2_geometry()
