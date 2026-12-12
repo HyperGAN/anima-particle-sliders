@@ -132,8 +132,12 @@ def test_joint2_raw_replays_across_the_paired_profile_core_extension(tmp_path):
     from lumen_studio.particle_merge import load_for_runtime
     from lumen_studio.provenance import ROOT, cache_runtime_compatibility
 
-    old = dict(IDENTITY, environment_sha256="73c26ba9f76a9d5e2bd04b5fd2294bae29ecf0e1df1bb3f6e45c04013a1e3892")
-    current = dict(old, environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"))
+    model = "circlestone-labs/Anima:turbo-v1.1"
+    profile = json.loads((ROOT / "configs/anima/hypergan-replay.json").read_text())["models"][model]
+    old = dict(IDENTITY, model=model, runtime_sha256=profile["recorded_runtime"],
+               environment_sha256="73c26ba9f76a9d5e2bd04b5fd2294bae29ecf0e1df1bb3f6e45c04013a1e3892")
+    current = dict(old, runtime_sha256=profile["current_runtime"],
+                   environment_sha256=file_hash(ROOT / "configs/anima/requirements.lock"))
     assert current != old
     host = FakeTransformer()
     adapter = ParticleAdapter(host, joint2=True)

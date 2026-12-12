@@ -1,10 +1,10 @@
 """CPU software checks on a small random denoiser and synthetic teachers."""
 import json
-from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 import torch
+from hypergan import backend
 
 from lumen_studio.comparison import ARCHITECTURES, BASE, V2, ComparisonCritic, PairedFormCritic
 from lumen_studio.particles import ParticleAdapter
@@ -12,7 +12,7 @@ from lumen_studio_scoped import open_training, open_inference
 from test_explicit_scoped import arguments, cache_fixture, runtime_fixture
 
 
-@pytest.mark.skipif(version("particlegan") != "0.17.0", reason="paired trainer uses the current installation")
+@pytest.mark.skipif(backend.version() != "0.17.0", reason="paired trainer uses the current installation")
 @pytest.mark.parametrize(("architecture", "sn"), [(BASE, None), (V2, None), (V2, True), (V2, False)])
 def test_fresh_resume_and_raw_load(tmp_path, architecture, sn):
     runtime = runtime_fixture()
@@ -167,10 +167,9 @@ def test_exported_rank8_retains_top_singular_directions_and_native_gain():
     torch.testing.assert_close(left @ right, expected)
 
 
-@pytest.mark.skipif(version("particlegan") != "0.17.0", reason="paired trainer uses the current installation")
+@pytest.mark.skipif(backend.version() != "0.17.0", reason="paired trainer uses the current installation")
 def test_large_image_penalty_sees_the_single_native_frame():
     from particle_sliders.backends import PreparedResponse
-    from particlegan._unified_v17.penalty import _orthogonal_unit_probes
     from lumen_studio_scoped.training import ImageFieldRows
 
     # The release selects a separable 4D probe only above 8192 elements per image.
@@ -183,8 +182,11 @@ def test_large_image_penalty_sees_the_single_native_frame():
     target = images[0].target
     assert target.shape == images.response_shape == (1, 16, 32, 32)
     torch.testing.assert_close(target.unsqueeze(2), field)
-    probe, = _orthogonal_unit_probes(target, .5, salt=1, k_probes=1)
-    assert probe.shape == target.shape and torch.isfinite(probe).all()
+    critic = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(target[0].numel(), 1))
+    recipe = backend.recipe('unified_v17', batch_size=2, ema_decay=0.0)
+    _, _, _, penalty, _ = backend.training_components(recipe, torch.nn.Linear(2, 2), critic, None)
+    batch = torch.cat((target, -target))
+    assert torch.isfinite(penalty(critic, batch, -batch)).all()
 
 
 @pytest.mark.parametrize("sn", [True, False])

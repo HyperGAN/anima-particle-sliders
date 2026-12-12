@@ -1,6 +1,5 @@
 """Real tiny Cosmos architecture, native product bank and the current ParticleGAN release on CPU."""
 from copy import deepcopy
-from importlib.metadata import version
 import json
 import os
 from types import SimpleNamespace
@@ -77,7 +76,7 @@ def equal(a, b):
 
 
 def test_native_bank_stock_recipe_exact_resume_and_inference_export(tmp_path):
-    from particlegan import get_recipe
+    from hypergan import backend
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION
     from lumen_studio.response_binding import AnimaRuntimeResponseAdapter
     runtime = runtime_fixture()
@@ -87,7 +86,7 @@ def test_native_bank_stock_recipe_exact_resume_and_inference_export(tmp_path):
     assert type(trainer.game) is ConditionalParticleGAN
     assert type(trainer.backend) is AnimaRuntimeResponseAdapter
     assert PG_VERSION == '0.17.0'
-    assert trainer.game.recipe == get_recipe('unified_v17', batch_size=2, total_steps=4, num_particles=128, z_dim=4)
+    assert trainer.game.recipe == backend.recipe('unified_v17', batch_size=2, total_steps=4, num_particles=128, z_dim=4)
     assert trainer.game.recipe.critic_formulation == 'unified_v17'
     assert trainer.game.recipe.ema_decay == 0.0
     assert trainer.game.prior.z is trainer.adapter.particles
@@ -105,7 +104,7 @@ def test_native_bank_stock_recipe_exact_resume_and_inference_export(tmp_path):
     assert bank_grad.abs().sum() > 0
     trainer.save()
     checkpoint = torch.load(tmp_path / 'run/engine-resume.pt', weights_only=True)
-    assert checkpoint['config']['pg_version'] == PG_VERSION == version('particlegan')
+    assert checkpoint['config']['pg_version'] == PG_VERSION == backend.version()
     assert checkpoint['config']['objective'] == 'g_adv+public_prior;d_adv+public_penalty'
     assert checkpoint['config']['response_domain'] == 'continuous_field'
     assert checkpoint['config']['resolved_penalty_domain'] == 'image'

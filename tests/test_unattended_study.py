@@ -799,10 +799,10 @@ def test_selection_only_keeps_heldout_unconsumed_and_preserves_existing_status(
 
 
 def test_bundled_recipes_bind_the_confirmed_budgets_and_holdouts(tmp_path):
-    from particlegan import get_recipe
+    from hypergan import backend
     from lumen_studio.study.cli import arguments, study_panels, training_plan
 
-    recipe = get_recipe('unified_v17')
+    recipe = backend.recipe('unified_v17')
     stock = dict(g=recipe.lr, d=recipe.lr * recipe.d_lr_mult, particle=recipe.lr * recipe.prior_lr_mult)
     for title, budget in (
         ("Final Boss", 192),

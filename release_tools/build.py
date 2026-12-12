@@ -43,6 +43,10 @@ def copy(source,dest):
 def package_plugin(out):
     plugin=['__init__.py','comfy_particle.py','particle_io.py','requirements.txt','COMFYUI.md','INSTALL-COHORTS.md','HNDL-CANDIDATE.md','HNDL-CPU.md','CLEAN-INSTALL-CPU.md','ACCELERATE-ADVISORY.md','LICENSE','ANIMA-LICENSE.md','NOTICE',
         'lumen_studio/__init__.py','lumen_studio/particles.py','lumen_studio/contracts.py','lumen_studio/alpha_adapter.py',
+        'lumen_studio/comparison.py','lumen_studio/response_noise.py','lumen_studio/provenance.py',
+        'configs/anima/released-identity.json','configs/anima/deltamix-inference-compatibility.json',
+        'configs/anima/hypergan-replay.json','configs/anima/rack-inference-profiles.json',
+        'configs/anima/rack-inference-0.17.json','configs/anima/rack-inference-joint2.json',
         'lumen_studio/checkpoint_validation.py','lumen_studio/model_profiles.py','lumen_studio/particle_merge.py','single_particle.py',
         'lumen_studio/vendor/__init__.py','lumen_studio/vendor/reference.py','lumen_studio/vendor/LICENSE','lumen_studio/vendor/provenance.json']
     zpath=out/'comfyui/anima-particle-sliders.zip';zpath.parent.mkdir(exist_ok=True)

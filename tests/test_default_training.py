@@ -1,5 +1,5 @@
 """The ordinary Studio path pins the native recipe that trained the selected v2 RAWs."""
-from importlib.metadata import distribution, version
+from importlib.metadata import distribution
 import json
 import tomllib
 from pathlib import Path
@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+from hypergan import backend
 from safetensors.torch import load_file
 
 from lumen_studio.comparison import V2
@@ -31,7 +32,7 @@ def test_wheel_extra_matches_the_runtime_lock(cohort):
             if line and not line.startswith("#")]
     assert project["optional-dependencies"][cohort] == pins
     common, = [Requirement(dep) for dep in project["dependencies"] if Requirement(dep).name == "particle-sliders-core"]
-    assert common.url is None and "0.17.0" in common.specifier
+    assert common.url == f"git+https://github.com/HyperGAN/particle-sliders.git@{COMMIT}#subdirectory=packages/particle-sliders-core"
 
 
 def test_archived_softmin_joint_critic_scores_each_native_triplet_once():
@@ -83,7 +84,7 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
                                       LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    if version("particlegan") != "0.17.0":
+    if backend.version() != "0.17.0":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
     joint2 = selected == DEFAULT_FORMULATION

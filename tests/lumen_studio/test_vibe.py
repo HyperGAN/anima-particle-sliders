@@ -238,24 +238,28 @@ def test_free_text_admission_requires_verified_images_and_tries_another_seed(tmp
 
 
 def test_free_text_checker_uses_selected_provider_and_calibrates_both_images(tmp_path, monkeypatch):
+    from collections import Counter
     from lumen_studio import vibe, vibe_observer
     from lumen_studio.contracts import file_hash
     from lumen_studio.vibe_integrity import SCENE_DEFECTS
     from PIL import Image
 
-    calls = []
+    defects = {"broken": "broken_structure", "reject": "broken_structure", "split": "split_or_duplication"}
+    calls = Counter()
     def observe(provider, model, paths, state, questions):
-        calls.append((provider, model, tuple(Path(p).name for p in paths)))
-        values = {k: 0. for k in questions}
+        assert (provider, model) == ("typesafe", "chosen model")
         if len(paths) == 2:
-            values = dict.fromkeys(questions, 1.)
-        elif Path(paths[0]).stem in ("broken", "reject"):
-            values["broken_structure"] = 1.
-        elif Path(paths[0]).stem == "split":
-            values["split_or_duplication"] = 1.
-        if len(paths) == 1:
-            assert set(questions) == set(SCENE_DEFECTS)
-        return dict(values=values)
+            assert [Path(p).stem for p in paths] == ["source", "reject"]
+            assert set(questions) == {"neutral_intact", "positive_intact", "matched"}
+            calls["pair"] += 1
+            return dict(values=dict.fromkeys(questions, 1.))
+        # Single-image decisions are isolated so the defects cannot influence each other.
+        path, = paths
+        key, = questions
+        assert questions[key] == dict(type="noul", instructions=SCENE_DEFECTS[key])
+        image = Path(path).stem
+        calls[image, key] += 1
+        return dict(values={key: float(defects.get(image) == key)})
     monkeypatch.setattr(vibe_observer, "observe", observe)
     check = vibe.free_text_checker(tmp_path, "Evening", "typesafe", "chosen model")
     case = {}
@@ -266,8 +270,14 @@ def test_free_text_checker_uses_selected_provider_and_calibrates_both_images(tmp
     evidence = check(case)
     assert evidence["neutral_structure"] == "pass" and evidence["positive_structure"] == "fail"
     assert not vibe.admitted_pair(evidence, case, check.protocol)
-    assert all(p == "typesafe" and m == "chosen model" for p, m, _ in calls)
-    assert len(calls) == 6
+    expected = Counter((image, key) for image in ("coherent", "broken", "split", "source", "reject")
+                       for key in SCENE_DEFECTS)
+    expected["pair"] = 1
+    assert calls == expected
     second = vibe.free_text_checker(tmp_path, "Evening", "typesafe", "chosen model")
-    assert second(case) == evidence and len(calls) == 6
-    assert (tmp_path / "integrity-calibration" / (evidence["calibration_sha256"] + ".json")).is_file()
+    assert second(case) == evidence and calls == expected
+    receipt = tmp_path / "integrity-calibration" / (evidence["calibration_sha256"] + ".json")
+    calibration = json.loads(receipt.read_text())
+    assert calibration["passed"]
+    assert {name: row["status"] for name, row in calibration["cases"].items()} == {
+        "coherent": "pass", "broken": "fail", "split": "fail"}
