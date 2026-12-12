@@ -39,7 +39,9 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
     runtime = 'hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@' + receipt['hypergan_commit']
     assert runtime in project['dependencies']
     for extra in ('native-field', 'joint', 'cycle28'):
-        assert project['optional-dependencies'][extra] == [str(dependency), runtime]
+        # packaging versions differ in how they space the direct URL separator.
+        actual = [Requirement(value) for value in project['optional-dependencies'][extra]]
+        assert actual == [dependency, Requirement(runtime)]
     for name in ('configs/anima/requirements.lock', 'requirements-comfy.txt'):
         assert runtime in (ROOT / name).read_text().splitlines()
     for group in [project['dependencies'], *project['optional-dependencies'].values()]:
