@@ -515,7 +515,16 @@ def test_regime_exports_weights_independently_of_qualification(regime, tmp_path,
     monkeypatch.setattr(regime, "loaded", load)
     monkeypatch.setenv("ANIMA_REGIME_UPDATES", "7")
     monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "0" if mode == "fixed" else "1")
-    regime.run(tmp_path, phrase)
+    timing = []
+    @contextmanager
+    def during_fit():
+        timing.append("start")
+        yield
+        assert (tmp_path / "raw7.safetensors").is_file()
+        assert not (tmp_path / "result.json").exists()
+        timing.append("end")
+    regime.run(tmp_path, phrase, fit_context=during_fit())
+    assert timing == ["start", "end"]
     result = read(tmp_path / "result.json")
     if mode == "fixed":
         assert result["alpha"] == result["strength_unit"] == unit

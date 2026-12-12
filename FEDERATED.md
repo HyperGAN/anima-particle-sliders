@@ -35,8 +35,16 @@ Resume the original study on a compatible master with its recorded inputs, rates
 
 Before publishing the native artifact, call `lumen_studio.federated.verify_native_raw(path, sha256=..., size_bytes=..., model_identity=...)` with the committed RAW pin and training model identity. This verifies the file bytes, scoped and engine records and initialization. It returns the completed step count, lineage and sidecar hashes. The publisher checks the recipe, strength and qualification separately.
 
+## Compare fresh fits
+
+Use one completed current Turbo Joint2 study as a read-only source. The [input helper](research/vibe-regime/federated_inputs.py) takes the prepared model's identity from `lumen_studio.provenance.model_identity`. Call `prepare(source, directory, model_identity)` once in a new private directory. It checks the actual training recipe, accepted teachers, target cache and held-out panels without rendering, training or contacting a judge. Preserve the source and the directory for the entire experiment. Rebuild incompatible inputs in their correct environment. Never edit an old model or cache identity to make it pass.
+
+For each fresh output root call `bind(directory, root, model_identity)`. Pass the returned panels to `regime.run` with the same Vibe and decision provider. Use the recorded rates, update count and schedule horizon. Run native, then a master alone, then a master with one supervised worker. Leave the startup wait at zero. A caller can pass a context manager as `fit_context` to measure training including load of the worker, checkpointing and previews. The final strength search, confirmation, ranking and export happen after that context exits. Measure time through native reload separately.
+
+Require matching initialization and final native versus solo tensors before starting a worker. A worker result needs a committed merge and a changed, reloadable RAW. A short fit can finish before the worker contributes. Keep that outcome in the report. Use `verify(directory, model_identity)` to check the input set again before accepting results.
+
 ## CPU verification
 
-Run `python -m pytest -q tests/test_federated_fit.py` with the pinned core and HyperGAN builds. The fixture uses a tiny random Cosmos transformer and synthetic target rows. It compares ordinary versus master-only state, starts an independent worker over loopback TLS, checks the reloaded adapter’s contribution through the native mixer, and resumes with no workers. It also interrupts publication after FULL, checks the committed counters, and rejects a mismatched checkpoint or target index.
+Run `python -m pytest -q tests/test_federated_fit.py tests/test_federated_inputs.py tests/test_scene_training_audit.py` with the pinned core and HyperGAN builds. The fixtures use a tiny random Cosmos transformer and synthetic target rows. They check frozen inputs and the fit timer, compare ordinary versus master-only state, start an independent worker over loopback TLS, check the reloaded adapter’s contribution through the native mixer, and resume with no workers. They also interrupt publication after FULL, check the committed counters, and reject a mismatched checkpoint or target index.
 
 The test observes the mixer residual before bfloat16 rounding. One update can leave the rounded model output unchanged. Qualifying image quality, throughput and cost requires a separate full-model comparison.
