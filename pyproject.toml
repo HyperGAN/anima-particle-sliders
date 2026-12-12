@@ -13,19 +13,19 @@ license-files = ["LICENSE", "NOTICE", "ANIMA-LICENSE.md"]
 dependencies = [
   "safetensors>=0.4,<1",
   "packaging>=24",
-  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core",
-  "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce",
+  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-core",
+  "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3",
   "fastapi>=0.141",
   "uvicorn>=0.53",
 ]
 
 [project.optional-dependencies]
-joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce"]
-cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce"]
-native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@3b32ae76a308d85d2e4cd197768eff8413cb44ce"]
+joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3"]
+cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3"]
+native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-core", "hypergan[joint2] @ git+https://github.com/HyperGAN/HyperGAN.git@47bddd1bc639cdd84f25c035a70e336f0608bfa3"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@70d98a31177c440e23497ae988e235cc502def20#subdirectory=packages/particle-slider-merging"]
 test = ["pytest>=8", "httpx>=0.28"]
-vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@3139586d084cc118b0604f1a6b576197cfd33917#subdirectory=packages/particle-sliders-vibe"]
+vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@2f07578a628c9c6a0d2349a3dc0140dea6642af2#subdirectory=packages/particle-sliders-vibe"]
 native = [
   "numpy>=1.26", "pillow>=13.0.0,<14", "torchvision>=0.21,<1", "accelerate==1.14.0",
   "transformers==5.15.0", "huggingface-hub==1.27.0",
