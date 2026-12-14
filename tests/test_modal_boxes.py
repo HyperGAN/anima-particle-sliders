@@ -60,3 +60,53 @@ def test_regular_box_matches_official_base_and_full_native_replay():
     assert proof["app_usd"] > 0
     assert set(proof["phases"]) == {"setup", "training", "control", "attached"}
     assert all(p["seconds"] > 0 and p["device_peak_mib"] > 0 for p in proof["phases"].values())
+
+
+def test_modal_turbo_comparisons_keep_distinct_geometry_and_replay():
+    from lumen_studio.comparison import ARCHITECTURES, BASE, V2
+    from lumen_studio.paired_profile import options
+
+    root = Path(__file__).resolve().parents[1]
+    config = root / "configs/anima"
+    profiles = json.loads((config / "modal-boxes.json").read_text())["profiles"]
+    panel = json.loads((config / "modal-comparison-panel.json").read_text())
+    challenger = json.loads((root / "research/paired-transfer/challenger.json").read_text())
+    locked = json.loads((config / "converted-model.lock.json").read_text())
+    locked["files"]["modular_model_index.json"] = "9dab2db226f6c38cc46fa36fa97f24f3fc0e38c51d15cfb0e6fceec63b5dbf3d"
+    # These exact measurements came from the pinned pilot runtime.
+    locked["environment_sha256"] = "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c"
+    for model, architecture, selection in (
+        ("anima-2b-gmix", BASE, {}),
+        ("anima-2b-v2", V2, options()),
+        ("anima-2b-paired-candidate", V2, options(challenger)),
+    ):
+        profile = profiles[model]
+        job, box, proof = (profile[k] for k in ("workload", "box", "measurement"))
+        geometry = ARCHITECTURES[architecture]
+        assert job["checkpoint_sha256"] == digest(locked)
+        assert job["environment_sha256"] == locked["environment_sha256"]
+        assert job["runtime_sha256"] == "a0a4da4bc592bce9a7f1d13cd09a17bc28dbd31bb374e78fa87a143129374a5b"
+        assert job["model_revision"] == locked["revision"]
+        assert job["panel_sha256"] == digest(panel)
+        assert job["architecture"] == architecture
+        assert (job["rank"], job["particles"]) == (geometry.rank, geometry.particles)
+        assert job["critic_width"] == selection.get("pair_width", geometry.critic_width)
+        assert job["sigma"] == selection.get("sigma", 1.)
+        assert job["paired_spectral_norm"] == selection.get("paired_spectral_norm")
+        if model.endswith("candidate"):
+            assert job["recipe_sha256"] == digest(challenger)
+        else:
+            assert "recipe_sha256" not in job
+        assert job["size"] == 512 and job["updates"] == 32 and job["batch_size"] == 2
+        assert job["teacher_points"] == 2 * TURBO.steps
+        assert job["sampling_steps"] == job["sampling"]["steps"] == TURBO.steps
+        assert job["sampling"]["adapter"] == "particle"
+        assert job["sampling"]["pairs"] == len(panel["held"]) == 3
+        assert job["sampling"]["strength"] == 1.0
+        assert job["sampling"]["unloaded_controls"] == 1
+        assert box == dict(gpu="A10", cpu=1, memory=3072)
+        assert proof["profile_sha256"] == digest(dict(model=model, box=box, workload=job))
+        assert proof["app_usd"] > 0 and len(bytes.fromhex(proof["adapter_sha256"])) == 32
+        assert set(proof["phases"]) == {"setup", "training", "control", "attached"}
+        assert all(p["seconds"] > 0 and p["device_peak_mib"] > 0 for p in proof["phases"].values())
+        assert sum(p["seconds"] for p in proof["phases"].values()) <= proof["worker_seconds"] + .01

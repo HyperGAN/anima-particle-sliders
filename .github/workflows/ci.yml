@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: ".", extras: "native,vibe,test", system-packages: "ffmpeg"}
+          - {suite: ".", extras: "native,vibe,test", packages: "-c configs/anima/backend-constraints.txt", system-packages: "ffmpeg"}
     uses: HyperGAN/particle-sliders/.github/workflows/product-suite.yml@main
     with:
       suite: ${{ matrix.suite }}
