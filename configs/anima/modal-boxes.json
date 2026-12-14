@@ -1,0 +1,24 @@
+{
+  "schema": "particle-slider-modal-boxes-v1",
+  "profiles": {
+    "anima-2b": {
+      "workload": {
+        "checkpoint_sha256": "70f5325bb960540deb5fd5ed2517e774d88589ee19ee6856fecec276171cdb49",
+        "trainer": "anima-turbo-whole-scene",
+        "formulation": "joint2",
+        "sampling_steps": 10,
+        "cfg": 1,
+        "teacher_scenes": 1,
+        "size": 512,
+        "batch_size": 2,
+        "precision": "bf16",
+        "updates": 32
+      },
+      "box": {
+        "gpu": "A10",
+        "cpu": 1,
+        "memory": 4096
+      }
+    }
+  }
+}

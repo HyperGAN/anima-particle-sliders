@@ -68,3 +68,41 @@ This profile's text-state allowance is **58,720,256 bytes** (0.055 GiB): conserv
 - Optimizer facts: the archived ParticleGAN release `recipes.py` (`bcap`/`bispf_optimized`, lines1435–1451), `optim/dualnorm.py` momentum/state branch, and `optim/direction_blend.py` FP64 normals. These are part of the dependency selected by the repository's existing core lock; their source facts are recorded in the combined calculation report.
 
 Documentation was calculated from source and published metadata on 2026-11-14. No model construction, import of Torch/Diffusers, forward pass, benchmark, sampling, training or new GPU work was performed.
+
+## Modal pilot for a 512 px Turbo prompt pair
+
+Use [the measured box](configs/anima/modal-boxes.json) for **one A10, one
+physical CPU core and 4096 MiB of host RAM**. The launcher sets the CPU
+and memory requests equal to their limits. This profile covers Turbo v1.1
+with the pinned conversion, one whole-scene pair, both 10-step trajectories,
+CFG 1, a BF16 frozen model, gradient checkpointing, batch two and 32 fresh
+joint2 updates. It includes writing FULL and RAW and reloading the scoped RAW.
+The 768 px planning budgets above still apply to larger training jobs.
+
+On 2026-12-14 the worker mounted weights prepared and verified on CPU. Every
+trial used a fresh GPU container and checked the teacher cache against the
+native model. The table reports time from worker entry through the first
+completed update, plus queue-inclusive time from submitting the call. An
+already built CUDA image and staged weights are prerequisites.
+
+| A10 CPU / host request | Seed | First update in worker | From submission | Completed runs and replay |
+| --- | ---: | ---: | ---: | --- |
+| 1 / 2 GiB | 42 | No update | Timed out | Reached optimizer setup, then hit the 480 s execution timeout |
+| 1 / 3 GiB | 42 | 54 s | 143 s | 4 paired scenes, 210 s in worker |
+| 1 / 4 GiB | 74 | 53 s | 56 s | 8 paired scenes, 236 s in worker |
+| 1 / 4 GiB | 94 | 47 s | 79 s | 8 paired scenes, 226 s in worker |
+| 2 / 6 GiB | 74 | 53 s | 142 s | 8 paired scenes, 228 s in worker |
+
+The 4 GiB selection leaves an extra GiB above the smallest successful
+setting. These are Modal scheduler settings. Process RSS including mapped
+files can be higher. The CUDA allocator reserved up to 7064 MiB on the two
+4 GiB runs. Do not use this as a physical card minimum.
+
+The training prompts described a fishing village in color and in monochrome.
+On the same eight held-out prompts and seeds, the two 4 GiB fits lowered
+mean per-pixel RGB range by 32.3% and 18.7% at strength 1. Each percentage
+averages the eight relative reductions against strength zero. Both fits
+reduced color in every scene. The first zero render after loading each RAW
+matched the corresponding unloaded pixels exactly. This checks a color
+direction on this small panel. Other concepts, longer fits, provider judging
+and multi-scene searches still need separate checks.
