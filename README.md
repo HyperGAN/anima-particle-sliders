@@ -2,6 +2,8 @@
 
 # Anima Particle Sliders
 
+For a 512 px Turbo prompt pair, see the [measured Modal settings and their limits](MEMORY.md#modal-pilot-for-a-512-px-turbo-prompt-pair) and [launcher configuration](configs/anima/modal-boxes.json).
+
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
 Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.18.0
