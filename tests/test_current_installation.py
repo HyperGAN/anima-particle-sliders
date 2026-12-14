@@ -49,6 +49,16 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
         assert [pin for pin in pins if pin.name == 'hypergan'] == [Requirement(runtime)]
         assert [pin for pin in pins if pin.name == dependency.name] == [dependency]
         assert all(pin.name != 'particlegan' for pin in pins)
+    # Anima and the core must resolve to a single HyperGAN install, including
+    # the core's components and joint2 extras, even though its version is unchanged.
+    engine_pins = [Requirement(row) for row in core.requires if Requirement(row).name == 'hypergan']
+    assert engine_pins and all(pin.url == Requirement(runtime).url for pin in engine_pins)
+    hndl, = [Requirement(row) for row in (ROOT / 'configs/anima/requirements.lock').read_text().splitlines()
+             if row.startswith('hndl==')]
+    train_hndl, = [dep for dep in map(Requirement, distribution('hypergan').requires)
+                   if dep.name == 'hndl' and dep.marker.evaluate({'extra': 'train'})]
+    pinned_hndl, = hndl.specifier
+    assert pinned_hndl.version in train_hndl.specifier
     foldlite, = [Requirement(row) for row in (ROOT / 'configs/anima/requirements.lock').read_text().splitlines()
                  if row.startswith('foldlitedb==')]
     hypergan_db, = [Requirement(row) for row in distribution('hypergan').requires
