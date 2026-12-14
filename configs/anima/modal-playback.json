@@ -208,6 +208,36 @@
     },
     {
       "model": "anima-2b",
+      "run": "turbo-a10-03",
+      "box": {
+        "gpu": "A10",
+        "cpu": 0.5,
+        "memory": 2560
+      },
+      "profile_sha256": "76888929b9463ead6228aab17d5ded1b7c334826802413f0e6eaf3a2cc74ffc8",
+      "app_usd": 0.08628719,
+      "status": "complete",
+      "screen": "image_pass",
+      "first_s": 51.955,
+      "app_setup_s": 1.4242,
+      "from_start_s": 53.3792,
+      "worker_s": 290.6556,
+      "backprop_s": 134.368,
+      "replay_s": 105.322,
+      "pairs": 8,
+      "neutral_checks": 1,
+      "attached_samples": 16,
+      "positive": 8,
+      "mean_drop_pct": 17.03993,
+      "image_cosine": 0.975669,
+      "subject_off": 0.359267,
+      "subject_on": 0.354689,
+      "raw_sha256": "228a8aab70a171d431e21ac1398565aa2d400ce4d3830233c2cd2827630f869b",
+      "worker_hour_usd": 1.03365,
+      "fit_replay_worker_usd": 0.06882099
+    },
+    {
+      "model": "anima-2b",
       "run": "turbo-t4-02",
       "box": {
         "gpu": "T4",

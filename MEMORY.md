@@ -121,9 +121,16 @@ still need separate checks.
 ### Compare Turbo and Base with the saved slider attached
 
 Keep **A10, one core and 3 GiB** for both short examples. Each version
-also finished at 2.5 GiB and separately at half a core with 3 GiB.
-The one-core 3 GiB trials cost less overall. On Turbo the 2.5 GiB run
-started sooner but replay alone grew from 47.9 to 98.3 seconds.
+finished at 2.5 GiB with one core. Base also finished at half a core
+with 3 GiB. The one-core 3 GiB trials cost less overall.
+
+On Turbo, one core with 2.5 GiB started sooner but playback alone grew
+from 47.9 to 98.3 seconds. Half a core with 2.5 GiB also finished all
+eight held-out pairs at both strengths, with 17.04% less color at 1×.
+The smaller host cost 28% more than the one-core 3 GiB reference.
+This was one fit. Dispatch took 3.4 seconds versus 55.9 seconds on the
+reference. Once inside the worker, update one took 48.6 seconds versus
+46.1 seconds on the reference. Reserve 3 GiB for the repeated configuration.
 
 [Playback records](configs/anima/modal-playback.json) pin the measured
 Turbo conversion and the prompts, seeds and charges for these trials.
@@ -150,6 +157,7 @@ about 3.5 times the selected A10 trial.
 | r20-anima-3 | A10 / 1 / 3 | 102.0 | 103.4 | 135.5 | 47.9 | 0.05407 | 0.06722 | 18.05% |
 | r20-anima-half | A10 / 0.5 / 3 | 108.8 | 110.1 | 134.3 | 48.2 | 0.05261 | 0.06832 | 19.12% |
 | turbo-a10-01 | A10 / 1 / 2.5 | 58.7 | 60.1 | 133.3 | 98.3 | 0.06803 | 0.08467 | 18.54% |
+| turbo-a10-03 | A10 / 0.5 / 2.5 | 52.0 | 53.4 | 134.4 | 105.3 | 0.06882 | 0.08629 | 17.04% |
 | turbo-t4-02 | T4 / 1 / 3 | 205.8 | 208.5 | 730.9 | 464.3 | 0.20294 | 0.23359 | 18.20% |
 
 #### Base with 24 updates
