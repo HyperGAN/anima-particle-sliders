@@ -118,6 +118,57 @@ loading each RAW matched the corresponding unloaded pixels exactly.
 Other concepts, longer fits, provider judging and multi-scene searches
 still need separate checks.
 
+### Compare Turbo and Base with the saved slider attached
+
+Keep **A10, one core and 3 GiB** for both short examples. Each version
+also finished at 2.5 GiB and separately at half a core with 3 GiB.
+The one-core 3 GiB trials cost less overall. On Turbo the 2.5 GiB run
+started sooner but replay alone grew from 47.9 to 98.3 seconds.
+
+[Playback records](configs/anima/modal-playback.json) pin the measured
+Turbo conversion and the prompts, seeds and charges for these trials.
+The Base workload comes from [the Base profile](configs/anima/modal-boxes.json).
+Keep the measured Turbo identity separate from the current training lock.
+The checks bind the older environment to the portable conversion.
+
+**First** starts at function submission, including queue time. **With setup**
+starts when the app is created. **Timed USD** prices the update and playback
+intervals together at the requested worker rate. **App USD** is the whole
+app charge before credits, including teacher preparation, export and
+sampling. Add separate checkpoint staging and storage when needed. A
+timeout has a charge even when the worker returns no finished comparison.
+
+#### Turbo with 32 updates
+
+Each fit used seed 94 and the same eight held-out scenes. After reload the
+worker sampled strength zero and both 0.5× and 1×. The table reports the
+mean relative reduction in RGB range at 1×. T4 completed the job but cost
+about 3.5 times the selected A10 trial.
+
+| Trial | GPU / CPU / GiB | First s | With setup s | Updates s | Playback s | Timed USD | App USD | Less color |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| r20-anima-3 | A10 / 1 / 3 | 102.0 | 103.4 | 135.5 | 47.9 | 0.05407 | 0.06722 | 18.05% |
+| r20-anima-half | A10 / 0.5 / 3 | 108.8 | 110.1 | 134.3 | 48.2 | 0.05261 | 0.06832 | 19.12% |
+| turbo-a10-01 | A10 / 1 / 2.5 | 58.7 | 60.1 | 133.3 | 98.3 | 0.06803 | 0.08467 | 18.54% |
+| turbo-t4-02 | T4 / 1 / 3 | 205.8 | 208.5 | 730.9 | 464.3 | 0.20294 | 0.23359 | 18.20% |
+
+#### Base with 24 updates
+
+Each complete fit rendered the first two held-out scenes at strength
+zero and 1× with the native 35-step sampler. Every complete job in both
+tables also checked an unloaded render against its matching strength-zero
+control. The longer T4 run reached the first update in 600.2 s and completed both pairs. It cost 4.3 times the selected A10 run.
+
+| Trial | GPU / CPU / GiB | First s | With setup s | Updates s | Playback s | Timed USD | App USD | Less color |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| reg-a10-05 | A10 / 1 / 3 | 79.1 | 80.8 | 104.3 | 43.6 | 0.04360 | 0.06430 | 12.56% |
+| reg-a10-06 | A10 / 0.5 / 3 | 181.0 | 182.8 | 109.7 | 43.4 | 0.04413 | 0.06703 | 13.44% |
+| reg-a10-02 | A10 / 1 / 2.5 | 80.7 | 82.8 | 162.9 | 65.8 | 0.06716 | 0.08877 | 12.20% |
+| reg-a10-04 | A10 / 2 / 2.5 | 87.6 | 89.6 | 223.8 | 79.6 | 0.09308 | 0.11751 | 13.60% |
+| reg-a10-03 | A10 / 1 / 2 | Timeout at 470 s | — | — | — | — | 0.13991 | — |
+| reg-t4-07 | T4 / 1 / 3 | Timeout at 735 s | — | — | — | — | 0.12620 | — |
+| reg-t4-08 | T4 / 1 / 3 | 600.2 | 601.9 | 519.4 | 530.6 | 0.17829 | 0.27572 | 12.55% |
+
 ## Official Anima Base on Modal with native non-Turbo replay
 
 On 14 December 2026 two fits completed with **one A10, one physical
