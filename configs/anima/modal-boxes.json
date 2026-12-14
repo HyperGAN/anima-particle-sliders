@@ -3,7 +3,7 @@
   "profiles": {
     "anima-2b": {
       "workload": {
-        "checkpoint_sha256": "0bab88887fb0d9b882860b2be4f4b18148959c288261f418aab7ac78bb1ddad8",
+        "checkpoint_sha256": "93e6e58c74e26fa3b299040e62b19ea3c3321f02e1f24a743cdbdab822359768",
         "trainer": "anima-turbo-whole-scene",
         "formulation": "joint2",
         "sampling_steps": 10,
