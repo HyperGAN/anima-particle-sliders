@@ -58,6 +58,10 @@ def test_regular_box_matches_official_base_and_full_native_replay():
     proof = profile["measurement"]
     assert proof["profile_sha256"] == digest(dict(model=model, box=box, workload=work))
     assert proof["app_usd"] > 0
+    assert proof["backprop_timer"] == "phase"
+    assert proof["worker_hour_usd"] == 1.0613
+    first = proof["first_update_seconds"] + proof["app_setup_seconds"]
+    assert abs(first - proof["launcher_to_first_seconds"]) < .003
     assert set(proof["phases"]) == {"setup", "training", "control", "attached"}
     assert all(p["seconds"] > 0 and p["device_peak_mib"] > 0 for p in proof["phases"].values())
 
@@ -107,6 +111,10 @@ def test_modal_turbo_comparisons_keep_distinct_geometry_and_replay():
         assert box == dict(gpu="A10", cpu=1, memory=3072)
         assert proof["profile_sha256"] == digest(dict(model=model, box=box, workload=job))
         assert proof["app_usd"] > 0 and len(bytes.fromhex(proof["adapter_sha256"])) == 32
+        assert proof["backprop_timer"] == "phase"
+        assert proof["worker_hour_usd"] == 1.0613
+        first = proof["first_update_seconds"] + proof["app_setup_seconds"]
+        assert abs(first - proof["launcher_to_first_seconds"]) < .003
         assert set(proof["phases"]) == {"setup", "training", "control", "attached"}
         assert all(p["seconds"] > 0 and p["device_peak_mib"] > 0 for p in proof["phases"].values())
         assert sum(p["seconds"] for p in proof["phases"].values()) <= proof["worker_seconds"] + .01

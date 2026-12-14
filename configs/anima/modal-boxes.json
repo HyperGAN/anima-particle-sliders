@@ -97,7 +97,11 @@
           }
         },
         "backprop_seconds": 108.288,
-        "date_utc": "2026-12-14"
+        "date_utc": "2026-12-14",
+        "app_setup_seconds": 67.599,
+        "launcher_to_first_seconds": 152.509,
+        "backprop_timer": "phase",
+        "worker_hour_usd": 1.0613
       }
     },
     "anima-2b-gmix": {
@@ -188,7 +192,9 @@
         },
         "backprop_seconds": 150.79,
         "worker_seconds": 205.16,
-        "date_utc": "2026-12-14"
+        "date_utc": "2026-12-14",
+        "backprop_timer": "phase",
+        "worker_hour_usd": 1.0613
       }
     },
     "anima-2b-v2": {
@@ -279,7 +285,9 @@
         },
         "backprop_seconds": 152.384,
         "worker_seconds": 207.202,
-        "date_utc": "2026-12-14"
+        "date_utc": "2026-12-14",
+        "backprop_timer": "phase",
+        "worker_hour_usd": 1.0613
       }
     },
     "anima-2b-paired-candidate": {
@@ -371,7 +379,9 @@
         },
         "backprop_seconds": 155.549,
         "worker_seconds": 211.073,
-        "date_utc": "2026-12-14"
+        "date_utc": "2026-12-14",
+        "backprop_timer": "phase",
+        "worker_hour_usd": 1.0613
       }
     }
   }

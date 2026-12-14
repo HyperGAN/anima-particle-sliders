@@ -190,3 +190,22 @@ remains disabled.
 recipes, the [tested engine](https://github.com/HyperGAN/anima-particle-sliders/tree/d767bbe407e6630f92454e2ada56aa81b1074777)
 and both tokenizer counts. Recheck on another engine or new workload. These are
 the smallest completed boxes tried for this panel. Smaller limits are untested.
+
+## Worker cost through saved slider replay
+
+The 14 December 2026 measurements use the actual app charge for the complete job.
+The fit and replay estimates use the recorded GPU, CPU and RAM cost per hour,
+multiplied by the interval in seconds and divided by 3,600. Both estimates
+are already included in the app charge.
+
+| Profile | GPU, host GiB | App setup + time to first update | Fit USD | Replay USD | App USD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `anima-2b-non-turbo` | A10, 3 | 152.509 s | 0.03192 | 0.01229 | 0.06931 |
+| `anima-2b-gmix` | A10, 3 | 60.527 s | 0.04445 | 0.00380 | 0.06137 |
+| `anima-2b-v2` | A10, 3 | 58.895 s | 0.04492 | 0.00400 | 0.06211 |
+| `anima-2b-paired-candidate` | A10, 3 | 60.674 s | 0.04586 | 0.00398 | 0.06317 |
+
+Fit covers the recorded training loop and its internal setup.
+Replay includes matched controls and generation with the saved particle adapter.
+The startup column includes this app’s setup. Any separate weight preparation
+job has its own duration and cost.
