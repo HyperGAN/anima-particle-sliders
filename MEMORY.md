@@ -120,9 +120,10 @@ still need separate checks.
 
 ## Official Anima Base on Modal with native non-Turbo replay
 
-On 14 December 2026 one isolated fit completed with **one A10, one physical
-CPU core and a 3072 MiB host memory request and limit**. This is the smallest
-successful setting tried for this exact Base workload. It has one observation.
+On 14 December 2026 two fits completed with **one A10, one physical
+CPU core and a 3072 MiB host memory request and limit**. Two more completed
+at 2560 MiB with one and two cores, costing $0.08877 and $0.11751.
+The 2048 MiB attempt timed out. The 3072 MiB profile saved time and money.
 The [profile](configs/anima/modal-boxes.json) binds the [portable Base
 identity](configs/anima/modal-regular-base.lock.json), environment and runtime
 digests, both tokenizer lengths and the sampler. The pilot ran with
@@ -139,24 +140,35 @@ seeds. A fifth render without an adapter exactly matched the first control.
 
 | Phase | Elapsed seconds | Peak sampled device MiB |
 | --- | ---: | ---: |
-| Loading and saving | 32.53 | 7,229 |
-| Teachers and training, including 108.29 s of optimization | 145.30 | 7,229 |
-| Controls including one unloaded render | 21.50 | 7,211 |
-| RAW reload and active renders | 20.18 | 7,211 |
+| Loading and saving | 24.99 | 7,229 |
+| Teachers and training, including 104.33 s of optimization | 142.85 | 7,229 |
+| Controls including one unloaded render | 22.41 | 7,211 |
+| RAW reload and active renders | 21.16 | 7,211 |
 
-The first update took 84.91 seconds from function submission. The private
-image setup and app preparation added 67.60 seconds before submission, for
-152.51 seconds from launch. The worker ran for 223.04 seconds. Modal
-attributed about **$0.0693** to the app including preparation, backprop and
-replay. The table omits small gaps between instrumented phases. Peak RSS
-reached 10,119 MiB including file-backed pages. The Modal host setting
-cannot serve as a physical RAM bound on a different platform.
+The repeat reached the first update 79.07 seconds after function submission.
+App setup added 1.74 seconds for a total of 80.81 seconds from launch.
+The worker ran for 215.17 seconds and the app cost **$0.06430**, including
+preparation, backprop and replay. The earlier run with image preparation
+took 152.51 seconds from launch and cost $0.06931. Small gaps between
+instrumented phases are omitted. Host limits on Modal may exclude mapped
+file pages. Measure physical RAM separately on other platforms.
 
-The monochrome slider reduced mean RGB range by 1.34% on a macaw and
-23.73% on a yellow car. Both subjects remained recognizable and mean CLIP
-image similarity was 0.956. The car also changed style. Two prompts and one
-seed each support a limited directional check. They do not establish reliable
-monochrome transfer or validate the default 832 × 1216 workload.
+The repeat reduced mean RGB range by 1.85% on a macaw and 23.28% on a
+yellow car. Mean CLIP image similarity was 0.949. The earlier run reduced
+color on the same two prompts. The small change on the macaw and limited
+scene count leave transfer to other scenes and the default 832 × 1216
+workload open.
+
+### App Turbo at a smaller host limit
+
+One A10 with one core and 2560 MiB also finished the 32-update, 512 px
+app Turbo panel. Saving the adapter and rendering eight paired scenes
+at two active strengths took 281.56 seconds of total worker time. The
+first update came after 58.70 seconds from submission. The strongest
+dose reduced color in all eight scenes by 18.54% on average. The result
+transfer failed after the files were committed. All 29 files were
+recovered and verified. At $0.08467 for the app this exceeded the
+3072 MiB reference ($0.06722), so the reference stays at 3072 MiB.
 
 ## Turbo comparison fits with saved particle replay
 
@@ -200,7 +212,7 @@ are already included in the app charge.
 
 | Profile | GPU, host GiB | App setup + time to first update | Fit USD | Replay USD | App USD |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `anima-2b-non-turbo` | A10, 3 | 152.509 s | 0.03192 | 0.01229 | 0.06931 |
+| `anima-2b-non-turbo` | A10, 3 | 80.806 s | 0.03076 | 0.01285 | 0.06430 |
 | `anima-2b-gmix` | A10, 3 | 60.527 s | 0.04445 | 0.00380 | 0.06137 |
 | `anima-2b-v2` | A10, 3 | 58.895 s | 0.04492 | 0.00400 | 0.06211 |
 | `anima-2b-paired-candidate` | A10, 3 | 60.674 s | 0.04586 | 0.00398 | 0.06317 |
