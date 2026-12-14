@@ -132,7 +132,7 @@ def test_measured_turbo_and_base_playback_preserve_identity_and_app_costs():
     catalog = json.loads((config / "modal-boxes.json").read_text())["profiles"]
     record = json.loads((config / "modal-playback.json").read_text())
     assert record["schema"] == "particle-slider-modal-playback-v1"
-    assert digest(record) == "77ada1149641169bb6fc178df69eb40255bc3355aaabd99dcbe836b8075c1ae6"
+    assert digest(record) == "2434132044a6dcb68d6708a961bd8bc93627e69d6a34a0f7a5ab6dcf01b3236d"
     assert record["regular_catalog"] == "modal-boxes.json"
     turbo_id, base_id = "anima-2b", "anima-2b-non-turbo"
     turbo = record["profiles"][turbo_id]
@@ -158,9 +158,13 @@ def test_measured_turbo_and_base_playback_preserve_identity_and_app_costs():
     assert len(set(prompt for prompt, _ in panel["held"])) == 8
     assert not set(panel["pair"]).intersection(prompt for prompt, _ in panel["held"])
     assert panel["held"][:2] == familiar["held"][:2]
-    assert len(record["comparison"]) == 11
+    assert len(record["comparison"]) == 12
     trials = {row["run"]: row for row in record["comparison"]}
     assert len(trials) == len(record["comparison"])
+    joint = trials["turbo-a10-03"]
+    assert joint["box"] == dict(gpu="A10", cpu=0.5, memory=2560)
+    assert joint["status"] == "complete" and joint["screen"] == "image_pass"
+    assert joint["pairs"] == 8 and joint["attached_samples"] == 16
     assert trials["reg-t4-07"]["status"] == trials["reg-a10-03"]["status"] == "timeout"
     for row in trials.values():
         key = row["model"]
