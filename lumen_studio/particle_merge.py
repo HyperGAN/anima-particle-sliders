@@ -326,6 +326,10 @@ def load_for_runtime(runtime, path):
     with safe_open(str(path), framework="pt", device="cpu") as f:
         header = f.metadata() or {}
         native = json.loads(header.get("anima", "{}"))
+    if "particle_slider_union" in header:
+        from .exact_merge import load_exact
+        adapter, _ = load_exact(path, lambda source: (load_for_runtime(runtime, source), runtime.identity))
+        return adapter
     if native.get("format") in (field_format, SCALAR_FORMAT, JOINT2_FORMAT):
         # Formats the routed ParticleNetwork cannot rebuild load through their
         # own product adapter, e.g. the joint2 shared-net generator.

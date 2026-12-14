@@ -35,6 +35,7 @@ native = [
 
 [project.entry-points."particle_sliders.merge_backends"]
 anima-2b = "lumen_studio.merge_provider:merge"
+anima-2b-non-turbo = "lumen_studio.merge_provider:merge"
 anima = "lumen_studio.merge_provider:merge"
 
 [project.entry-points."particle_sliders.image_backends"]

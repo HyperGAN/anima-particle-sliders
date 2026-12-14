@@ -101,40 +101,20 @@ Anima keeps the Hub id `ntc-ai/anima-particle-sliders`, the Comfy class in `comf
 
 ## Merging a signed rack
 
-Install the `merge` extra to fit or read a block union. The worker collects
-each source's native down-projections during two ten-step trajectories at
-the requested prompt and resolution. It fits 8,192 token probes per target
-and checks 1,024 on the second seed. Short text sequences contribute repeated
-tokens. These are deployment activations, including cross-attention inputs.
+Install the `merge` extra and use `particle-slider-merge` with `anima-2b`
+or `anima-2b-non-turbo`. Use current Joint2 RAW exports from one base.
+The worker validates every tensor, target, model hash and projection dimension
+on CPU. No calibration prompt, judge or converted model is needed.
 
-The compact fit clusters one attention-weighted particle codebook, prunes
-all three feature layers by activation times gradient, factors each down
-projection, and refits a single global up projection with ordinary least
-squares. The fit keeps each source's original coefficient in numerically
-unobserved directions. The small-rack budget is 4 particles, width 8,
-down rank 4 and up rank 2N. For more than four sources the compact fit
-starts at 32 particles, width 24 and down rank 6. When ensemble retention
-falls below 0.95 or any source contribution falls below 0.90, the worker
-repeats the fit with 32 particles, full hidden width, and the full source
-projection ranks. These thresholds select the compression budget.
+The native union stores the original files and signed weights in one
+safetensors file. Nested mixes flatten and multiply the strengths. At each
+projection every generator reads the same input with its own particle bank
+and shared net. The mixer adds the weighted edits before casting once to the
+output dtype. Use strength 1 to replay the mix, 0 for the base. Studio and
+the ComfyUI node both read the file after the source files are removed.
 
-A global strength sweep selects the scale on the second trajectory. It is
-baked into the up projection so the saved rack plays at strength one.
-The worker reloads FP16 storage into FP32, then measures both ensemble and
-source contribution on a third seed. Retention here is one minus squared
-error divided by squared teacher signal, accumulated over all projections.
-A nonpositive source or ensemble score on the fresh trajectory fails the job.
-
-The result uses the native Anima safetensors envelope and the
-`anima-turbo-routed-particle-union-v3` format identifier. Each source has
-its own softmax inside the saved branch. The Anima ComfyUI node and Studio
-use the same single-file reader. Older fixed-rank readers require an update.
-
-The core `particle-slider merge` task selects this fitter for `anima-2b`.
-Pass the local converted model directory as `options.model_dir`. Optional
-`prompt`, `seed`, `width`, `height` and `device` select the calibration
-scene. The standalone defaults are seed 42, 512 × 512 and CUDA device 0.
-Studio can reuse its loaded model with `lumen_studio.merge_provider.use_runtime`.
-
-Install `.[native,merge]` in the Anima environment. Its pinned training core
-can invoke the same task directly with `particle-slider-merge`.
+This preserves the full Joint2 generators at the cost of carrying each
+unique adapter in the file and evaluating all active contributions. The
+activation fitting experiments in `lumen_studio/particle_merge.py` measured
+a different routed architecture and do not establish a compression budget
+for these shared networks.
