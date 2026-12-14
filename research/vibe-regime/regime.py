@@ -435,10 +435,8 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
             for sid, scene in watched_by_id.items()]
 
 
-def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *, architecture=None):
-    from lumen_studio.federated import Federation
-
-    federation = Federation.from_environment()
+def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *,
+        architecture=None, federation=None):
     choice = out.root / f"regime-rates-{updates}.json"
     if architecture and (recipe := os.environ.get("ANIMA_PAIRED_RECIPE")):
         from lumen_studio.paired_profile import fit_rates
@@ -459,6 +457,30 @@ def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *,
                    **(dict(federation=federation) if federation is not None else {}),
                    **(dict(architecture=architecture) if architecture else {}))
     return rates, result
+
+
+def selected_federated_step(training, goal, result, rates, budget, horizon):
+    """Require the committed participation goal before calibration or publication."""
+    from lumen_studio.federated import validate_goal
+
+    step, record = result["step"], result["federated"]
+    reason = validate_goal(goal, record, step=step, budget=budget)
+    if reason != "target_met":
+        accepted = record["status"]["accepted_syncs"]
+        raise RuntimeError(
+            f"Insufficient worker participation at master step {step}. "
+            f"Accepted {accepted} of {goal.min_accepted_syncs} required worker updates."
+        )
+    # Retain the cap's rate choice for training retries. Retained-checkpoint
+    # lookup, exports and later refits use the actual step of the selected RAW.
+    choice = training / f"regime-rates-{step}.json"
+    selected = dict(rates=rates, updates=step, horizon=horizon)
+    if choice.is_file():
+        if read(choice) != selected:
+            raise ValueError("Saved training rates or schedule differ at the selected master step")
+    else:
+        atomic_json(choice, selected)
+    return step
 
 
 def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None, unit=1.0):
@@ -697,7 +719,14 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     teaching_scenes, pairs = teaching_budget()
     if (teaching_scenes is not None or pairs is not None) and (architecture or panels is not None):
         raise ValueError("Custom teaching counts require an ordinary written-scene run")
-    updates = int(os.environ.get("ANIMA_REGIME_UPDATES", 448))
+    from lumen_studio.federated import QUALITY_FIRST_GOAL, Federation
+
+    requested = os.environ.get("ANIMA_REGIME_CURVE")
+    federation = None if verify_saved or requested or preparing else Federation.from_environment()
+    goal = federation.goal if federation is not None else None
+    updates = int(os.environ.get("ANIMA_REGIME_UPDATES", goal.max_master_steps if goal else 448))
+    if goal and updates != goal.max_master_steps:
+        raise ValueError(f"{QUALITY_FIRST_GOAL} requires a master budget of {goal.max_master_steps}")
     horizon = max(updates, int(os.environ.get("ANIMA_REGIME_HORIZON", 1024)))
     cap = os.environ.get("ANIMA_REGIME_TEACHER_ROUNDS")
     attempts = int(cap) if cap is not None else None
@@ -719,7 +748,6 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     from lumen_studio.provenance import model_identity
     profile = model_profile(MODEL)
     model = model_identity(MODEL)
-    requested = os.environ.get("ANIMA_REGIME_CURVE")
     model_receipt = root / "training-model.json"
     if model_receipt.exists():
         from lumen_studio.provenance import checkpoint_identity_accepted
@@ -835,8 +863,10 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
             # previews and worker startup but excluding the final strength search.
             with fit_context if fit_context is not None else nullcontext():
                 rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
-                                        **(dict(architecture=architecture) if architecture else {}),
+                                        architecture=architecture, federation=federation,
                                         **({} if unit == 1 else {"unit": unit}))
+            if goal is not None:
+                updates = selected_federated_step(out.root, goal, fit_result, rates, updates, horizon)
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
                                        **({} if unit == 1 else {"unit": unit}))
