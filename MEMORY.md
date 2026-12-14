@@ -117,3 +117,43 @@ All three fits reduced color on every scene. The first zero render after
 loading each RAW matched the corresponding unloaded pixels exactly.
 Other concepts, longer fits, provider judging and multi-scene searches
 still need separate checks.
+
+## Official Anima Base on Modal with native non-Turbo replay
+
+On 14 December 2026 one isolated fit completed with **one A10, one physical
+CPU core and a 3072 MiB host memory request and limit**. This is the smallest
+successful setting tried for this exact Base workload. It has one observation.
+The [profile](configs/anima/modal-boxes.json) binds the [portable Base
+identity](configs/anima/modal-regular-base.lock.json), environment and runtime
+digests, both tokenizer lengths and the sampler. The pilot ran with
+[the earlier dependency lock](https://github.com/HyperGAN/anima-particle-sliders/blob/d767bbe407e6630f92454e2ada56aa81b1074777/configs/anima/requirements.lock)
+and ParticleGAN 0.18.0. Recheck the updated engine separately. A custom DiT
+or a different prepared model also needs a new measurement.
+
+The fit used a whole-scene pair, BF16, gradient checkpointing, batch two,
+24 joint2 updates and 512 × 512 images. Both teacher and held-out renders
+used the regular 35-step DPM++ 2M simple sampler with CFG 4.5 and shift 3.
+The worker saved a full checkpoint, exported the particle RAW and reloaded
+it. Two unseen prompts each ran at strength zero and one with matched
+seeds. A fifth render without an adapter exactly matched the first control.
+
+| Phase | Elapsed seconds | Peak sampled device MiB |
+| --- | ---: | ---: |
+| Loading and saving | 32.53 | 7,229 |
+| Teachers and training, including 108.29 s of optimization | 145.30 | 7,229 |
+| Controls including one unloaded render | 21.50 | 7,211 |
+| RAW reload and active renders | 20.18 | 7,211 |
+
+The first update took 84.91 seconds from function submission. The private
+image setup and app preparation added 67.60 seconds before submission, for
+152.51 seconds from launch. The worker ran for 223.04 seconds. Modal
+attributed about **$0.0693** to the app including preparation, backprop and
+replay. The table omits small gaps between instrumented phases. Peak RSS
+reached 10,119 MiB including file-backed pages. The Modal host setting
+cannot serve as a physical RAM bound on a different platform.
+
+The monochrome slider reduced mean RGB range by 1.34% on a macaw and
+23.73% on a yellow car. Both subjects remained recognizable and mean CLIP
+image similarity was 0.956. The car also changed style. Two prompts and one
+seed each support a limited directional check. They do not establish reliable
+monochrome transfer or validate the default 832 × 1216 workload.
