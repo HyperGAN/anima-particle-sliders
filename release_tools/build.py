@@ -47,7 +47,7 @@ def package_plugin(out):
         'configs/anima/released-identity.json','configs/anima/deltamix-inference-compatibility.json',
         'configs/anima/hypergan-replay.json','configs/anima/rack-inference-profiles.json',
         'configs/anima/rack-inference-0.17.json','configs/anima/rack-inference-joint2.json',
-        'lumen_studio/checkpoint_validation.py','lumen_studio/model_profiles.py','lumen_studio/particle_merge.py','single_particle.py',
+        'lumen_studio/checkpoint_validation.py','lumen_studio/model_profiles.py','lumen_studio/particle_merge.py','lumen_studio/exact_merge.py','single_particle.py',
         'lumen_studio/vendor/__init__.py','lumen_studio/vendor/reference.py','lumen_studio/vendor/LICENSE','lumen_studio/vendor/provenance.json']
     zpath=out/'comfyui/anima-particle-sliders.zip';zpath.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED) as z:
