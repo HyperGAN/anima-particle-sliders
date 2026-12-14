@@ -269,9 +269,43 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         or sampling(rt).mode != "turbo"
     ):
         raise ValueError("Federation requires an ordinary Anima Turbo Joint2 fit")
+    goal = federation.goal if federation is not None else None
+    if goal is not None and budget != goal.max_master_steps:
+        raise ValueError("Training budget must match the federation goal maximum")
+
+    def stop_reason(row):
+        if not row:
+            return None
+        record = row.get("federated", {})
+        if goal is None:
+            if "goal" in record or "stop_reason" in record:
+                raise ValueError("Cannot drop a committed federation goal")
+            return None
+        from ..federated import validate_goal
+
+        return validate_goal(goal, record, step=row["step"], budget=budget)
+
     intent = dest / "pending-update.json"
+    stopped = stop_reason(previous)
     previous, needs_commit = recover_pending(dest, previous, through_step=end)
+    if needs_commit:
+        if stopped:
+            raise ValueError("Pending update follows an already completed federation goal")
+        stopped = stop_reason(previous)
+    if stopped:
+        # Finish an interrupted terminal FULL, even off the normal preview grid.
+        end = previous["step"]
+        milestones.add(end)
     observations = dest / ("previews" if preview is not None else phase)
+
+    def finish(result, *, cached=False):
+        if goal is None:
+            return result
+        if not stop_reason(previous) or previous["step"] != end or result["raw"] != previous["raw"]:
+            raise ValueError("Final observation differs from the committed federation goal")
+        if cached:
+            federation.publish_completed(previous["federated"])
+        return dict(result, step=end, federated=previous["federated"])
 
     def preview_pending(result):
         # Legacy receipts saved both a render failure and an empty panel as [].
@@ -373,8 +407,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             update = dest / "updates" / f"{step:06d}.json"
             if update.is_file() and "raw" in (row := read(update)):
                 observe_saved(step, Checkpoint(**row["raw"]))
-    last_result = observations / f"{end}.json"
     if previous and not needs_commit and previous["step"] >= end:
+        last_result = observations / f"{end}.json"
         # Completed requests use the retained RAW. A resumed or borrowed cursor
         # can itself be the only update record for this exact step.
         update = dest / "updates" / f"{end:06d}.json"
@@ -383,6 +417,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             records.append(read(update))
         if any(row["step"] != end for row in records):
             raise ValueError(f"Update record differs from the requested step {end}")
+        if goal is not None and (len(records) != 2 or records[0] != records[1]):
+            raise ValueError("Terminal federation cursor differs from the update receipt")
         raws = [row["raw"] for row in records if "raw" in row]
         if last_result.exists():
             result = read(last_result)
@@ -392,13 +428,13 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                 raise ValueError(f"Observation differs from the committed update at {last_result}")
             if preview is not None:
                 if not preview_pending(result):
-                    return result
+                    return finish(result, cached=True)
             elif not result.get("integrity_only") and not panel_needs_reading(result):
-                return result
+                return finish(result, cached=True)
         if raws:
             if any(raw != raws[0] for raw in raws):
                 raise ValueError(f"Committed RAW records differ at update {end}")
-            return observe_saved(end, Checkpoint(**raws[0]))
+            return finish(observe_saved(end, Checkpoint(**raws[0])), cached=True)
         if previous["step"] > end:
             raise Unmeasured(f"No retained RAW at historical update {end}")
         # Exactly at the requested step with only a FULL: restore it once to
@@ -460,7 +496,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         master = None
         if federation is not None:
             restored = previous["federated"] if previous else None
-            master = resources.enter_context(federation.master(owner, cache, end, restored))
+            master = resources.enter_context(federation.master(owner, cache, budget, restored))
         if previous is None:
             previous = dict(
                 step=0,
@@ -493,6 +529,9 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             if master is not None:
                 pending["federated"] = master.advance(owner.step, start_ms, end_ms)
                 atomic_json(intent, pending)
+                if pending["federated"].get("stop_reason"):
+                    end = owner.step
+                    milestones.add(end)
             current = dict(
                 step=owner.step,
                 full=asdict(owner.save()),
@@ -517,7 +556,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             previous = current
             if owner.step in milestones:
                 observe(owner.step, raw)
-    return read(last_result)
+    return finish(read(observations / f"{end}.json"))
 
 
 def rate_candidates(reference):
