@@ -64,6 +64,13 @@ def test_regular_box_matches_official_base_and_full_native_replay():
     assert abs(first - proof["launcher_to_first_seconds"]) < .003
     assert set(proof["phases"]) == {"setup", "training", "control", "attached"}
     assert all(p["seconds"] > 0 and p["device_peak_mib"] > 0 for p in proof["phases"].values())
+    evidence = profile["evidence"]
+    assert evidence["neutral_checks"] == 1
+    assert evidence["positive"] == evidence["attached_samples"] == 2
+    replay = sum(proof["phases"][arm]["seconds"] for arm in ("control", "attached"))
+    total = (proof["backprop_seconds"] + replay) * proof["worker_hour_usd"] / 3600
+    assert abs(total - evidence["fit_replay_worker_usd"]) < 1e-6
+    assert 0 < total <= proof["app_usd"]
 
 
 def test_modal_turbo_comparisons_keep_distinct_geometry_and_replay():
