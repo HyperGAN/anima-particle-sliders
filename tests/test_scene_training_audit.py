@@ -1486,3 +1486,18 @@ def test_regime_rejects_wrong_goal_budget_before_training(regime, tmp_path, monk
     with pytest.raises(ValueError, match="master budget of 144"):
         regime.run(tmp_path, "Happy")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_direct_fit_uses_the_supervisors_federation_settings(regime, tmp_path, monkeypatch):
+    directory = tmp_path / "control"
+    monkeypatch.setenv("ANIMA_FEDERATION_DIR", str(directory))
+    monkeypatch.setenv("ANIMA_FEDERATION_WORKERS", "1")
+    monkeypatch.delenv("ANIMA_FEDERATION_GOAL", raising=False)
+
+    def train(*args, federation, **kwargs):
+        assert federation.directory == directory and federation.max_workers == 1 and federation.goal is None
+        return {"step": 7}
+
+    monkeypatch.setattr(regime, "train", train)
+    _, result = regime.fit(SimpleNamespace(root=tmp_path), None, [], {}, 7, 1024, None, None)
+    assert result == {"step": 7}

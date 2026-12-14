@@ -437,6 +437,12 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
 
 def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *,
         architecture=None, federation=None):
+    from lumen_studio.federated import Federation
+
+    # Standalone fits and supervisors entering through fit_context configure
+    # their worker directory at this boundary.
+    if federation is None:
+        federation = Federation.from_environment()
     choice = out.root / f"regime-rates-{updates}.json"
     if architecture and (recipe := os.environ.get("ANIMA_PAIRED_RECIPE")):
         from lumen_studio.paired_profile import fit_rates
@@ -456,10 +462,12 @@ def fit(out, cache, watched, rates, updates, horizon, pool, reader, unit=1.0, *,
                    observation_steps=[min(48, updates)], preview=preview,
                    **(dict(federation=federation) if federation is not None else {}),
                    **(dict(architecture=architecture) if architecture else {}))
+    if federation is not None and federation.goal is not None:
+        record_federated_selection(out.root, federation.goal, result, rates, updates, horizon)
     return rates, result
 
 
-def selected_federated_step(training, goal, result, rates, budget, horizon):
+def record_federated_selection(training, goal, result, rates, budget, horizon):
     """Require the committed participation goal before calibration or publication."""
     from lumen_studio.federated import validate_goal
 
@@ -480,7 +488,6 @@ def selected_federated_step(training, goal, result, rates, budget, horizon):
             raise ValueError("Saved training rates or schedule differ at the selected master step")
     else:
         atomic_json(choice, selected)
-    return step
 
 
 def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None, unit=1.0):
@@ -722,7 +729,9 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     from lumen_studio.federated import QUALITY_FIRST_GOAL, Federation
 
     requested = os.environ.get("ANIMA_REGIME_CURVE")
-    federation = None if verify_saved or requested or preparing else Federation.from_environment()
+    federation = None
+    if "ANIMA_FEDERATION_GOAL" in os.environ and not (verify_saved or requested or preparing):
+        federation = Federation.from_environment()
     goal = federation.goal if federation is not None else None
     updates = int(os.environ.get("ANIMA_REGIME_UPDATES", goal.max_master_steps if goal else 448))
     if goal and updates != goal.max_master_steps:
@@ -865,8 +874,8 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 rates, fit_result = fit(out, cache, spec["watched"], rates, updates, horizon, pool, reader,
                                         architecture=architecture, federation=federation,
                                         **({} if unit == 1 else {"unit": unit}))
-            if goal is not None:
-                updates = selected_federated_step(out.root, goal, fit_result, rates, updates, horizon)
+            if "federated" in fit_result:
+                updates = fit_result["step"]
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
                                        **({} if unit == 1 else {"unit": unit}))
