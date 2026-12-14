@@ -25,4 +25,4 @@ def test_modal_box_matches_the_current_portable_turbo_conversion():
         sampling_steps=TURBO.steps, cfg=TURBO.cfg, teacher_scenes=1,
         size=512, batch_size=2, precision="bf16", updates=32,
     )
-    assert profile["box"] == dict(gpu="A10", cpu=1, memory=4096)
+    assert profile["box"] == dict(gpu="A10", cpu=1, memory=3072)

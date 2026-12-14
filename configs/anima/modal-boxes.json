@@ -17,7 +17,7 @@
       "box": {
         "gpu": "A10",
         "cpu": 1,
-        "memory": 4096
+        "memory": 3072
       }
     }
   }
