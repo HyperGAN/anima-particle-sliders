@@ -39,7 +39,7 @@ def validate_goal(goal: AcceptedSyncGoal, federated: dict, *, step: int, budget:
     payload = {k: v for k, v in checkpoint.items() if k != "checksum"}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     if (checkpoint.get("checksum") != hashlib.sha256(encoded).hexdigest()
-            or checkpoint["contract"] != federated["contract"]
+            or checkpoint["contract"] != hashlib.sha256(federated["contract"].encode()).hexdigest()
             or status["target_steps"] != budget or status["master_step"] != step
             or any(type(status[k]) is not int or status[k] != checkpoint[k]
                    for k in ("master_step", "accepted_syncs", "worker_steps", "rejected_syncs"))
