@@ -1,7 +1,10 @@
 # Anima installation cohorts
 
 The native-field, joint and Cycle 28 profiles use [HyperGAN 22950606](https://github.com/HyperGAN/HyperGAN/commit/229506068cce72f02fdf284e753b8cb552acccfd).
-Its `train` extra selects ParticleGAN 0.18.0 Unified v20. The runtime lock
+Its `train` extra allows ParticleGAN 0.18.x. The source lock requires
+0.18.0 Unified v20. Pass `-c configs/anima/backend-constraints.txt` when
+installing the current native training stack so that a fresh resolver selects
+the tested release. HyperGAN supplies the dependency. The runtime lock
 selects HNDL 0.19.0 and FoldliteDB 0.6.0. HyperGAN now exports
 `AcceptedSyncGoal` for bounded federated training. Install the matching
 [core 8bacfe28](https://github.com/HyperGAN/particle-sliders/tree/8bacfe28b16e4d49e7ef513d513efd8b486c27bf/packages/particle-sliders-core)
@@ -32,8 +35,8 @@ the shared-net rank-16 generator and the joint2 critic. Studies already bound to
 Install the native runtime, Vibe support, and the pinned joint cohort together.
 
 ```sh
-python -m pip install --extra-index-url https://download.pytorch.org/whl/cu126 -r configs/anima/requirements-vibe.lock
-python -m pip install ".[native,vibe,joint]"
+python -m pip install -c configs/anima/backend-constraints.txt --extra-index-url https://download.pytorch.org/whl/cu126 -r configs/anima/requirements-vibe.lock
+python -m pip install -c configs/anima/backend-constraints.txt ".[native,vibe,joint]"
 python -c 'from lumen_studio.core_source import verify_joint_core; print(verify_joint_core())'
 ```
 

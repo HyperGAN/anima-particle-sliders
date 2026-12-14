@@ -90,7 +90,8 @@ to a reviewed companion source commit, without requiring a PyPI release:
 
 ```sh
 # Use the existing compatible Anima native environment; no base-model repin.
-python -m pip install '/path/to/anima-particle-sliders[native,vibe,joint]'
+python -m pip install -c /path/to/anima-particle-sliders/configs/anima/backend-constraints.txt \
+  '/path/to/anima-particle-sliders[native,vibe,joint]'
 ```
 
 This checkout uses the runtime pins described in [LIFECYCLE.md](LIFECYCLE.md).

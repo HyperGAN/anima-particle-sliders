@@ -127,3 +127,14 @@ def test_runtime_and_backend_tampering_refused_before_training(monkeypatch):
     monkeypatch.setattr(core_source, 'PG_SOURCE_CLOSURE', '0' * 64)
     with pytest.raises(ValueError, match='source closure'):
         core_source.verify_joint_core()
+
+
+def test_training_constraint_matches_verified_backend_and_ci():
+    from lumen_studio.core_source import PG_VERSION
+
+    constraint = 'configs/anima/backend-constraints.txt'
+    rows = (ROOT / constraint).read_text().splitlines()
+    pins = [Requirement(row) for row in rows if row and not row.startswith('#')]
+    assert pins == [Requirement(f'particlegan=={PG_VERSION}')]
+    assert f'-c {constraint}' in (ROOT / '.github/workflows/ci.yml').read_text()
+    assert f'-c {constraint}' in (ROOT / 'INSTALL-COHORTS.md').read_text()
