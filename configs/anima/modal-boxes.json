@@ -99,6 +99,280 @@
         "backprop_seconds": 108.288,
         "date_utc": "2026-12-14"
       }
+    },
+    "anima-2b-gmix": {
+      "box": {
+        "gpu": "A10",
+        "cpu": 1,
+        "memory": 3072
+      },
+      "workload": {
+        "checkpoint_sha256": "70f5325bb960540deb5fd5ed2517e774d88589ee19ee6856fecec276171cdb49",
+        "environment_sha256": "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c",
+        "runtime_sha256": "a0a4da4bc592bce9a7f1d13cd09a17bc28dbd31bb374e78fa87a143129374a5b",
+        "model_revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+        "trainer": "anima-turbo-comparison",
+        "size": 512,
+        "formulation": "gmix-base",
+        "architecture": "gmix-base",
+        "updates": 32,
+        "precision": "bf16",
+        "batch_size": 2,
+        "rank": 8,
+        "critic_width": 48,
+        "particles": 128,
+        "sigma": 1.0,
+        "response_scale": 1.0,
+        "paired_spectral_norm": null,
+        "sampling_steps": 10,
+        "rates": {
+          "lr": 0.0002,
+          "d_lr_mult": 1.5,
+          "prior_lr_mult": 2.9
+        },
+        "teacher_scenes": 1,
+        "teacher_points": 20,
+        "checkpointing": true,
+        "max_train_tokens": {
+          "tokenizer": 34,
+          "t5_tokenizer": 40
+        },
+        "panel_sha256": "56059c5c412acb3787a0c0c17810bb80653eca93c5618019c0c526b6cd0afefa",
+        "sampling": {
+          "adapter": "particle",
+          "pairs": 3,
+          "strength": 1.0,
+          "unloaded_controls": 1,
+          "resolution": 512,
+          "max_prompt_tokens": {
+            "tokenizer": 16,
+            "t5_tokenizer": 22
+          },
+          "steps": 10,
+          "cfg": 1.0
+        }
+      },
+      "measurement": {
+        "schema": "particle-slider-paired-measurement-v1",
+        "profile_sha256": "de0d1ac49cd95ff09740eba9614669622ee34f2837c80cbc26b197e434dcd1ff",
+        "adapter_sha256": "370c82df80c7adc673946d231f192579ac20d4014347c3b630e3aee3fa8b46a2",
+        "first_update_seconds": 55.734,
+        "app_setup_seconds": 4.793,
+        "launcher_to_first_seconds": 60.527,
+        "app_usd": 0.06136842,
+        "phases": {
+          "setup": {
+            "seconds": 28.372,
+            "device_peak_mib": 7157,
+            "allocated_peak_mib": 5733,
+            "reserved_peak_mib": 6860
+          },
+          "training": {
+            "seconds": 160.255,
+            "device_peak_mib": 7157,
+            "allocated_peak_mib": 6656,
+            "reserved_peak_mib": 6860
+          },
+          "control": {
+            "seconds": 6.131,
+            "device_peak_mib": 7149,
+            "allocated_peak_mib": 6602,
+            "reserved_peak_mib": 6852
+          },
+          "attached": {
+            "seconds": 6.762,
+            "device_peak_mib": 7149,
+            "allocated_peak_mib": 6602,
+            "reserved_peak_mib": 6852
+          }
+        },
+        "backprop_seconds": 150.79,
+        "worker_seconds": 205.16,
+        "date_utc": "2026-12-14"
+      }
+    },
+    "anima-2b-v2": {
+      "box": {
+        "gpu": "A10",
+        "cpu": 1,
+        "memory": 3072
+      },
+      "workload": {
+        "checkpoint_sha256": "70f5325bb960540deb5fd5ed2517e774d88589ee19ee6856fecec276171cdb49",
+        "environment_sha256": "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c",
+        "runtime_sha256": "a0a4da4bc592bce9a7f1d13cd09a17bc28dbd31bb374e78fa87a143129374a5b",
+        "model_revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+        "trainer": "anima-turbo-comparison",
+        "size": 512,
+        "formulation": "anima-2b-v2",
+        "architecture": "anima-v2",
+        "updates": 32,
+        "precision": "bf16",
+        "batch_size": 2,
+        "rank": 16,
+        "critic_width": 128,
+        "particles": 256,
+        "sigma": 0.15,
+        "response_scale": 1.0,
+        "paired_spectral_norm": true,
+        "sampling_steps": 10,
+        "rates": {
+          "lr": 0.00075,
+          "d_lr_mult": 1.5,
+          "prior_lr_mult": 2.9
+        },
+        "teacher_scenes": 1,
+        "teacher_points": 20,
+        "checkpointing": true,
+        "max_train_tokens": {
+          "tokenizer": 34,
+          "t5_tokenizer": 40
+        },
+        "panel_sha256": "56059c5c412acb3787a0c0c17810bb80653eca93c5618019c0c526b6cd0afefa",
+        "sampling": {
+          "adapter": "particle",
+          "pairs": 3,
+          "strength": 1.0,
+          "unloaded_controls": 1,
+          "resolution": 512,
+          "max_prompt_tokens": {
+            "tokenizer": 16,
+            "t5_tokenizer": 22
+          },
+          "steps": 10,
+          "cfg": 1.0
+        }
+      },
+      "measurement": {
+        "schema": "particle-slider-paired-measurement-v1",
+        "profile_sha256": "41bf255ff8f960cc6b449cf0ef01ee78bc97ead4a2046ca77c81e401a1b25376",
+        "adapter_sha256": "0a37c72b4231b0d6f9155c31c439114c93221b74d23cbec9b48622bbfcf4905f",
+        "first_update_seconds": 54.119,
+        "app_setup_seconds": 4.776,
+        "launcher_to_first_seconds": 58.895,
+        "app_usd": 0.06211438,
+        "phases": {
+          "setup": {
+            "seconds": 28.433,
+            "device_peak_mib": 7295,
+            "allocated_peak_mib": 5693,
+            "reserved_peak_mib": 6998
+          },
+          "training": {
+            "seconds": 161.648,
+            "device_peak_mib": 7295,
+            "allocated_peak_mib": 6488,
+            "reserved_peak_mib": 6998
+          },
+          "control": {
+            "seconds": 6.318,
+            "device_peak_mib": 7271,
+            "allocated_peak_mib": 6755,
+            "reserved_peak_mib": 6974
+          },
+          "attached": {
+            "seconds": 7.258,
+            "device_peak_mib": 7271,
+            "allocated_peak_mib": 6755,
+            "reserved_peak_mib": 6974
+          }
+        },
+        "backprop_seconds": 152.384,
+        "worker_seconds": 207.202,
+        "date_utc": "2026-12-14"
+      }
+    },
+    "anima-2b-paired-candidate": {
+      "box": {
+        "gpu": "A10",
+        "cpu": 1,
+        "memory": 3072
+      },
+      "workload": {
+        "checkpoint_sha256": "70f5325bb960540deb5fd5ed2517e774d88589ee19ee6856fecec276171cdb49",
+        "environment_sha256": "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c",
+        "runtime_sha256": "a0a4da4bc592bce9a7f1d13cd09a17bc28dbd31bb374e78fa87a143129374a5b",
+        "model_revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+        "trainer": "anima-turbo-comparison",
+        "size": 512,
+        "formulation": "anima-paired-challenger-v1",
+        "architecture": "anima-v2",
+        "updates": 32,
+        "precision": "bf16",
+        "batch_size": 2,
+        "rank": 16,
+        "critic_width": 512,
+        "particles": 256,
+        "sigma": 0.15,
+        "response_scale": 1.0,
+        "paired_spectral_norm": true,
+        "sampling_steps": 10,
+        "rates": {
+          "lr": 0.0002,
+          "d_lr_mult": 1.5,
+          "prior_lr_mult": 2.9
+        },
+        "teacher_scenes": 1,
+        "teacher_points": 20,
+        "checkpointing": true,
+        "max_train_tokens": {
+          "tokenizer": 34,
+          "t5_tokenizer": 40
+        },
+        "panel_sha256": "56059c5c412acb3787a0c0c17810bb80653eca93c5618019c0c526b6cd0afefa",
+        "sampling": {
+          "adapter": "particle",
+          "pairs": 3,
+          "strength": 1.0,
+          "unloaded_controls": 1,
+          "resolution": 512,
+          "max_prompt_tokens": {
+            "tokenizer": 16,
+            "t5_tokenizer": 22
+          },
+          "steps": 10,
+          "cfg": 1.0
+        },
+        "recipe_sha256": "1a83d9e5de13c427adb8055a3dfc58e9105a33e6027ac9e18ed1cc0afefe9bd0"
+      },
+      "measurement": {
+        "schema": "particle-slider-paired-measurement-v1",
+        "profile_sha256": "a08ecde036d24dd0f1f68b671d415b5fa8802e2923d1c88fdb7999671fad33b6",
+        "adapter_sha256": "a3916d2087631a17bc20027bf195a192c61416d8766f0350a316db54c80beca5",
+        "first_update_seconds": 56.695,
+        "app_setup_seconds": 3.979,
+        "launcher_to_first_seconds": 60.674,
+        "app_usd": 0.0631676,
+        "phases": {
+          "setup": {
+            "seconds": 28.779,
+            "device_peak_mib": 7303,
+            "allocated_peak_mib": 5697,
+            "reserved_peak_mib": 7006
+          },
+          "training": {
+            "seconds": 164.806,
+            "device_peak_mib": 7303,
+            "allocated_peak_mib": 6488,
+            "reserved_peak_mib": 7006
+          },
+          "control": {
+            "seconds": 6.135,
+            "device_peak_mib": 7283,
+            "allocated_peak_mib": 6757,
+            "reserved_peak_mib": 6986
+          },
+          "attached": {
+            "seconds": 7.366,
+            "device_peak_mib": 7283,
+            "allocated_peak_mib": 6757,
+            "reserved_peak_mib": 6986
+          }
+        },
+        "backprop_seconds": 155.549,
+        "worker_seconds": 211.073,
+        "date_utc": "2026-12-14"
+      }
     }
   }
 }

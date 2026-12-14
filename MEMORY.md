@@ -157,3 +157,36 @@ The monochrome slider reduced mean RGB range by 1.34% on a macaw and
 image similarity was 0.956. The car also changed style. Two prompts and one
 seed each support a limited directional check. They do not establish reliable
 monochrome transfer or validate the default 832 × 1216 workload.
+
+## Turbo comparison fits with saved particle replay
+
+Three independent apps ran in parallel on 14 December 2026. Each completed
+32 native updates at 512 px on one A10, one physical CPU core and 3072 MiB of
+host RAM with equal requests and limits. Each exported a fresh RAW and
+reloaded it before three matched pairs of ten-step Turbo renders. One extra
+unloaded image matched strength zero pixel for pixel in each run.
+
+| Comparison | Rank | Critic width | First update | Backprop | Replay | Peak device | App USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| gmix | 8 | 48 | 55.7 s | 150.8 s | 12.9 s | 7157 MiB | 0.06137 |
+| Cycle28 paired | 16 | 128 | 54.1 s | 152.4 s | 13.6 s | 7295 MiB | 0.06211 |
+| Paired challenger | 16 | 512 | 56.7 s | 155.5 s | 13.5 s | 7303 MiB | 0.06317 |
+
+First update starts at GPU submission. One shared CPU conversion added
+98.9 seconds of wall time and about $0.0054 across all three runs. Each app
+also took 4–5 seconds to prepare. App prices include setup, teaching, training,
+saving, controls and attached sampling. Replay includes the unloaded check and
+loading the saved RAW. Device samples include resident weights and can miss
+short spikes. Mapped checkpoint pages took process RSS up to about 10 GiB.
+
+For the [fixed panel](configs/anima/modal-comparison-panel.json), the mean
+relative reduction in color was 26.6%, 37.8% and 14.3% in table order.
+Each pair moved toward grayscale. Composition could change too. These are
+short one-seed probes, with no result for a 448-update fit. The gmix row used
+the supported scoped comparison architecture. The retired training command
+remains disabled.
+
+[Measured settings](configs/anima/modal-boxes.json) bind the three distinct
+recipes, the [tested engine](https://github.com/HyperGAN/anima-particle-sliders/tree/d767bbe407e6630f92454e2ada56aa81b1074777)
+and both tokenizer counts. Recheck on another engine or new workload. These are
+the smallest completed boxes tried for this panel. Smaller limits are untested.
