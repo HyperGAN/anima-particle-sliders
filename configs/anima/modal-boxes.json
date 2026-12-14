@@ -19,6 +19,86 @@
         "cpu": 1,
         "memory": 3072
       }
+    },
+    "anima-2b-non-turbo": {
+      "workload": {
+        "checkpoint_sha256": "9823d04311f18fdf22e27a900d42a612f7d3303188cdb23cdceb49e98bbf6e6e",
+        "environment_sha256": "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c",
+        "runtime_sha256": "7c605d131b7b22d07d9af602db64a9bfbb1ffbe5bb7c604bf18b38cd3ba6f7e5",
+        "model_revision": "073c3a9db359c31ad0e8aa268d15775473c2176c",
+        "trainer": "anima-regular-whole-scene",
+        "formulation": "joint2",
+        "sampling_steps": 35,
+        "teacher_scenes": 1,
+        "lr": 0.00075,
+        "sigma": 0.15,
+        "updates": 24,
+        "size": 512,
+        "batch_size": 2,
+        "precision": "bf16",
+        "max_train_tokens": {
+          "tokenizer": 34,
+          "t5_tokenizer": 40
+        },
+        "checkpointing": true,
+        "sampling": {
+          "adapter": "particle",
+          "pairs": 2,
+          "strength": 1.0,
+          "unloaded_controls": 1,
+          "resolution": 512,
+          "max_prompt_tokens": {
+            "tokenizer": 16,
+            "t5_tokenizer": 20
+          },
+          "mode": "non-turbo",
+          "steps": 35,
+          "cfg": 4.5,
+          "shift": 3.0,
+          "sampler": "dpmpp_2m",
+          "scheduler": "simple"
+        }
+      },
+      "box": {
+        "gpu": "A10",
+        "cpu": 1,
+        "memory": 3072
+      },
+      "measurement": {
+        "schema": "particle-slider-paired-measurement-v1",
+        "profile_sha256": "efc75715646be60172ea381fb50c6e5aa4efd704280810c5579462cf873bf55f",
+        "adapter_sha256": "029e26a3a1854bfe79fc57db7b7ccf248188ea7dc6972bbe797ec2acb1f66939",
+        "first_update_seconds": 84.911,
+        "app_usd": 0.06931419,
+        "phases": {
+          "setup": {
+            "seconds": 32.531,
+            "device_peak_mib": 7229,
+            "allocated_peak_mib": 5637,
+            "reserved_peak_mib": 6932
+          },
+          "training": {
+            "seconds": 145.301,
+            "device_peak_mib": 7229,
+            "allocated_peak_mib": 6489,
+            "reserved_peak_mib": 6932
+          },
+          "control": {
+            "seconds": 21.504,
+            "device_peak_mib": 7211,
+            "allocated_peak_mib": 6701,
+            "reserved_peak_mib": 6914
+          },
+          "attached": {
+            "seconds": 20.181,
+            "device_peak_mib": 7211,
+            "allocated_peak_mib": 6701,
+            "reserved_peak_mib": 6914
+          }
+        },
+        "backprop_seconds": 108.288,
+        "date_utc": "2026-12-14"
+      }
     }
   }
 }
