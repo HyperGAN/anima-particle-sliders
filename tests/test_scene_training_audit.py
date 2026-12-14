@@ -1400,3 +1400,104 @@ def test_recovered_treatments_count_once_toward_cutoff(regime, tmp_path, monkeyp
                                        changes=[dict(after=2, previous=75, current=70)])
     assert len(result["record"]) == 2
     assert renders == ["lamp", "desk", "lamp on", "desk on"]
+
+
+@pytest.mark.parametrize("step,accepted", [(113, 515), (144, 512), (144, 511)])
+def test_regime_qualifies_only_a_completed_worker_goal(regime, tmp_path, monkeypatch, step, accepted):
+    """Exercise the real rate choice, strength reservation and versioned publication."""
+    from contextlib import nullcontext
+    import hashlib
+    from lumen_studio.contracts import digest
+    from lumen_studio.model_profiles import TURBO
+
+    monkeypatch.setenv("ANIMA_FEDERATION_DIR", str(tmp_path / "control"))
+    monkeypatch.setenv("ANIMA_FEDERATION_GOAL", "quality-first-v1")
+    monkeypatch.setenv("ANIMA_FEDERATION_WORKERS", "7")
+    monkeypatch.setenv("ANIMA_REGIME_ALPHA_SEARCH", "1")
+    monkeypatch.setenv("ANIMA_REGIME_MEASURE", "1")
+    monkeypatch.delenv("ANIMA_REGIME_UPDATES", raising=False)
+    model = {"model": "fixture"}
+    runtime = SimpleNamespace(close=lambda: None, identity=model, sampling=TURBO)
+    monkeypatch.setattr("lumen_studio.model_profiles.model_profile", lambda _: TURBO)
+    monkeypatch.setattr("lumen_studio.provenance.model_identity", lambda _: model)
+    monkeypatch.setattr(regime, "open_runtime", lambda **k: runtime)
+    monkeypatch.setattr(regime, "add_boss_scenes", lambda *a, **k: object())
+    atomic_json(tmp_path / "spec.json", dict(vibe="Happy", watched=[], search=[], confirmation=[], ranking=[]))
+    atomic_json(tmp_path / "teachers.json", dict(kept={}))
+    weights = tmp_path / f"RAW{step:06d}.safetensors"
+
+    def train(out, cache, panels, rates, updates, phase, *, federation, schedule_horizon, **kwargs):
+        assert updates == 144 and schedule_horizon == 1024 and federation.max_workers == 7
+        weights.write_bytes(f"step {step}".encode())
+        raw = asdict(file_pin(weights))
+        for ext, key in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):
+            atomic_json(weights.with_suffix(ext), {key: raw["sha256"], "completed_steps": step})
+        counters = dict(master_step=step, accepted_syncs=accepted, worker_steps=accepted, rejected_syncs=0)
+        checkpoint = dict(contract=hashlib.sha256(b"fixture").hexdigest(), **counters)
+        checkpoint["checksum"] = digest(checkpoint)
+        status = dict(target_steps=updates, effective_steps=step + accepted, **counters)
+        record = dict(contract="fixture", checkpoint=checkpoint, status=status, goal=asdict(federation.goal),
+                      stop_reason=federation.goal.stop_reason(status))
+        return dict(step=step, raw=raw, federated=record)
+
+    checked = []
+    def verify(root, group, scenes, rt, raw, updates, *args):
+        checked.append((group, updates))
+        return dict(status="pass")
+
+    monkeypatch.setattr(regime, "train", train)
+    monkeypatch.setattr(regime, "loaded", lambda *a: nullcontext())
+    monkeypatch.setattr(regime, "search_cases_for_run", lambda *a: {})
+    monkeypatch.setattr(regime, "search", lambda *a, **k: dict(
+        alpha=1., search=.9, working=1, search_status="pass", rows={}, trials=[], damaged_strengths=[]))
+    monkeypatch.setattr(regime, "verify_panel", verify)
+    monkeypatch.setattr(regime, "contact_sheet", lambda images, path: path.write_bytes(b"fixture"))
+    if accepted < 512:
+        with pytest.raises(RuntimeError, match="Insufficient worker participation"):
+            regime.run(tmp_path, "Happy", panels={})
+        assert weights.is_file() and not checked
+        assert not any((tmp_path / name).exists() for name in ("verification", "slider", "result.json"))
+        return
+
+    # A retry after delivery must keep the same checkpoint and rate choice.
+    for _ in range(2):
+        regime.run(tmp_path, "Happy", panels={})
+        assert checked == [("confirmation", step), ("ranking", step)]
+        checked.clear()
+        result = read(tmp_path / "result.json")
+        assert result["updates"] == result["step"] == read(tmp_path / "slider/use.json")["updates"] == step
+        assert result == read(tmp_path / f"result-{step}.json")
+        assert result["qualification"]["status"] == "passed"
+        assert (tmp_path / "verification" / str(step) / "selection").is_dir()
+        for n in {step, 144}:
+            assert read(tmp_path / f"regime-rates-{n}.json") == dict(updates=n, rates=result["rates"], horizon=1024)
+    if step < 144:
+        assert not (tmp_path / "result-144.json").exists()
+        atomic_json(tmp_path / f"regime-rates-{step}.json", dict(updates=step, rates=result["rates"], horizon=512))
+        with pytest.raises(ValueError, match="rates or schedule"):
+            regime.run(tmp_path, "Happy", panels={})
+        assert not checked and read(tmp_path / "result.json") == result
+
+
+def test_regime_rejects_wrong_goal_budget_before_training(regime, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIMA_FEDERATION_DIR", str(tmp_path / "control"))
+    monkeypatch.setenv("ANIMA_FEDERATION_GOAL", "quality-first-v1")
+    monkeypatch.setenv("ANIMA_REGIME_UPDATES", "448")
+    with pytest.raises(ValueError, match="master budget of 144"):
+        regime.run(tmp_path, "Happy")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_direct_fit_uses_the_supervisors_federation_settings(regime, tmp_path, monkeypatch):
+    directory = tmp_path / "control"
+    monkeypatch.setenv("ANIMA_FEDERATION_DIR", str(directory))
+    monkeypatch.setenv("ANIMA_FEDERATION_WORKERS", "1")
+    monkeypatch.delenv("ANIMA_FEDERATION_GOAL", raising=False)
+
+    def train(*args, federation, **kwargs):
+        assert federation.directory == directory and federation.max_workers == 1 and federation.goal is None
+        return {"step": 7}
+
+    monkeypatch.setattr(regime, "train", train)
+    _, result = regime.fit(SimpleNamespace(root=tmp_path), None, [], {}, 7, 1024, None, None)
+    assert result == {"step": 7}

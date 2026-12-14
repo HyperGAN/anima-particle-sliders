@@ -79,6 +79,12 @@ CFG 1, a BF16 frozen model, gradient checkpointing, batch two and 32 fresh
 joint2 updates. It includes writing FULL and RAW and reloading the scoped RAW.
 The 768 px planning budgets above still apply to larger training jobs.
 
+The catalog identifies a fresh conversion using the current requirements lock.
+The measurements below used the [previous training environment](https://github.com/HyperGAN/anima-particle-sliders/blob/9e47f7f/configs/anima/requirements.lock).
+Only the conversion's environment stamp changed in this profile. Remeasure on
+the updated engine before treating these timings as current. The single-pair
+profile does not size a multi-worker fit.
+
 On 2026-12-14 the worker mounted weights prepared and verified on CPU. Every
 trial used a fresh GPU container and checked the teacher cache against the
 native model. The table reports time from worker entry through the first

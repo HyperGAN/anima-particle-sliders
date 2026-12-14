@@ -1,6 +1,6 @@
 # Local federated Anima Turbo fits
 
-This opt-in path distributes the **fit** in the native Turbo Joint2 Vibe workflow. One master prepares the teachers and targets, trains through the requested number of master updates, chooses a strength and evaluates the result. Additional processes train on their own GPUs and send parameter deltas to the master. The master can finish alone.
+This opt-in path distributes the **fit** in the native Turbo Joint2 Vibe workflow. One master prepares the teachers and targets, trains, chooses a strength and evaluates the result. Additional processes train on their own GPUs and send parameter deltas to the master. The ordinary fixed-step plan can finish on its master alone.
 
 This pilot assumes mutually trusted processes on the same Linux host, running as one user with separate assigned devices and access to the same pinned model and target cache. Use the [current native Vibe training environment](INSTALL-COHORTS.md#native-vibe-training) on every device. The recipe is `particle-joint2-r16-v1`. Existing studies keep their recorded training stack.
 
@@ -30,8 +30,9 @@ The default [Vibe fit](research/vibe-regime/regime.py) stays local when `ANIMA_F
 | Variable | Meaning |
 | --- | --- |
 | `ANIMA_FEDERATION_DIR` | Absolute path to a fresh, private directory owned by this user with permissions 0700. Create a different directory on every restart. |
-| `ANIMA_FEDERATION_WORKERS` | Maximum admitted auxiliary processes, 0 through 64. The default is 8. Zero exercises the federated master alone. The supervisor chooses the actual number. |
+| `ANIMA_FEDERATION_WORKERS` | Maximum admitted auxiliary processes, 0 through 64. The default is 7 for the quality-first goal and 8 otherwise. Zero exercises the federated master alone. The supervisor chooses the actual number. |
 | `ANIMA_FEDERATION_WAIT_SECONDS` | Optional wait for the first queued worker round, 0 through 120 seconds. Defaults to zero. Primarily useful for short integration tests. |
+| `ANIMA_FEDERATION_GOAL` | Optional. Select `quality-first-v1` for the bounded worker contribution requirement below. Omit to keep the fixed master budget. |
 
 After `ready.json` appears, the supervisor may start an auxiliary with a worker-specific device assignment, a fresh allocation ID and an unused scratch path. The worker uses the verified model directory on the local host. Give it the training libraries and model files without any teacher, scoring or publishing credentials.
 
@@ -43,6 +44,22 @@ python -m lumen_studio.federated --directory "$CONTROL" --worker-id "$ALLOCATION
 The private ready file contains a single-run secret and pinned loopback TLS address. Never log it, copy it to another host or publish it as progress. Auxiliary processes use the master’s target index, verify shard hashes and bind to the same model, sources, schedule and rates. Each has a distinct sampling seed derived from the study seed and allocation ID.
 
 To drain an allocation, atomically replace `revoked.json` in the control directory with a JSON array containing all retired IDs, then stop and reap the worker. The master revokes the IDs before its next merge. Use a new ID for any replacement. The master removes `ready.json` after its last merge or on exit. The supervisor must also enforce lease expiry, stop children after a crash and clean the private control and scratch directories.
+
+## Quality-first training
+
+The target is one master plus seven auxiliary GPUs. A supervisor with this capacity can set the following values on the master alongside `ANIMA_FEDERATION_DIR`.
+
+```sh
+export ANIMA_FEDERATION_GOAL=quality-first-v1
+export ANIMA_FEDERATION_WORKERS=7
+export ANIMA_REGIME_UPDATES=144
+```
+
+The goal supplies a 144-step master budget if omitted. An explicit budget must agree. The master stops after the first committed update with **at least 112 master steps and 512 accepted worker syncs**. HyperGAN counts each merged delta once even if the worker trained multiple local steps. Rejected or queued syncs contribute nothing. The default optimizer schedule horizon stays at 1,024.
+
+`target_steps` remains 144 in the federation status. Read `stop_reason` alongside it. A value of `target_met` permits calibration at the actual master step, including exactly 144 if the last update met the goal. The rate choice, strength search, held-out measurements, versioned result and slider record use that step. The original budget's rate choice remains available for recovery.
+
+If the master reaches 144 with too few accepted syncs, `stop_reason` is `max_master_steps`. The master retains the final FULL and RAW. The Vibe driver reports insufficient participation and stops before search or publication. A completed fit alone does not authorize a release. Resume with the same goal and cap. An interrupted terminal observation can be recovered without another optimizer update. A completed miss cannot gain additional steps by resubmission.
 
 ## Progress and recovery
 

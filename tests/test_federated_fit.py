@@ -1,5 +1,6 @@
 """Small CPU Cosmos fixture. No pretrained weights, provider calls or GPUs."""
 from copy import deepcopy
+from dataclasses import asdict, replace
 import json
 import multiprocessing
 import time
@@ -10,8 +11,9 @@ import pytest
 from safetensors.torch import load_file
 import torch
 
+from hypergan.federated import AcceptedSyncGoal
 from lumen_studio.contracts import atomic_json, digest
-from lumen_studio.federated import SCHEMA, Federation, run_worker, verify_native_raw
+from lumen_studio.federated import SCHEMA, Federation, run_worker, validate_goal, verify_native_raw
 from lumen_studio.study import training
 from lumen_studio_scoped import open_inference
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
@@ -187,3 +189,121 @@ def test_worker_rejects_wrong_target_index_before_opening_training(tmp_path):
     with pytest.raises(ValueError, match="target index differs"):
         run_worker(control.directory, "aux", tmp_path / "scratch", runtime)
     assert not (tmp_path / "scratch").exists()
+
+
+def test_quality_first_is_an_explicit_federation_goal(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANIMA_FEDERATION_GOAL", "quality-first-v1")
+    monkeypatch.delenv("ANIMA_FEDERATION_DIR", raising=False)
+    with pytest.raises(ValueError, match="control directory"):
+        Federation.from_environment()
+    monkeypatch.setenv("ANIMA_FEDERATION_DIR", str(tmp_path))
+    monkeypatch.delenv("ANIMA_FEDERATION_WORKERS", raising=False)
+    session = Federation.from_environment()
+    assert session.max_workers == 7
+    assert session.goal == AcceptedSyncGoal(min_master_steps=112, min_accepted_syncs=512, max_master_steps=144)
+    assert session.goal.stop_reason(dict(master_step=111, accepted_syncs=512)) is None
+    assert session.goal.stop_reason(dict(master_step=112, accepted_syncs=511)) is None
+    assert session.goal.stop_reason(dict(master_step=112, accepted_syncs=512)) == "target_met"
+    assert session.goal.stop_reason(dict(master_step=144, accepted_syncs=511)) == "max_master_steps"
+    monkeypatch.setenv("ANIMA_FEDERATION_WORKERS", "0")
+    assert Federation.from_environment().max_workers == 0
+    monkeypatch.setenv("ANIMA_FEDERATION_GOAL", "unknown")
+    with pytest.raises(ValueError, match="known federation goal"):
+        Federation.from_environment()
+
+
+def _bounded(out, cache, federation, *, budget=8, preview=lambda *_: []):
+    return training.train(out, cache, {}, RATES, budget, "fit", schedule_horizon=8,
+                          preview=preview, federation=federation)
+
+
+def test_live_goal_stops_off_grid_and_retains_terminal_raw(tmp_path, monkeypatch):
+    out = SimpleNamespace(root=tmp_path / "study", runtime=runtime_fixture())
+    cache = cache_fixture(tmp_path / "cache", out.runtime)
+    goal = AcceptedSyncGoal(min_master_steps=1, min_accepted_syncs=1, max_master_steps=8)
+    session = replace(_control(tmp_path / "live", workers=1), goal=goal)
+
+    def preview(*_):
+        assert not (session.directory / "ready.json").exists()
+        return []
+
+    worker = multiprocessing.get_context("spawn").Process(
+        target=_tiny_worker, args=(session.directory, tmp_path / "private-worker"),
+    )
+    worker.start()
+    try:
+        result = _bounded(out, cache, session, preview=preview)
+        worker.join(20)
+        assert worker.exitcode == 0
+    finally:
+        if worker.is_alive():
+            worker.kill()
+        worker.join()
+    arm = training.arm_path(out.root, RATES)
+    committed = training.read(arm / "cursor.json")
+    assert committed == training.read(arm / "updates/000001.json")
+    assert not (arm / "updates/000002.json").exists()
+    assert committed["raw"] == result["raw"] and result["step"] == 1
+    assert training.read(arm / "previews/1.json")["raw"] == result["raw"]
+    assert committed["federated"] == result["federated"]
+    assert validate_goal(goal, result["federated"], step=1, budget=8) == "target_met"
+    status = training.read(session.directory / "status.json")
+    assert status["goal"] == asdict(goal) and status["stop_reason"] == "target_met"
+    assert status["phase"] == "complete" and status["accepted_syncs"] == 1
+    assert status["target_steps"] == 8 and status["master_step"] == 1
+
+    # A retry with no remaining workers must reuse the exact terminal RAW.
+    monkeypatch.setattr(training, "open_training", lambda *a, **kw: pytest.fail("unexpected restart"))
+    retry = replace(_control(tmp_path / "cached"), goal=goal)
+    assert _bounded(out, cache, retry) == result
+    assert training.read(retry.directory / "status.json") == status
+    with pytest.raises(ValueError, match="budget"):
+        _bounded(out, cache, retry, budget=7)
+    with pytest.raises(ValueError, match="federation goal"):
+        _bounded(out, cache, replace(retry, goal=replace(goal, min_accepted_syncs=2)))
+    with pytest.raises(ValueError, match="drop"):
+        _bounded(out, cache, None)
+    committed["federated"]["status"]["accepted_syncs"] = 0
+    atomic_json(arm / "cursor.json", committed)
+    with pytest.raises(ValueError, match="checkpoint"):
+        _bounded(out, cache, retry)
+
+
+@pytest.mark.parametrize("minimum,accepted,expected,reason", [
+    (3, 0, 3, "target_met"),
+    (1, 1, 8, "max_master_steps"),
+])
+def test_interrupted_goal_recovers_full_and_reason_without_extra_step(
+    tmp_path, monkeypatch, minimum, accepted, expected, reason,
+):
+    out = SimpleNamespace(root=tmp_path / "study", runtime=runtime_fixture())
+    cache = cache_fixture(tmp_path / "cache", out.runtime)
+    goal = AcceptedSyncGoal(min_master_steps=minimum, min_accepted_syncs=accepted, max_master_steps=8)
+    session = replace(_control(tmp_path / "first"), goal=goal)
+    arm = training.arm_path(out.root, RATES)
+    receipt = arm / "updates" / f"{expected:06d}.json"
+
+    def interrupt(path, data):
+        if path == receipt:
+            raise RuntimeError("terminal FULL committed")
+        atomic_json(path, data)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(training, "atomic_json", interrupt)
+        with pytest.raises(RuntimeError, match="terminal FULL committed"):
+            _bounded(out, cache, session)
+    pending = training.read(arm / "pending-update.json")
+    assert pending["federated"]["stop_reason"] == reason
+    assert training.read(arm / "cursor.json")["federated"]["stop_reason"] is None
+    status = training.read(session.directory / "status.json")
+    assert status["phase"] == "failed" and status["stop_reason"] is None
+    assert status["master_step"] == expected - 1
+    retry = replace(_control(tmp_path / "resumed"), goal=goal)
+    result = _bounded(out, cache, retry)
+    assert result["step"] == expected
+    assert result["federated"] == pending["federated"]
+    assert training.read(receipt) == training.read(arm / "cursor.json")
+    assert training.read(receipt)["raw"] == result["raw"]
+    assert not (arm / "pending-update.json").exists()
+    assert not (arm / "updates" / f"{expected + 1:06d}.json").exists()
+    assert training.read(retry.directory / "status.json")["stop_reason"] == reason
