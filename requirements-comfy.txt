@@ -1,4 +1,4 @@
 safetensors>=0.4,<1
 cryptography>=42
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@8bacfe28b16e4d49e7ef513d513efd8b486c27bf#subdirectory=packages/particle-sliders-core
-hypergan[train] @ git+https://github.com/HyperGAN/HyperGAN.git@229506068cce72f02fdf284e753b8cb552acccfd
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@9e3a89867cf98109c0cc8e8ef7800449697bfdd9#subdirectory=packages/particle-sliders-core
+hypergan[train] @ git+https://github.com/HyperGAN/HyperGAN.git@872f00cf5535280c3eb54c18cd1ba1f2b01f1922

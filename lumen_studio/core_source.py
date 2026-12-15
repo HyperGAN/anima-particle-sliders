@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 
 LOCK = Path(__file__).with_name('engine-source.json')
-COMMIT = '8bacfe28b16e4d49e7ef513d513efd8b486c27bf'
-PG_VERSION = '0.18.0'
-PG_SOURCE_PROFILE = 'release-0.18.0'
-PG_SOURCE_CLOSURE = 'ecf01dc17ea6c260a0e71704e894c34daffeba7f8186e85e7cc5471bc0c181bc'
+COMMIT = '9e3a89867cf98109c0cc8e8ef7800449697bfdd9'
+PG_VERSION = '0.18.1'
+PG_SOURCE_PROFILE = 'release-0.18.1'
+PG_SOURCE_CLOSURE = '883192cb6dadba73f79681ae6c51a7ce42eed12d5c58453b7721dfb1d71957f0'
 
 
 def _source_files(dist, module, namespaces):
@@ -69,7 +69,7 @@ def verify_core():
     receipt = json.loads(LOCK.read_text())
     if (receipt['schema'], receipt['source_commit'], receipt['version'],
             receipt['pg_version'], receipt['pg_source_profile']) != (
-            'anima-engine-core-closure-v1', COMMIT, '0.18.0', PG_VERSION, PG_SOURCE_PROFILE):
+            'anima-engine-core-closure-v1', COMMIT, '0.18.1', PG_VERSION, PG_SOURCE_PROFILE):
         raise ValueError(f'Anima ParticleGAN {PG_VERSION} source receipt contradicts this cohort')
     core = distribution('particle-sliders-core')
     origin = json.loads(core.read_text('direct_url.json') or '{}')

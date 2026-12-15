@@ -1,12 +1,13 @@
 {
   "recorded_core": "d19d573645001a4bdffebe933d79911319965d21",
-  "current_core": "8bacfe28b16e4d49e7ef513d513efd8b486c27bf",
+  "current_core": "9e3a89867cf98109c0cc8e8ef7800449697bfdd9",
   "recorded_environment": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
-  "current_environment": "e887ed5f78e97b7c8bcd7a60c0826f246f0521b4b730a9d3d0d2ca45e3a12b93",
+  "current_environment": "10fb3c3620f98243efa7878293abe16e06693cc9572c4001c0e1c92e6038072c",
   "prior_environments": {
     "d288ffeb50c21f9934d17ea4835d3a5b354b8d2eba45b6e22141fb6c131c6b63": "2f07578a628c9c6a0d2349a3dc0140dea6642af2",
     "d783a8cd31ff93922f2d17e2d56d2ef3dff5323ad447e0cb17c7628b217d224e": "e61aea24da8bbc427b04c779f0d628afd45303ed",
-    "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c": "9700a8efb031fb0f52380578ab9a4ec8e9c1393a"
+    "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c": "9700a8efb031fb0f52380578ab9a4ec8e9c1393a",
+    "e887ed5f78e97b7c8bcd7a60c0826f246f0521b4b730a9d3d0d2ca45e3a12b93": "8bacfe28b16e4d49e7ef513d513efd8b486c27bf"
   },
   "scope": "Forward RAW inference with identical model bytes. No FULL or cache migration.",
   "method": "Load synthetic nonzero RAWs exported with Anima 31f8d4ac on the two-block fake transformer from tests/test_joint2_winner.py. Mixer outputs match for seven FP32 inputs at strength 1. This checks the adapter only.",
@@ -20,5 +21,6 @@
       "recorded_runtime": "bab5b37732463af2468b104e86bb49b72b1150496645d5067f159589922b814f",
       "current_runtime": "7c605d131b7b22d07d9af602db64a9bfbb1ffbe5bb7c604bf18b38cd3ba6f7e5"
     }
-  }
+  },
+  "patch_replay": "Anima 46bbe458 with ParticleGAN 0.18.0 wrote nonzero Joint2, dperpos and routed RAWs for Turbo and non-Turbo. With 0.18.1 the six files produced identical CPU mixer outputs at strength 1 on seven FP32 inputs each, with the same two-block synthetic transformer. This tests adapter inference only."
 }

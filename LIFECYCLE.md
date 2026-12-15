@@ -1,6 +1,6 @@
 # Anima image sessions
 
-The `native-field` extra installs core 0.18.0 and the pinned HyperGAN training profile. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
+The `native-field` extra installs core 0.18.1 and the pinned HyperGAN training profile. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
 `anima` backend is CPU-only and supports training and numerical response.
 The separately admitted native training API is
 `lumen_studio.engine_training.EngineTrainer`.
