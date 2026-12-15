@@ -280,3 +280,31 @@ Fit covers the recorded training loop and its internal setup.
 Replay includes matched controls and generation with the saved particle adapter.
 The startup column includes this app’s setup. Any separate weight preparation
 job has its own duration and cost.
+
+## Measured Sliders provider jobs
+
+The [provider catalog](docs/modal-provider.json) covers the following fixed
+GPU jobs measured on December 14, 2026. Each job trained a particle, saved
+it, reloaded it and sampled against matched controls. Check the exact
+`workload` and checkpoint before using these observations for planning.
+Fresh training defaults can differ from the measured formulation.
+
+| App model | Trial | GPU / cores / host MiB | Train MiB | Sample MiB | Attached MiB | Job max MiB | First s | App USD | Screen |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `anima-2b` | `r20-anima-3` | A10 / 1 / 3072 | 7,233 | 7,365 | — | 7,365 | 101.98 | 0.06722 | `image_pass` |
+| `anima-2b-non-turbo` | `reg-a10-05` | A10 / 1 / 3072 | 7,229 | 7,211 | 7,211 | 7,229 | 79.07 | 0.06430 | `image_pass` |
+
+* `anima-2b` used `joint2`, `bf16`, 32 updates and 8 matched pairs.
+* `anima-2b-non-turbo` used `joint2`, `bf16`, 24 updates and 2 matched pairs.
+
+These early GPU runs recorded event snapshots. A dash means
+the worker measured paired scenes together, so attached-only use is unknown.
+
+**Train** covers teacher preparation and fit. **Sample** covers both arms and
+**Attached** isolates active generation where available. The job maximum
+includes setup, export and reload. Readings can miss spikes. **First** runs
+from submission through update one. App USD includes training and all replay
+before credits. These observations leave general memory budgets unchanged.
+
+See the [field guide](https://github.com/HyperGAN/particle-slider-runner/blob/develop/docs/provider-metrics.md)
+for startup clocks, wall time, itemized charges, evidence and measurement limits.
