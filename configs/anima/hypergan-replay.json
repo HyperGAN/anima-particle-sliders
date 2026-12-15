@@ -22,5 +22,6 @@
       "recorded_runtime": "bab5b37732463af2468b104e86bb49b72b1150496645d5067f159589922b814f",
       "current_runtime": "7c605d131b7b22d07d9af602db64a9bfbb1ffbe5bb7c604bf18b38cd3ba6f7e5"
     }
-  }
+  },
+  "patch_replay": "Anima 46bbe458 with ParticleGAN 0.18.0 wrote nonzero Joint2, dperpos and routed RAWs for Turbo and non-Turbo. With 0.18.1 the six files produced identical CPU mixer outputs at strength 1 on seven FP32 inputs each, with the same two-block synthetic transformer. This tests adapter inference only."
 }

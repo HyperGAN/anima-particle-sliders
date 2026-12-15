@@ -30,6 +30,10 @@ The published ComfyUI release bundle retains its recorded inference
 dependencies. Use the [previous installation guide](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/INSTALL-COHORTS.md) and the
 exact source checkout it identifies to reproduce older training or release packets.
 
+The [last 0.18.0 training checkout](https://github.com/HyperGAN/anima-particle-sliders/tree/46bbe458621174990b175795e1ecdb0fca8d5de6)
+uses the same locked runtime as the previous installation above. Its six synthetic RAW
+exports also passed the 0.18.1 inference replay recorded in the replay policy.
+
 ## Native Vibe training
 
 Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner:
