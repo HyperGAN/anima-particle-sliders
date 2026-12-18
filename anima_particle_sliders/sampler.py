@@ -22,6 +22,7 @@ from collections import OrderedDict
 import os
 from pathlib import Path
 import threading
+import time
 
 from particle_sliders.sampling import RequestError, Sampler, SamplerInfo
 
@@ -133,9 +134,11 @@ class AnimaSampler(Sampler):
         with self._lock:
             runtime = self.warm()
             scales = {}
+            started = time.monotonic()
             for leaf in rack:
                 name = self._ensure(runtime, leaf)
                 scales[name] = scales.get(name, 0.0) + leaf.dose
+            load_seconds = time.monotonic() - started
             self._evict(keep=scales)
             with runtime.mixer.scales(scales):
                 image = runtime.render(request.prompt, request.seed, width=options["width"],
@@ -147,7 +150,8 @@ class AnimaSampler(Sampler):
         sampling = getattr(runtime, "sampling", None)
         return {"width": options["width"], "height": options["height"],
                 "steps": options["steps"] if options["steps"] is not None else getattr(sampling, "steps", None),
-                "profile": getattr(sampling, "label", "Euler, CFG 1"), "base_model": self.base_model}
+                "profile": getattr(sampling, "label", "Euler, CFG 1"), "base_model": self.base_model,
+                "load_seconds": round(load_seconds, 3)}
 
     def comfy_attach(self, model_patcher, rack):
         from .comfy import attach

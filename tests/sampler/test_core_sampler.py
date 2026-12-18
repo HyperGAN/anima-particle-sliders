@@ -153,6 +153,7 @@ def test_render_hands_each_leaf_dose_to_the_native_mixer(tmp_path):
     assert image["doses"] == doses
     assert sorted(doses.values()) == [-1.5, 1.0]  # 0.4 x 2.5 and -1.5 x 1.0
     assert image["format"] == "PNG" and receipt["width"] == 768 and receipt["steps"] == 10
+    assert receipt["load_seconds"] >= 0
     native = sampler._runtime.renders[-1]
     assert (native["width"], native["height"], native["seed"]) == (768, 512, 7)
 
