@@ -27,7 +27,11 @@ _PORTABLE_TRAINER_UPDATES = (
     ("7fcb34ddfcf58aa2289867ed7cb638bb82cd37685fcdaecec2bb2bab28f86729",
      "c423e4644cc07109e59082b8a435aef2e49e7c80d260f88335fb4085b9fa9f3f"),
     ("73c26ba9f76a9d5e2bd04b5fd2294bae29ecf0e1df1bb3f6e45c04013a1e3892",
-     "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534"),
+     "d2d63d483bc2431855b681a74acc8c2e131ce6c73bcf3777d46f90ea092e6f50"),
+    # Core d19d5736 -> 105b6804 adds only particle_sliders.sampling; sliders
+    # recorded under the d19d5736 lock keep loading.
+    ("c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
+     "d2d63d483bc2431855b681a74acc8c2e131ce6c73bcf3777d46f90ea092e6f50"),
 )
 
 
