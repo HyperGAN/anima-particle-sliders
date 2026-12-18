@@ -13,16 +13,16 @@ license-files = ["LICENSE", "NOTICE", "ANIMA-LICENSE.md"]
 dependencies = [
   "safetensors>=0.4,<1",
   "packaging>=24",
-  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core",
+  "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@105b6804fede1de032405f68797e7abe87a173d8#subdirectory=packages/particle-sliders-core",
   "particlegan==0.17.0",
   "fastapi>=0.141",
   "uvicorn>=0.53",
 ]
 
 [project.optional-dependencies]
-joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
-cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
-native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+joint = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@105b6804fede1de032405f68797e7abe87a173d8#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@105b6804fede1de032405f68797e7abe87a173d8#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
+native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@105b6804fede1de032405f68797e7abe87a173d8#subdirectory=packages/particle-sliders-core", "particlegan==0.17.0"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@70d98a31177c440e23497ae988e235cc502def20#subdirectory=packages/particle-slider-merging"]
 test = ["pytest>=8", "httpx>=0.28"]
 vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-vibe"]
@@ -31,6 +31,14 @@ native = [
   "transformers==5.15.0", "huggingface-hub==1.27.0",
   "diffusers @ git+https://github.com/huggingface/diffusers.git@d5baa4fb548294f47dbca49890abd4b291204c60",
 ]
+
+# Shared sample + merge core (particle_sliders.sampling): one sampler per site model ID.
+[project.entry-points."particle_sliders.samplers"]
+anima-2b = "anima_particle_sliders.sampler:AnimaSampler"
+anima-2b-non-turbo = "anima_particle_sliders.sampler:AnimaNonTurboSampler"
+anima-2b-gmix = "anima_particle_sliders.sampler:AnimaGmixSampler"
+anima-2b-v2 = "anima_particle_sliders.sampler:AnimaV2Sampler"
+anima-2b-paired-candidate = "anima_particle_sliders.sampler:AnimaPairedCandidateSampler"
 
 [project.entry-points."particle_sliders.merge_backends"]
 anima-2b = "lumen_studio.merge_provider:merge"
@@ -53,7 +61,7 @@ py-modules = ["particle_io", "single_particle", "comfy_particle"]
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["lumen_studio*", "configs.anima*"]
+include = ["lumen_studio*", "configs.anima*", "anima_particle_sliders*"]
 namespaces = true
 
 [tool.setuptools.package-data]

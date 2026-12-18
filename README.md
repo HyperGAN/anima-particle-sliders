@@ -10,6 +10,7 @@ and ParticleGAN 0.17.0. Fresh training uses stock Unified v17 with the
 `ema_decay=None` and RAW
 training, evaluation, export and inference.
 
+- [Sample and merge sliders through the shared core](SAMPLER.md): CLI, HTTP, MCP and ComfyUI.
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
 - [Train on Anima Base or a custom non-Turbo checkpoint](VIBE.md#train-on-a-non-turbo-model).
 - [Common sessions and direct training](LIFECYCLE.md)
@@ -329,7 +330,7 @@ Calibration is embedded in the files; do not add an external gain. Bad Intent’
 
 [Source and reproduction](https://github.com/HyperGAN/anima-particle-sliders) · [Catalog](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/catalog.json) · [File hashes](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/release-manifest.json) · [Distillation and alpha audit](DISTILLATION.md).
 
-The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/d19d573645001a4bdffebe933d79911319965d21/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN 0.17.0, Unified v17 and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
+The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/105b6804fede1de032405f68797e7abe87a173d8/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN 0.17.0, Unified v17 and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
 
 <details><summary>Historical exports and examples</summary>
 
