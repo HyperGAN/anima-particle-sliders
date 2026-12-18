@@ -224,6 +224,10 @@ def test_routed_only_rack_needs_a_fitted_merge(tmp_path):
         runner.sample(request((r1, 1.0), (r2, 1.0), seed=9))
     arm = Runner(fake(AnimaGmixSampler)(), output_dir=tmp_path / "arm")
     arm.sample(request((r1, 1.0), (r2, 1.0), model="anima-2b-gmix", seed=9))  # site renders arms directly
+    n1, n2 = (write_slider(tmp_path / f"n{i}.safetensors", float(i), fmt=header.ROUTED_FORMAT,
+                           model=header.REGULAR_MODEL, depth=4) for i in (1, 2))
+    base = Runner(fake(AnimaNonTurboSampler)(), output_dir=tmp_path / "nt")
+    base.sample(request((n1, 1.0), (n2, 1.0), model="anima-2b-non-turbo", seed=9))  # direct rack on the site
 
 
 def test_request_checks(tmp_path):

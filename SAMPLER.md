@@ -38,7 +38,8 @@ Each file's `anima` header is checked first (`anima_particle_sliders/header.py`)
 format, recorded base model, the `particle-joint2-r16-v1` shared-net
 architecture for joint2 files, and every attention projection in native order.
 A rack of two or more older routed (non-joint2) sliders on `anima-2b` is
-refused, as in the site's ComfyUI loader: those need a fitted merge.
+refused, as in the site's ComfyUI loader: those need a fitted merge. The non-Turbo
+model and the comparison arms render any rack directly, as the site does.
 
 ## Dose
 

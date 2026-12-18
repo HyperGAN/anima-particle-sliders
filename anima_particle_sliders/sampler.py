@@ -261,6 +261,7 @@ class AnimaNonTurboSampler(AnimaSampler):
     default_steps = None
     model_dir_env = ("ANIMA_NON_TURBO_MODEL_DIR", "ANIMA_MODEL_DIR")
     conditional_only = True
+    routed_rack_needs_merge = False  # the site renders non-Turbo as a direct rack
 
 
 def _comparison(model, name, alias, product):
