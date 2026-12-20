@@ -1,2 +1,2 @@
 # Resolve the HyperGAN train extra to the release admitted by the Anima source lock.
-particlegan==0.18.1
+particlegan==0.19.0

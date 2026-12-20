@@ -6,12 +6,11 @@ For a 512 px Turbo prompt pair, see the [measured Modal settings and their limit
 
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
-Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.18.1
-and the pinned HyperGAN training runtime. HyperGAN supplies ParticleGAN
-0.18.1. Fresh training uses stock Unified v20 with the
-`particle-joint2-r16-v1` winner. Sessions use
-`ema_decay=None` and RAW
-training, evaluation, export and inference.
+[Install the native training environment](INSTALL-COHORTS.md#native-vibe-training)
+for Anima 0.5.0 with Particle Sliders core 0.19.0, Vibe 0.4.0 and HyperGAN 2.8.0.
+Fresh training uses ParticleGAN 0.19.0 Unified v21 with the
+`particle-joint2-r16-v1` winner. Sessions use `ema_decay=None` and RAW weights
+for training, evaluation, export and inference.
 
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
 - [Run a federated Joint2 training session](FEDERATED.md) with a master and optional workers.
@@ -335,7 +334,7 @@ Calibration is embedded in the files; do not add an external gain. Bad Intent’
 
 [Source and reproduction](https://github.com/HyperGAN/anima-particle-sliders) · [Catalog](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/catalog.json) · [File hashes](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/release-manifest.json) · [Distillation and alpha audit](DISTILLATION.md).
 
-The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/9e3a89867cf98109c0cc8e8ef7800449697bfdd9/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with HyperGAN’s Unified v20 backend and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
+The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/cde2321dcf765a06d206446982113e1dcb56fc3c/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN’s Unified v21 backend and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
 
 <details><summary>Historical exports and examples</summary>
 

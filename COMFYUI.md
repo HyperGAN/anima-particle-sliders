@@ -4,18 +4,24 @@ The published sliders use **Anima Turbo v1.1** with its Qwen text encoder and VA
 
 ## Native particle sliders
 
-Use a current ComfyUI installation with Python 3.11 or newer. Install this repository as a custom node and restart ComfyUI:
+Use a current ComfyUI installation with Python 3.11–3.14 and PyTorch 2.13 or
+later in the 2.x series. Install this repository as a custom node, then
+restart ComfyUI.
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/HyperGAN/anima-particle-sliders.git
-python -m pip install -r anima-particle-sliders/requirements-comfy.txt
+git clone --branch develop https://github.com/HyperGAN/anima-particle-sliders.git
+python -m pip install -c anima-particle-sliders/configs/anima/backend-constraints.txt \
+  -r anima-particle-sliders/requirements-comfy.txt
 ```
 
 Use the Python executable belonging to your ComfyUI installation, including
 its embedded Python on portable installations. The current source installs
-the same pinned core and ParticleGAN 0.18.1 as the default Anima package.
-ZIPs built from this checkout carry those dependencies in `requirements.txt`.
+core 0.19.0 and HyperGAN 2.8.0. The constraint selects ParticleGAN 0.19.0.
+ZIPs built from this checkout include the same core and HyperGAN pins in
+`requirements.txt`. To match the source installation, install the ZIP's
+requirements with `python -m pip install -r requirements.txt particlegan==0.19.0`
+from the extracted plugin directory.
 The previously published Hub ZIP carries its original requirements. See the
 [historical installation guide](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/COMFYUI.md)
 when reproducing that bundle.
