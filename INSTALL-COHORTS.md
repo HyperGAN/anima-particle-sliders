@@ -29,7 +29,7 @@ bound to `particle-joint-1600-v1` keep its soft-min critic.
 
 Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/cde2321dcf765a06d206446982113e1dcb56fc3c/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
-commands in a fresh environment on each GPU worker.
+commands in a fresh Python 3.13 environment on each GPU worker.
 
 ```sh
 python -m pip install -c configs/anima/backend-constraints.txt --extra-index-url https://download.pytorch.org/whl/cu126 -r configs/anima/requirements-vibe.lock
