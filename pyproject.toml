@@ -26,7 +26,7 @@ cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sli
 native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@a1ab4166d6078fa08e5438cf2d18b1392e951bff#subdirectory=packages/particle-sliders-core", "hypergan[train] @ git+https://github.com/HyperGAN/HyperGAN.git@7eb783bbb8ee7c4ef83732328edc923f4fac8015"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@b870ea329fb1ad7a302c6420c2d3b8347adaf0a3#subdirectory=packages/particle-slider-merging"]
 test = ["pytest>=8", "httpx>=0.28"]
-vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@344f5db6a8736da69a6b3c56d0d1bf106ec6ae2d#subdirectory=packages/particle-sliders-vibe"]
+vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@a99b2f995236cae2428e230e03885c3e74750ab0#subdirectory=packages/particle-sliders-vibe"]
 native = [
   "numpy>=1.26", "pillow>=13.0.0,<14", "torchvision>=0.21,<1", "accelerate==1.14.0",
   "transformers==5.15.0", "huggingface-hub==1.27.0",

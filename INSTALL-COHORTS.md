@@ -27,7 +27,7 @@ Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner
 with a shared-net rank-16 generator and the Joint2 critic. Studies already
 bound to `particle-joint-1600-v1` keep its soft-min critic.
 
-Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/344f5db6a8736da69a6b3c56d0d1bf106ec6ae2d/packages/particle-sliders-vibe)
+Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/a99b2f995236cae2428e230e03885c3e74750ab0/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
 commands in a fresh Python 3.13 environment on each GPU worker.
 
