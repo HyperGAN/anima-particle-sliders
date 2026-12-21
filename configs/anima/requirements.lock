@@ -49,7 +49,7 @@ nvidia-nvshmem-cu12==3.4.5
 nvidia-nvtx-cu12==12.6.77
 packaging==24.2
 particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@b870ea329fb1ad7a302c6420c2d3b8347adaf0a3#subdirectory=packages/particle-slider-merging
-particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@a1ab4166d6078fa08e5438cf2d18b1392e951bff#subdirectory=packages/particle-sliders-core
+particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@62a5a721abc6777cdfdaeeeb653cc2c13b951c6f#subdirectory=packages/particle-sliders-core
 peft==0.20.0
 pillow==13.0.0
 pluggy==1.6.0
