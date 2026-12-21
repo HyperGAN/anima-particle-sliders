@@ -79,7 +79,7 @@ CFG 1, a BF16 frozen model, gradient checkpointing, batch two and 32 fresh
 joint2 updates. It includes writing FULL and RAW and reloading the scoped RAW.
 The 768 px planning budgets above still apply to larger training jobs.
 
-The catalog identifies a fresh conversion using the ParticleGAN 0.19.0 requirements lock.
+The catalog identifies a fresh conversion using the ParticleGAN 0.19.1 requirements lock.
 The measurements below used the [previous training environment](https://github.com/HyperGAN/anima-particle-sliders/blob/9e47f7f/configs/anima/requirements.lock).
 Only the conversion's environment stamp changed in this profile. Remeasure on
 the updated engine before treating these timings as current. The single-pair

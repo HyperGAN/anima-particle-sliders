@@ -120,7 +120,7 @@ def test_joint2_live_merge_and_resume(tmp_path):
     assert delivery["options"] == merged["options"]
     assert delivery["sources"] == merged["sources"]
     assert delivery["options"]["preset"] == "unified_v21"
-    assert delivery["sources"]["joint_core"]["particlegan"] == "0.19.0"
+    assert delivery["sources"]["joint_core"]["particlegan"] == "0.19.1"
     assert merged["game"]["config"]["boundary_mode"] == "strict"
     with pytest.raises(ValueError, match="whole-file pin"):
         verify_native_raw(raw.path, **dict(kwargs, sha256="0" * 64))

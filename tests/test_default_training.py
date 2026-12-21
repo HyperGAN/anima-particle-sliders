@@ -92,7 +92,7 @@ def test_joint2_rejects_previous_recipe_before_opening_the_runtime(tmp_path):
                                       LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    if backend.version() != "0.19.0":
+    if backend.version() != "0.19.1":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
     joint2 = selected == DEFAULT_FORMULATION
@@ -138,8 +138,8 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
         assert options["preset"] == options["geometry"]["preset"] == "unified_v21"
         game = ordinary["game"]["config"]
         assert game["boundary_mode"] == "strict"
-        assert game["pg_version"] == ordinary["sources"]["joint_core"]["particlegan"] == "0.19.0"
-        assert game["pg_source_profile"] == "release-0.19.0"
+        assert game["pg_version"] == ordinary["sources"]["joint_core"]["particlegan"] == "0.19.1"
+        assert game["pg_source_profile"] == "release-0.19.1"
         assert game["recipe"]["optimizer_family"] == "unified_v21_equil"
         assert game["recipe"]["prior_regularizer"] == "unified_v21"
         assert options["geometry"]["formulation"] == "particle-joint2-r16-v1"
