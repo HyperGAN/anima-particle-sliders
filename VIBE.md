@@ -1,6 +1,6 @@
 # Learn a vibe from successful image contexts
 
-To train a slider end to end on ParticleGAN 0.19.1, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
+To train a slider end to end on ParticleGAN 0.20.0, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
 
 The opt-in `anima-vibe --vibe` path collects training data using frozen
 Anima and an image-capable Jev judge. Each round retains successful scenes
@@ -86,7 +86,7 @@ integrity, and a paired reading must confirm that the effect increased within th
 ## Source setup
 
 For a new environment, follow the [native Vibe installation](INSTALL-COHORTS.md#native-vibe-training).
-The `vibe` extra installs Vibe 0.4.0 with the matching core 0.19.1 pin.
+The `vibe` extra installs Vibe 0.4.0 with the matching core 0.20.0 pin.
 Use this command to add Vibe to an environment with the current native dependencies.
 
 ```sh
@@ -306,7 +306,7 @@ The audited weights remain local.
 ## Unattended native training
 
 The `anima-vibe-train` command collects matched teacher images, prepares frozen
-targets, trains with the stock Unified v21 recipe and confirms a saved RAW on held-out
+targets, trains with the stock Unified v22 recipe and confirms a saved RAW on held-out
 prompts. The bundled scene file contains Final Boss, 1990s anime and Visually
 appealing character. For another phrase, the default command authors teaching prompts and
 independent validation panels in the run's `phrase/` directory. An explicitly supplied
@@ -378,13 +378,13 @@ validation score leaves the matched mean unmeasured, and the script still acts
 on confirmed structural defects. Decisions and rejected images are saved with
 the run.
 
-Fresh runs start with Unified v21's upstream generator, critic, and particle
+Fresh runs start with Unified v22's upstream generator, critic, and particle
 rates. The bundled study keeps its update budgets and held-out cases. If the
 initial fit fails during training selection, the command searches alternative
 rates automatically. Override a rate with `--g-lr`, `--d-lr` or `--particle-lr`.
 Explicit rates request a fixed fit unless you also pass `--search-rates`. A
 resume uses the recorded rates and matching runtime. Use a fresh output
-directory when switching formulations or upgrading from Unified v20 to v21.
+directory when switching formulations or upgrading from Unified v21 to v22.
 For FULL resume, keep the [original checkout and environment](INSTALL-COHORTS.md#resuming-an-earlier-run).
 [Measured native recipes from earlier runs](configs/anima/study-recipes.json).
 
@@ -485,8 +485,8 @@ At each spatial site one width-128 spectrally normalized encoder reads the
 candidate, frozen target and frozen neutral. The critic scores
 `0.5 * (J(c, t, n) - J(t, c, n))`, each term mean-pooled over sites, so the
 target itself scores exactly zero. During training the same Gaussian sample
-perturbs the real and generated sides of each pair. ParticleGAN 0.19.1 supplies
-the native `unified_v21` objective and optimizer through the core's
+perturbs the real and generated sides of each pair. ParticleGAN 0.20.0 supplies
+the native `unified_v22` objective and optimizer through the core's
 `Joint2Game`. Fits use sigma 0.15, RAW weights and no EMA.
 
 Studies already bound to `particle-joint-1600-v1` keep its width-96 branches and

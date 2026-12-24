@@ -84,7 +84,7 @@ def test_joint2_rejects_previous_recipe_before_opening_the_runtime(tmp_path):
     destination = tmp_path / "wrong-recipe"
     with pytest.raises(ValueError, match="unsupported Anima training preset"):
         open_training(None, None, destination, "finalform", mode="fresh", cohort_id="test",
-                      architecture=JOINT2, sigma=.15, preset="unified_v20")
+                      architecture=JOINT2, sigma=.15, preset="unified_v21")
     assert not destination.exists()
 
 
@@ -92,7 +92,7 @@ def test_joint2_rejects_previous_recipe_before_opening_the_runtime(tmp_path):
                                       LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    if backend.version() != "0.19.1":
+    if backend.version() != "0.20.0":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
     joint2 = selected == DEFAULT_FORMULATION
@@ -135,13 +135,13 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
     elif joint2:
         assert options["architecture"] == JOINT2
         assert options["geometry"] == joint2_geometry()
-        assert options["preset"] == options["geometry"]["preset"] == "unified_v21"
+        assert options["preset"] == options["geometry"]["preset"] == "unified_v22"
         game = ordinary["game"]["config"]
         assert game["boundary_mode"] == "strict"
-        assert game["pg_version"] == ordinary["sources"]["joint_core"]["particlegan"] == "0.19.1"
-        assert game["pg_source_profile"] == "release-0.19.1"
-        assert game["recipe"]["optimizer_family"] == "unified_v21_equil"
-        assert game["recipe"]["prior_regularizer"] == "unified_v21"
+        assert game["pg_version"] == ordinary["sources"]["joint_core"]["particlegan"] == "0.20.0"
+        assert game["pg_source_profile"] == "release-0.20.0"
+        assert game["recipe"]["optimizer_family"] == "unified_v22_equil"
+        assert game["recipe"]["prior_regularizer"] == "unified_v22"
         assert options["geometry"]["formulation"] == "particle-joint2-r16-v1"
         assert options["sigma"] == .15 and options["response_scale"] == 1 and options["ema_decay"] is None
         assert ordinary["sources"]["joint_core"]["core"] == COMMIT
