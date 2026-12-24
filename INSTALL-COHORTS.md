@@ -1,14 +1,14 @@
 # Anima installation cohorts
 
-The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.19.1](https://github.com/HyperGAN/particle-sliders/tree/62a5a721abc6777cdfdaeeeb653cc2c13b951c6f/packages/particle-sliders-core)
-and [HyperGAN 2.8.0](https://github.com/HyperGAN/HyperGAN/commit/7eb783bbb8ee7c4ef83732328edc923f4fac8015).
-The HyperGAN revision pinned by core has the same source tree as `v2.8.0`.
+The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.20.0](https://github.com/HyperGAN/particle-sliders/tree/f5fbe3403a881c7be3838f42864c2d2918af8b8c/packages/particle-sliders-core)
+and [HyperGAN 2.9.0](https://github.com/HyperGAN/HyperGAN/commit/9d2139a5688cff956dd96f42f010b0c7bace553b).
+The HyperGAN revision pinned by core is `v2.9.0`.
 Keep the exact revision for source verification. HyperGAN supplies
 `AcceptedSyncGoal` for bounded federated training.
 
-HyperGAN's `train` extra accepts ParticleGAN `>=0.19.0,<0.20`. Pass
-`-c configs/anima/backend-constraints.txt` to select ParticleGAN 0.19.1
-Unified v21. The native CUDA lock selects PyTorch 2.13.0+cu126,
+HyperGAN's `train` extra accepts ParticleGAN `>=0.20.0,<0.21`. Pass
+`-c configs/anima/backend-constraints.txt` to select ParticleGAN 0.20.0
+Unified v22. The native CUDA lock selects PyTorch 2.13.0+cu126,
 torchvision 0.28.0+cu126, HNDL 0.19.1 and FoldliteDB 0.6.0.
 The independent [HNDL candidate](HNDL-CANDIDATE.md) uses HNDL 0.10.0 in
 a separate environment. See the [default lifecycle](LIFECYCLE.md) for
@@ -27,7 +27,7 @@ Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner
 with a shared-net rank-16 generator and the Joint2 critic. Studies already
 bound to `particle-joint-1600-v1` keep its soft-min critic.
 
-Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/4eb5b669475d82ef4e334b3c8f83f231dbe3a31c/packages/particle-sliders-vibe)
+Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/a48e456168fe910549348a4f28a48ad905144215/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
 commands in a fresh Python 3.13 environment on each GPU worker.
 
@@ -46,9 +46,10 @@ shadowing either pinned distribution fails admission.
 
 Studio records the formulation on every new job. For FULL resume, scoped
 RAW loading and teacher cache reuse, restore the original checkout and its
-recorded environment. There is no FULL or cache migration to Unified v21.
+recorded environment. There is no FULL or cache migration to Unified v22.
 To train with the new engine, start in a fresh output directory.
 
+- [ParticleGAN 0.19.1 Unified v21](https://github.com/HyperGAN/anima-particle-sliders/tree/49673d67104f4dcad60cf0ed3b5be4b8b0ebd71d) uses core 0.19.1 and [HyperGAN 7eb783bb](https://github.com/HyperGAN/HyperGAN/commit/7eb783bbb8ee7c4ef83732328edc923f4fac8015).
 - [ParticleGAN 0.18.1 Unified v20](https://github.com/HyperGAN/anima-particle-sliders/tree/0e56976ed66e6c04fda3f55bf06a1f44c5def194) uses core 0.18.1 and [HyperGAN 872f00cf](https://github.com/HyperGAN/HyperGAN/commit/872f00cf5535280c3eb54c18cd1ba1f2b01f1922).
 - [ParticleGAN 0.18.0](https://github.com/HyperGAN/anima-particle-sliders/blob/46bbe458621174990b175795e1ecdb0fca8d5de6/configs/anima/requirements.lock) has its own HyperGAN lock.
 - [ParticleGAN 0.17.0 Unified v17](https://github.com/HyperGAN/anima-particle-sliders/tree/edd773030640205522bba7084bafa71dee1e3576) uses the separate `hypergan[joint2]` environment.

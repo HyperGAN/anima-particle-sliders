@@ -1,12 +1,12 @@
 # Anima image sessions
 
-The `native-field` extra installs core 0.19.1 and the pinned HyperGAN training profile. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
+The `native-field` extra installs core 0.20.0 and the pinned HyperGAN training profile. New Studio and Vibe training uses the [joint environment](INSTALL-COHORTS.md#native-vibe-training). The registered
 `anima` backend is CPU-only and supports training and numerical response.
 The separately admitted native training API is
 `lumen_studio.engine_training.EngineTrainer`.
 
 Both entry points accept positive `lr`, `d_lr_mult` and `prior_lr_mult`.
-Omitted rates use the ParticleGAN 0.19.1 Unified v21 recipe. The
+Omitted rates use the ParticleGAN 0.20.0 Unified v22 recipe. The
 resolved recipe and runtime source are included in checkpoint identity.
 Use `ema_decay=None` in common session options and select RAW for inference.
 
@@ -70,7 +70,7 @@ branch with a synthetic loader; native staged weight loading remains untested.
 Public strength support is finite [0,1]. Base precision is BF16, all generator
 and critic trainables FP32. Native geometry is `[1,C,1,H,W]`; evaluation returns
 velocities. Conditioning, exact routed bank ownership, native time normalization,
-balanced sampling and `unified_v21` match the explicit ParticleGAN trainer.
+balanced sampling and `unified_v22` match the explicit ParticleGAN trainer.
 Other devices, signed/out-of-range strengths, reference images and rendering
 are rejected before model allocation through the public preflight.
 

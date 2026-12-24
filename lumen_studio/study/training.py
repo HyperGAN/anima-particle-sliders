@@ -461,7 +461,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         mode="resume" if previous else "fork" if parent else "fresh",
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
-                      particlegan=PG_VERSION, preset='unified_v21',
+                      particlegan=PG_VERSION, preset='unified_v22',
                       **comparison,
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),
@@ -470,7 +470,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         resume=Checkpoint(**previous["full"]) if previous else None,
         fork=None if previous else parent,
         **(dict(critic_from=parent_full) if parent_full and not previous else {}),
-        preset='unified_v21',
+        preset='unified_v22',
         seed=seed,
         batch_size=2,
         total_steps=max(schedule_horizon or budget, budget),
@@ -484,9 +484,9 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
     with ExitStack() as resources:
         resources.callback(owner.close)
         if (
-            owner.game.recipe.effective_critic_formulation != 'unified_v21'
-            or owner.game.recipe.optimizer_family != "unified_v21_equil"
-            or owner.game.recipe.prior_regularizer != 'unified_v21'
+            owner.game.recipe.effective_critic_formulation != 'unified_v22'
+            or owner.game.recipe.optimizer_family != "unified_v22_equil"
+            or owner.game.recipe.prior_regularizer != 'unified_v22'
             or owner.game.recipe.ema_decay != 0.0
         ):
             raise ValueError("Unexpected stock ParticleGAN recipe")

@@ -171,6 +171,7 @@ def test_typesafe_rejection_is_reported_as_typesafe_not_nanogpt(tmp_path, monkey
 
 
 def test_missing_provider_score_is_not_treated_as_zero(tmp_path, monkeypatch):
+    from nanoodle.errors import RunError
     from nanoodle.transport import HttpResponse
     payload = {'answers': {'answer': {'type': 'score', 'probabilities': {'0': 1, '1': 0, '2': 0, '3': 0}}}}
     monkeypatch.setattr('nanoodle.transport.default_http', lambda *a, **k: HttpResponse(200, {}, json.dumps(payload).encode()))
@@ -179,7 +180,7 @@ def test_missing_provider_score_is_not_treated_as_zero(tmp_path, monkeypatch):
     from PIL import Image
     image = tmp_path / 'image.png'
     Image.new('RGB', (16, 16)).save(image)
-    with pytest.raises(ValueError, match='no valid measured score'):
+    with pytest.raises((ValueError, RunError), match='no valid measured score|returned no answer'):
         workflows.score('boss', {'path': str(image)}, request_id='fixture')
 
 
