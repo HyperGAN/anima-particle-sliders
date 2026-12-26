@@ -1,6 +1,6 @@
 # Learn a vibe from successful image contexts
 
-To train a slider end to end on ParticleGAN 0.20.0, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
+To train a slider end to end on ParticleGAN 0.20.1, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
 
 The opt-in `anima-vibe --vibe` path collects training data using frozen
 Anima and an image-capable Jev judge. Each round retains successful scenes
@@ -86,7 +86,7 @@ integrity, and a paired reading must confirm that the effect increased within th
 ## Source setup
 
 For a new environment, follow the [native Vibe installation](INSTALL-COHORTS.md#native-vibe-training).
-The `vibe` extra installs Vibe 0.4.0 with the matching core 0.20.0 pin.
+The `vibe` extra installs Vibe 0.4.0 with the matching core 0.20.1 pin.
 Use this command to add Vibe to an environment with the current native dependencies.
 
 ```sh
@@ -485,7 +485,7 @@ At each spatial site one width-128 spectrally normalized encoder reads the
 candidate, frozen target and frozen neutral. The critic scores
 `0.5 * (J(c, t, n) - J(t, c, n))`, each term mean-pooled over sites, so the
 target itself scores exactly zero. During training the same Gaussian sample
-perturbs the real and generated sides of each pair. ParticleGAN 0.20.0 supplies
+perturbs the real and generated sides of each pair. ParticleGAN 0.20.1 supplies
 the native `unified_v22` objective and optimizer through the core's
 `Joint2Game`. Fits use sigma 0.15, RAW weights and no EMA.
 
