@@ -27,7 +27,7 @@ The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share 
 2. The trainer first renders and qualifies 16 starting images. Each needs intact structure, drawing quality of at least 0.5 and an OFF effect score of at most 0.35. It then renders three treatments for each qualified starting image at the same seed. A teacher needs an ON score of at least 0.75, positive gain, passing structure, drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and qualifies replacement starting images for any unfilled slots. After eight measured attempts with zero admissions, it lowers the ON cutoff by five percentage points and rechecks saved scores. `teacher-rounds.json` records the attempts, approved starting images and cutoff changes.
 3. For each selected image, the target builder reuses its exact candidate prompt and seed alongside the neutral prompt at that seed. Existing fitted runs resume with their frozen target recipe.
 4. Anima fits at the configured learning rates. At update 48 and the quarter checkpoints, it tests 0.75, 1.0 and 1.25 times the starting gain on up to two matched preview scenes. For CFG above one, a guided fit also tests twice the starting gain. A fit with unscaled targets also tests a gain of `1 / CFG`. It shows the strength with the highest measured vibe gain among intact probes. If the judge cannot measure a result, the preview reports the missing measurement. A run with unscaled targets and CFG above one prefers the lower `1 / CFG` probe in that case. Studio offers a Cancel action during training.
-5. The trainer searches for one constant strength after the final RAW is saved. It selects the highest measured mean ON-minus-OFF effect across four search scenes with intact images. Weak effects can still be measured and ranked.
+5. After committing the final RAW, the trainer applies the export policy and searches for a constant strength on the delivery copy. The default search selects the highest measured mean ON-minus-OFF effect across four search scenes with intact images. Weak effects can still be measured and ranked.
 6. The trainer records whether the selected strength produced a clear effect on the search and held-out scenes. An unmet check or a missing reading leaves a qualification note. Studio still exports the RAW, available samples and measured strength. If the search has no intact measured setting, the bundle uses its starting gain and records that outcome in `use.json` and `result.json`.
 
 To inspect a retained checkpoint with the same run and model environment, run `python research/vibe-regime/preview.py 48 0 0.2222222222222222` from the product checkout. The arguments after the update are native gains. The command works before a final export, uses the saved search scenes or watched scenes, and records the RAW hash and per-gain images in `preview/48.json`. Additional gains accumulate for the same checkpoint and scenes.
@@ -52,10 +52,85 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 | `ANIMA_REGIME_HORIZON` | Initial optimizer horizon, at least the requested budget. Defaults to 1024. |
 | `ANIMA_REGIME_G_LR`, `ANIMA_REGIME_D_LR`, `ANIMA_REGIME_PARTICLE_LR` | Starting rates for the generator, critic and particle table. Known phrases can use their recorded recipe. |
 | `ANIMA_REGIME_ALPHA_SEARCH=0` | Export at the starting gain without post-fit search. |
+| `ANIMA_EXPORT_POLICY` | Fresh training defaults to `paired-up-v2`. Set `raw` for a fresh uncalibrated control. |
 | `ANIMA_REGIME_MEASURE=1` | Also measure the eight ranking scenes during post-fit qualification. |
 | `ANIMA_REGIME_CURVE=112,224` | Measure retained checkpoints of a finished run, each with its own alpha search. Scaled results go in `curve/guided/`. |
 
 On continuation, the trainer can remeasure legacy teacher images under the current questions. Older foreground-masked targets and optimizer checkpoints stay available for historical replay. A new fit on those scenes uses the whole-frame targets.
+
+## Calibrated delivery
+
+Turbo and regular Anima use the [same export policy](../../VIBE.md#exportv2-for-fresh-training).
+The final checkpoint stays untouched. A separate native teacher under
+`calibrated/` supplies both fixed-strength and searched releases. The
+selected alpha is constant across all sampler steps. The optional hillclimb
+below changes only how the trainer chooses that alpha.
+
+For a new release, `result.json` records the original `training_raw`, the
+delivered `raw` and the `export_v2` calibration receipt. The receipt also
+travels beside the safetensors. An identity outcome retains the optimizer
+weights. Continue reuses the saved policy, delivery and search reservation.
+Unmarked historical runs keep their prior behavior.
+
+## Require a clear effect and hillclimb the strength
+
+For a new run, set `ANIMA_REGIME_ALPHA_HILLCLIMB=1` before the trainer command and leave `ANIMA_REGIME_ALPHA_GRID` unset. This switches on the following defaults. Each setting can be overridden separately.
+
+```sh
+export ANIMA_REGIME_ALPHA_HILLCLIMB=1
+export ANIMA_REGIME_ALPHA_MAXIMUM=3
+export ANIMA_REGIME_ALPHA_TOLERANCE=.0078125
+export ANIMA_REGIME_ALPHA_MINIMUM_EFFECT=.75
+export ANIMA_REGIME_ALPHA_MINIMUM_CLEAR=3
+export ANIMA_REGIME_ALPHA_MINIMUM_WORKING=2
+```
+
+The search starts at one training unit, checks both directions and covers higher strengths up to the cap. It refines the best measured region to the requested tolerance. A narrow peak between probes can still be missed. The cap and tolerance use the same units as the grid search below.
+
+Three of four scenes must clearly show the requested effect. Each clear ON needs an absolute effect score of at least 0.75, a normalized effect of at least 0.5 relative to OFF, and a scene match of at least 0.5. At least two **of those clear scenes** must also reach Studio quality 0.5. The absolute threshold must exceed the neutral ceiling of 0.35. All OFF and ON structures must pass and all scores must be available. The mean quality-weighted gain must be positive.
+
+For an eligible dose `a`, the search maximizes
+
+```text
+useful = clamp((ON - OFF) / (minimum_effect - OFF), 0, 1)
+U(a) = mean(useful * quality) / (1 + 0.08 * a)
+```
+
+Once a scene clears the requested absolute effect, adding more effect to that scene earns no extra credit. A complete, intact panel below target receives `-3 + clear / scenes + U(a)` to guide the next probe. It cannot win. Incomplete or structurally rejected panels receive no score. The search receipt keeps the ordinary gains in `raw_trials`, clear and working counts, reasons, ordered objective scores and any `best_clear_diagnostic` separately from the selection. An abstention leaves the selected alpha empty and stops export. A diagnostic dose is never published.
+
+The trainer freezes the selected gain before confirmation. The same fractions round up on held-out panels, so 16 confirmation scenes require 12 clear and 8 working among those clear. A failed or unmeasured confirmation stops publication. Ranking stays separate. The hillclimb also tells the drawing reader the requested effect so it can account for deliberate facets in stained glass and other intentional textures. The trainer checks `drawing-reader-identity.json` before reusing teachers or OFF readings. Use a fresh directory for a different policy or drawing rubric.
+
+Direct callers can pass `hillclimb=True` to `regime.search` with the same optional keyword arguments and construct `DrawingReader(..., intended_effect=vibe)`. To evaluate the same objective on a fixed grid, supply `minimum_effect` and `grid` with `hillclimb=False`. For an independent panel, `clarity_panel(rows, result["policy"], panel_size=4)` uses the original search size of four when computing required counts.
+
+## Optional bounded strength search
+
+The default search above is unchanged. For a fresh run, set these variables before the trainer command to select the lowest tested gain that works on at least two search scenes.
+
+```sh
+export ANIMA_REGIME_ALPHA_GRID=.125,.25,.375,.5,.625,.75,.875,1
+export ANIMA_REGIME_ALPHA_MAXIMUM=1
+export ANIMA_REGIME_ALPHA_MINIMUM_WORKING=2
+```
+
+Every grid point must be positive and within the cap. Both are multiples of the training unit. The native gain is the selected multiple times `strength_unit` (one on Turbo). Without a grid the search walks adaptively within the cap. A grid measures every distinct point and makes the lowest passing choice reproducible. OFF remains the same zero-gain baseline for every comparison.
+
+With a minimum working count, the quality-weighted mean ON minus OFF effect must be positive and every OFF and ON structure must pass. A working scene uses the existing panel criteria, including quality and normalized effect each at least 0.5. Leaving the minimum unset selects the highest quality-weighted gain on the bounded search, retaining the usual handling of ambiguous ON structure. When no strength is eligible, the bounded trainer saves the search evidence and stops before publishing a fallback. Held-out checks remain separate. Resume or verify using the same settings and run directory. The trainer binds these settings in `alpha-search-policy.json`.
+
+For an analysis using the same RAW, OFF cases and reader, call `regime.search` repeatedly on one root. Light uses the points through 0.75 and requires one working scene. Natural uses all points through 1 and requires two. The third call measures the stock objective on that same full grid.
+
+```python
+from regime import search
+
+args = (root, render, pool, reader, step, raw, cases)
+grid = [.125, .25, .375, .5, .625, .75, .875, 1.]
+light = search(*args, unit=unit, grid=grid[:6], maximum=.75, minimum_working=1)
+natural = search(*args, unit=unit, grid=grid, maximum=1., minimum_working=2)
+stock = search(*args, unit=unit, grid=grid, maximum=1.)
+```
+
+Each policy gets its own decision record under `search/`. The returned `alpha` is a multiple or `None`. The record includes original Studio scores in `raw_trials`, panel counts in `working_counts`, gate outcomes in `reasons` and eligible scores in `trials`. Only requested probes are reused. Set `reader.measurement_identity` to a stable JSON value when changing a custom observer. Changes to the RAW, unit, cases, questions, runtime or recorded provider also separate measurements.
+
+The opt-in settings require a compatible particle-sliders-core version with fixed-grid search, hillclimbing and a minimum eligible score. Studio pins the trainer, bridge and shared core. Adoption requires a reviewed release and pin updates. The ordinary training worker inherits these variables from its process environment. Continue must copy both policy and drawing receipts alongside verification. The separate comparison launcher filters `ANIMA_REGIME_*` and would need to forward the requested settings explicitly.
 
 ## Historical character-only runs
 

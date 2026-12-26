@@ -62,8 +62,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.out.exists():
         parser.error("choose a new output PNG")
-    setting = qualified_strength(read(args.outcome))
+    outcome = read(args.outcome)
+    setting = qualified_strength(outcome)
     raw = locate_raw(setting["raw"], args.outcome.resolve().parent)
+    from ..export_v2 import verify_delivery
+
+    verify_delivery(raw.path, dict(outcome, raw=setting["raw"]))
     meta = read(Path(raw.path).with_suffix(".scoped.json"))
     variation = meta["options"]["variation"]
     device = torch.device(args.device)

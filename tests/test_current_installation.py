@@ -1,5 +1,6 @@
 """Current installer identity; historical locks have separate environments."""
 import ast
+import hashlib
 from importlib.metadata import distribution, version
 import json
 from pathlib import Path
@@ -9,6 +10,19 @@ from packaging.requirements import Requirement
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_delivery_and_distillation_sources_are_in_the_release_receipt():
+    receipt = json.loads((ROOT / "lumen_studio/engine-source.json").read_bytes())
+    assert {"particle_sliders/export_v2.py", "particle_sliders/export_receipt.py",
+            "particle_sliders/isolation.py", "particle_sliders/scalar_search.py"} <= set(receipt["source_sha256"])
+    local = receipt["anima_source_sha256"]
+    assert {"lumen_studio/export_v2.py", "lumen_studio/study/cli.py", "lumen_studio/study/replay.py",
+            "lumen_studio/study/working_score.py", "release_tools/distill.py", "research/vibe-regime/regime.py",
+            "research/vibe-regime/retained.py", "research/vibe-regime/slider_export.py",
+            "research/vibe-regime/federated_inputs.py"} <= set(local)
+    for name, expected in local.items():
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected, name
 
 
 def test_current_installer_resolves_exact_public_core_and_hypergan():

@@ -319,6 +319,26 @@ anima-vibe-train --vibe 'Final Boss' --model-dir /models/anima-turbo-v11 \
   --out runs/boss --device cuda:0
 ```
 
+### ExportV2 for fresh training
+
+Fresh Turbo and non-Turbo runs default to `ANIMA_EXPORT_POLICY=paired-up-v2`.
+The trainer first commits the live ParticleGAN RAW and FULL. Those files remain
+the basis for continuation. It then fits the core paired output correction to
+at most 32 native training states. States with the same neutral prompt stay in
+one fold. Confirmation scenes never enter the fit. Only the output projections
+can change. If the calibration gate selects identity, delivery preserves the
+original bytes and records that outcome.
+
+The scalar search and held-out confirmation both use the delivered weights.
+`training-selection.json` identifies the optimizer checkpoint. The confirmed
+setting in `outcome.json` identifies the delivery and its native gain. Keep the
+`.engine.json`, `.scoped.json` and `.safetensors.export-v2.json` files with
+the delivered adapter for replay and [distillation](DISTILLATION.md).
+
+For a fresh control, set `ANIMA_EXPORT_POLICY=raw` before starting the run.
+The policy is fixed in `export-policy.json`. Existing unmarked fits retain
+their original RAW behavior. A changed policy requires a new run directory.
+
 ### Train on a non-Turbo model
 
 Prepare a separate model directory in the pinned native environment. Give
@@ -455,7 +475,21 @@ the proposed replay strength on those scenes before using the held-out panel. If
 yields no usable fit, it tests lower G values
 with the reference critic and particle rates held fixed. For a run
 using measured rates, pass `--g-lr`, `--d-lr` and `--particle-lr`. Final Boss ranks by the working Boss score on matched finished images. The other sliders rank by mean intended-effect gain.
-`--steps 256` checks updates 64, 128, 192 and 256 on the same prompts and seeds at constant α 1. The final intact RAW goes to alpha calibration. Calibration excludes failed and unanswered structure checks from its search and replay. The script writes the selected rates and one RAW hash to `training-selection.json` before alpha calibration starts. Calibration starts at α 1, tests both sides, includes probes at 0.5, 1.5 and 2, and extends a rising edge up to 5. The strongest measured setting is refined to neighboring probes within 1/32. Missing objective measurements are ineligible. The same α is used for all ten steps. A failed calibration ends the run with its evidence. A retry uses the frozen training selection. Before rendering the first held-out image, the script verifies the metric, matched panel, RAW hash, ten equal gains and full scalar trace against `strengths-reservation.json`, then saves the selected RAW, rates and strength in `confirmation-selection.json`. If that
+`--steps 256` checks updates 64, 128, 192 and 256 on the same prompts and seeds
+at constant α 1. The trainer freezes the rates and final intact checkpoint
+hash in `training-selection.json` before applying the export policy.
+
+The alpha search starts at α 1 on the delivery copy. It tests both sides,
+includes probes at 0.5, 1.5 and 2, and extends a rising edge up to 5.
+It refines the strongest measured setting to neighboring probes within 1/32.
+Missing objective measurements and failed or unanswered structure checks
+are ineligible. Every sampler step uses the same α. A failed search keeps
+its evidence. A retry uses the frozen selection.
+
+Before rendering the first held-out image, the script verifies the metric,
+matched panel, delivery hash, equal gains and full scalar trace against
+`strengths-reservation.json`, then saves the selected RAW, rates and strength
+in `confirmation-selection.json`. If that
 measurement is interrupted, a rerun checks the same selection. To reserve
 the selection while keeping held-out ON images unseen, use `--select-only`.
 Run the same command without that flag to confirm it.

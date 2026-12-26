@@ -20,14 +20,14 @@ from lumen_studio_scoped import open_training, open_inference
 from lumen_studio_scoped import policy, training
 
 
-def runtime_fixture():
+def runtime_fixture(*, text_embed_dim=8):
     # New random tiny software runtime; absolutely no pretrained loader.
     with torch.random.fork_rng():
         torch.manual_seed(9)
         runtime = TurboRuntime.__new__(TurboRuntime)
         runtime.transformer = CosmosTransformer3DModel(in_channels=4, out_channels=4,
             num_attention_heads=2, attention_head_dim=32, num_layers=1, mlp_ratio=2,
-            text_embed_dim=8, adaln_lora_dim=4, max_size=(2, 4, 4),
+            text_embed_dim=text_embed_dim, adaln_lora_dim=4, max_size=(2, 4, 4),
             patch_size=(1, 1, 1), extra_pos_embed_type=None).to(torch.bfloat16).eval().requires_grad_(False)
     runtime.device, runtime.dtype, runtime.scale = torch.device('cpu'), torch.bfloat16, 1
     runtime.identity = {'model': 'CPU random tiny Cosmos; no pretrained weights', 'sha256': 'a' * 64}
@@ -107,6 +107,60 @@ def arguments(runtime, cache, directory, cohort='fresh-software-case'):
     return dict(runtime=runtime, cache=cache, directory=directory, variation='finalform',
         mode='fresh', cohort_id=cohort, seed=7, batch_size=2, total_steps=4,
         critic_width=8, ema_decay=None)
+
+
+def test_joint2_calibrated_delivery_with_admitted_native_owner(tmp_path):
+    """Exercise real scoped admission, one CPU update and delivery replay on tiny random Cosmos."""
+    from dataclasses import asdict
+    from lumen_studio.export_v2 import EXPORT_V2, calibrated_raw, verify_delivery
+    from lumen_studio.joint_critic import JOINT2
+
+    rt = runtime_fixture(text_embed_dim=32)
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    identity = dict(model=rt.identity, split="train", variation="finalform", steps=2, manifest_sha256="a" * 64)
+    fingerprint = digest(identity)
+    shards = []
+    for group in range(4):
+        gen = torch.Generator().manual_seed(21 + group)
+        embedding = torch.randn(1, 4, 32, generator=gen)
+        records = []
+        for pos in range(4):
+            latent = torch.randn(1, 4, 1, 2, 2, generator=gen)
+            timestep = 500. if pos % 2 == 0 else 200.
+            with torch.no_grad():
+                neutral = rt.predict(latent, timestep, embedding)
+            records.append(dict(latent=latent, timestep=timestep, position=pos, step_index=pos % 2,
+                                trajectory="neutral" if pos < 2 else "positive",
+                                neutral=neutral, positive=neutral + .1))
+        path = folder / f"{group}.pt"
+        save_tensor_file(path, dict(fingerprint=fingerprint, records=records, embedding=embedding,
+                                    row=dict(id=str(group), neutral=f"test scene {group}"), seed=group))
+        shards.append(dict(path=path.name, sha256=file_hash(path), count=len(records), row=str(group), seed=group))
+    atomic_json(folder / "index.json", dict(identity=identity, fingerprint=fingerprint, shards=shards))
+    cache = TargetCache(folder, verify=True)
+    trainer = open_training(**arguments(rt, cache, tmp_path / "training"), architecture=JOINT2, sigma=.15)
+    try:
+        trainer.update()
+        full = trainer.save()
+        raw = trainer.export(tmp_path / "RAW1.safetensors")
+    finally:
+        trainer.close()
+    delivery = calibrated_raw(tmp_path, rt, cache, asdict(raw), policy=EXPORT_V2)
+    child = training.Checkpoint(**delivery["raw"])
+    assert training.file_pin(raw.path) == raw and training.file_pin(full.path) == full
+    assert not rt.mixer.handles and not rt.mixer.adapters
+    assert verify_delivery(child.path, delivery, parent=raw.path)["teacher_export_policy"] == EXPORT_V2
+    replay = open_inference(rt, "finalform", raw=child)
+    try:
+        row = cache[0]
+        with replay.scaled(0.), torch.no_grad():
+            assert torch.equal(rt.predict(row["latent"], row["timestep"], row["embedding"]), row["neutral"])
+        with replay.scaled(1.), torch.no_grad():
+            assert torch.isfinite(rt.predict(row["latent"], row["timestep"], row["embedding"])).all()
+    finally:
+        replay.close()
+    assert not rt.mixer.handles and not rt.mixer.adapters
 
 
 def test_new_fresh_policy_precedes_optimizers_and_keeps_identities(tmp_path, monkeypatch):

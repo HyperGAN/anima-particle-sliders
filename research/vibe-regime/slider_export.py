@@ -141,6 +141,11 @@ def export_slider(root, vibe, raw, alpha, updates, write_samples, result):
         staged.mkdir()
         for suffix in (".safetensors", ".engine.json", ".scoped.json"):
             shutil.copyfile(Path(raw["path"]).with_suffix(suffix), staged / weights.with_suffix(suffix).name)
+        if "export_v2" in result:
+            from lumen_studio.export_v2 import receipt_path, verify_delivery
+
+            shutil.copyfile(receipt_path(raw["path"]), receipt_path(staged / weights.name))
+            verify_delivery(staged / weights.name, result, parent=result["training_raw"]["path"])
         if file_hash(staged / weights.name) != raw["sha256"]:
             raise ValueError("Exported weights differ from the selected RAW")
         for suffix, pin in ((".engine.json", "sha256"), (".scoped.json", "native_RAW_sha256")):

@@ -1,8 +1,8 @@
 {
   "recorded_core": "d19d573645001a4bdffebe933d79911319965d21",
-  "current_core": "34a7273c172cf4d6c3863c7e17137f876519c755",
+  "current_core": "8648327d94919549e57a06978dad1c800f3995f9",
   "recorded_environment": "c7bb48cf06df34518b06d1f4f1924db4c352712d37b5a54c2bc91d82b0f68534",
-  "current_environment": "4ff9f391cd52c5363474f9e67df27ddf86ef0a8bc17e09acb96ef9cf706f1054",
+  "current_environment": "f01c5f624569833bcd8f9790e4d4c969fea33f34c05ac550a6573311073a5636",
   "prior_environments": {
     "62fa29120d67928ee1e954517f6e49fddfb7f508642bb93e195ad39bbe8039dd": "2ce2b835e326b48d1316dfcc4a9b628a7d84e82c",
     "8fd5034ed60e8087380b8c66ae97b1d8f9287d021a06205f6db51c0ff2d66f9a": "f5fbe3403a881c7be3838f42864c2d2918af8b8c",
@@ -13,9 +13,11 @@
     "d288ffeb50c21f9934d17ea4835d3a5b354b8d2eba45b6e22141fb6c131c6b63": "2f07578a628c9c6a0d2349a3dc0140dea6642af2",
     "d783a8cd31ff93922f2d17e2d56d2ef3dff5323ad447e0cb17c7628b217d224e": "e61aea24da8bbc427b04c779f0d628afd45303ed",
     "c869521a3a4d1064346a16844c68dd973cbae045e2f68c34cfc23a79c2bffd0c": "9700a8efb031fb0f52380578ab9a4ec8e9c1393a",
-    "e887ed5f78e97b7c8bcd7a60c0826f246f0521b4b730a9d3d0d2ca45e3a12b93": "8bacfe28b16e4d49e7ef513d513efd8b486c27bf"
+    "e887ed5f78e97b7c8bcd7a60c0826f246f0521b4b730a9d3d0d2ca45e3a12b93": "8bacfe28b16e4d49e7ef513d513efd8b486c27bf",
+    "4ff9f391cd52c5363474f9e67df27ddf86ef0a8bc17e09acb96ef9cf706f1054": "34a7273c172cf4d6c3863c7e17137f876519c755"
   },
   "scope": "Forward RAW inference with identical model bytes. No FULL or cache migration.",
+  "export_v2_replay": "Anima 5833e137 with core 34a7273c exported six nonzero synthetic Joint2, dperpos and routed RAWs with Turbo and non-Turbo model identities. Core 8648327d and the updated Anima loader reproduced all 168 CPU mixer outputs exactly on the same two-block test transformer with seven FP32 inputs per adapter at strengths -1, 0, 0.5 and 1. Reverse identity checks and all six cache transfers were rejected. This is an inference compatibility test without pretrained weights.",
   "unified_v21_replay": "The pinned ParticleGAN 0.18.0 (core 9700a8ef) and 0.18.1 (core 9e3a8986) environments exported 12 nonzero synthetic Joint2, dperpos and routed RAWs for Turbo and non-Turbo. The 0.19.0 adapter reproduced every CPU mixer output exactly on the same two-block fake transformer with seven FP32 inputs at strengths -1, 0, 0.5 and 1. Each comparison used matching input storage, tested both memory-mapped and cloned. Reverse replay and teacher-cache transfer were rejected.",
   "method": "Load synthetic nonzero RAWs exported with Anima 31f8d4ac on the two-block fake transformer from tests/test_joint2_winner.py. Mixer outputs match for seven FP32 inputs at strength 1. This checks the adapter only.",
   "prior_method": "Export synthetic Joint2, dperpos and routed RAWs using Anima 132feca, 813997c and 05fcc643 source trees, each with its recorded core and HyperGAN. Use both model identities and the same fake transformer state. For all 18 exports the nonzero CPU mixer outputs at strength 1 matched exactly across the source and current loaders on seven FP32 inputs. No pretrained model or optimizer was involved.",
