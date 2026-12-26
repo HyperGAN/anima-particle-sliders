@@ -443,6 +443,7 @@ def test_matched_gain_reservation_and_replay_exclude_broken_strength(tmp_path):
 @pytest.mark.parametrize("mode", ["fixed", "searched", "uncertain_search", "all_damaged"])
 def test_regime_exports_weights_independently_of_qualification(regime, tmp_path, monkeypatch, mode):
     """Exercise the live driver's training, search, verification and continuation boundaries."""
+    monkeypatch.setenv("ANIMA_EXPORT_POLICY", "raw")  # Archival byte-only checkpoints in this fixture.
     from contextlib import contextmanager
     from PIL import Image
 
@@ -1405,6 +1406,7 @@ def test_recovered_treatments_count_once_toward_cutoff(regime, tmp_path, monkeyp
 @pytest.mark.parametrize("step,accepted", [(113, 515), (144, 512), (144, 511)])
 def test_regime_qualifies_only_a_completed_worker_goal(regime, tmp_path, monkeypatch, step, accepted):
     """Exercise the real rate choice, strength reservation and versioned publication."""
+    monkeypatch.setenv("ANIMA_EXPORT_POLICY", "raw")  # Archival byte-only checkpoints in this fixture.
     from contextlib import nullcontext
     import hashlib
     from lumen_studio.contracts import digest

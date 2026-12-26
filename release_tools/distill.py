@@ -13,11 +13,11 @@ from lumen_studio import execution
 import torch
 from safetensors import safe_open
 from safetensors.torch import save_file, load_file
-from lumen_studio.backends.anima import TurboRuntime
+from lumen_studio.model_profiles import load_runtime
 from lumen_studio.particles import JOINT2_FORMAT, ParticleAdapter, V2_FORMAT
-from lumen_studio.alpha_adapter import AlphaParticleAdapter
+from lumen_studio.alpha_adapter import ALPHA_FORMAT, AlphaParticleAdapter
 from lumen_studio.cache import TargetCache
-from lumen_studio.contracts import file_hash
+from lumen_studio.contracts import digest, file_hash
 
 
 def particle_sample_path(root, name, case, strength, suffix):
@@ -45,7 +45,9 @@ def rank8_factors(up, down):
     return (left @ u[:, :8]).contiguous(), ((singular[:8, None] * vh[:8]) @ right.T).contiguous()
 
 
-def save_loras(adapter, downs, output, variation, teacher):
+def save_loras(adapter, downs, output, variation, teacher, *, teacher_strength=1., teacher_proof=None):
+    if type(teacher_strength) not in (float, int) or not 0 < teacher_strength < math.inf:
+        raise ValueError("Expected a positive finite teacher strength")
     native, comfy = {}, {}
     for i, (name, branch, down) in enumerate(zip(adapter.names, adapter.branches, downs)):
         up = branch.up.weight.detach().cpu().contiguous()
@@ -55,12 +57,16 @@ def save_loras(adapter, downs, output, variation, teacher):
         native[name + '.lora_A.weight'] = down
         native[name + '.lora_B.weight'] = up
         alpha = float(adapter.alphas[i]) if hasattr(adapter, 'alphas') else 8.
+        # The standalone release runs at strength 1. Studio's fitter instead
+        # passes the default here and folds its final gain into export_comfy.
+        alpha *= teacher_strength
         native[name + '.alpha'] = torch.tensor(alpha, dtype=torch.float64)
         prefix = 'diffusion_model.' + comfy_name(name)
         comfy[prefix + '.lora_down.weight'] = down
         comfy[prefix + '.lora_up.weight'] = up
         comfy[prefix + '.alpha'] = torch.tensor(alpha, dtype=torch.float64)
     metadata = dict(format='anima-distilled-rank8-v1', teacher_sha256=file_hash(teacher),
+                    teacher_strength=str(float(teacher_strength)), **(teacher_proof or {}),
                     method='up-projection-weighted ridge regression on full projection input', rank='8')
     for fmt, values in (('native',native),('comfyui',comfy)):
         folder = output / fmt
@@ -218,6 +224,118 @@ def fit(adapter, train, dev):
     return downs,dict(heldout_projection_relative_mse=total,projections=reports)
 
 
+def resolve_teacher(run, teacher=None):
+    """Use a selected live delivery and its constant dial together, including on resumed releases."""
+    from lumen_studio.export_v2 import EXPORT_V2, RAW, SCHEMA, receipt_path, verify_delivery
+
+    run = Path(run)
+    teacher = Path(teacher) if teacher is not None else None
+    result_path, outcome_path = run / "result.json", run / "outcome.json"
+    if teacher is not None and not result_path.is_file() and (teacher.parent / "result.json").is_file():
+        result_path = teacher.parent / "result.json"
+    selected, record, strength = None, {}, 1.
+    if result_path.is_file():
+        record = json.loads(result_path.read_bytes())
+        selected = Path(record["slider"])
+        if not selected.is_absolute():
+            selected = result_path.parent / selected
+        strength = record.get("alpha")
+    elif outcome_path.is_file():
+        from lumen_studio.study.replay import locate_raw, qualified_strength
+
+        record = json.loads(outcome_path.read_bytes())
+        setting = qualified_strength(record)
+        if (setting["profile"] != "constant" or not setting["gains"]
+                or any(gain != setting["alpha"] for gain in setting["gains"])):
+            raise ValueError("Distillation requires a constant teacher strength")
+        record["raw"] = setting["raw"]
+        selected = Path(locate_raw(setting["raw"], run).path)
+        strength = setting["alpha"]
+    if teacher is None:
+        teacher = selected
+        if teacher is None:
+            checkpoints = sorted(run.glob("raw-[0-9][0-9][0-9][0-9][0-9][0-9].safetensors"))
+            teacher = checkpoints[-1] if checkpoints else run / "ema-001600.safetensors"
+    if not teacher.is_file():
+        raise ValueError("Supply the exact path to a completed teacher")
+    marker = run / "export-policy.json"
+    bound = json.loads(marker.read_bytes()) if marker.is_file() else None
+    if bound is not None and (bound.get("schema") != SCHEMA or bound.get("policy") not in (RAW, EXPORT_V2)
+                               or (bound["policy"] == EXPORT_V2) != ("export_v2" in record)):
+        raise ValueError("The selected teacher differs from the run's export policy")
+    modern = ("export_v2" in record or "training_raw" in record or receipt_path(teacher).exists()
+              or bound is not None and bound["policy"] == EXPORT_V2)
+    sha = file_hash(teacher)
+    if selected is None or teacher.resolve() != selected.resolve():
+        if modern:
+            raise ValueError("A calibrated release must use the selected native teacher")
+        # An archival --teacher was explicitly selected instead of this study.
+        return teacher, 1., {}
+    if sha != record["raw"]["sha256"]:
+        raise ValueError("Selected teacher differs from the recorded RAW")
+    if strength is None and not modern:
+        strength = 1.  # Pre-search, uncalibrated releases.
+    if type(strength) not in (float, int) or not 0 < strength < math.inf:
+        raise ValueError("Expected a selected positive finite teacher strength")
+    proof = verify_delivery(teacher, record)
+    if modern and not proof:
+        raise ValueError("Missing calibrated teacher receipt")
+    return teacher, float(strength), proof
+
+
+def load_teacher(runtime, teacher):
+    with safe_open(str(teacher), framework="pt", device="cpu") as archive:
+        fmt = json.loads(archive.metadata()["anima"])["format"]
+    adapter = (AlphaParticleAdapter(runtime.transformer) if fmt == ALPHA_FORMAT
+               else ParticleAdapter.for_export(runtime.transformer, teacher))
+    adapter = adapter.to(runtime.device)
+    adapter.load_export(teacher, model_identity=runtime.identity)
+    return adapter.requires_grad_(False).eval()
+
+
+class SceneCache:
+    """Present disjoint training scenes to the release fitter without copying target tensors."""
+
+    def __init__(self, cache, scenes):
+        self.cache, self.indices = cache, []
+        offset, shards = 0, []
+        for shard in cache.index["shards"]:
+            if shard["row"] in scenes:
+                self.indices.extend(range(offset, offset + shard["count"]))
+                shards.append(shard)
+            offset += shard["count"]
+        self.index = dict(identity=cache.index["identity"], shards=shards,
+                          fingerprint=digest([cache.index["fingerprint"], scenes]))
+
+    def __getitem__(self, slot):
+        return self.cache[self.indices[slot]]
+
+
+def distillation_caches(root, run, variation, runtime, teacher, proof):
+    # Modern studies keep a single *training* cache. Never use a held-out
+    # confirmation image or reserve for student fitting or model selection.
+    source = next((run / name for name in ("frozen/boss-targets", "frozen/targets", "targets",
+                                           "matched-scene-v2/targets") if (run / name / "index.json").is_file()), None)
+    if source is None:
+        if proof:
+            raise ValueError("Expected the calibrated teacher's native training cache")
+        return tuple(TargetCache(root / "targets" / variation / split) for split in ("train", "dev"))
+    cache = TargetCache(source, verify=True, max_shards=1)
+    identity = cache.index["identity"]
+    if identity["split"] != "train" or identity["model"] != runtime.identity:
+        raise ValueError("Teacher and target cache belong to different trainings")
+    if proof:
+        from lumen_studio.export_v2 import receipt_path
+
+        if cache.index["fingerprint"] != json.loads(receipt_path(teacher).read_bytes())["cache_fingerprint"]:
+            raise ValueError("The calibrated teacher was fitted on a different cache")
+    scenes = sorted({shard["row"] for shard in cache.index["shards"]})
+    if len(scenes) < 2:
+        raise ValueError("Need distinct scenes for training and validation")
+    held = min(4, max(1, len(scenes) // 4))
+    return SceneCache(cache, scenes[:-held]), SceneCache(cache, scenes[-held:])
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root',type=Path,required=True,help='Prepared model, targets and runs')
@@ -229,6 +347,7 @@ def main():
     p.add_argument('--gpu-memory-gib', type=float, default=19)
     p.add_argument('--export-name', help='Public filename stem; does not change the training identity')
     p.add_argument('--teacher', type=Path, help='Exact original or alpha-bearing native teacher')
+    p.add_argument('--run', type=Path, help='Completed native run with result.json or confirmed outcome.json')
     p.add_argument('--strengths', type=float, nargs='+', default=[1,3,5])
     args=p.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     torch.set_num_threads(4)
@@ -236,9 +355,9 @@ def main():
         p.error('--gpu-memory-gib must be finite and positive')
     torch.cuda.set_per_process_memory_fraction(min(1., args.gpu_memory_gib * 2**30 /
                                                   torch.cuda.get_device_properties(0).total_memory))
-    runtime=TurboRuntime(args.root/'model','cuda:0')
+    runtime=load_runtime(args.root/'model','cuda:0')
     samples=json.loads(args.samples.read_text())
-    if (args.teacher or args.export_name) and not args.variation:
+    if (args.teacher or args.export_name or args.run) and not args.variation:
         raise ValueError('A teacher or export name requires one selected variation')
     variations = [args.variation] if args.variation else sorted(
         cache.parent.parent.name for cache in (args.root / 'targets').glob('*/train/index.json')
@@ -251,52 +370,53 @@ def main():
         if any(not name or name in ('.', '..') or Path(name).name != name
                for name in (variation, export_name)):
             raise ValueError('Export name must be a filename stem')
-        run = args.root / 'runs' / variation
-        teacher = args.teacher
-        if teacher is None:
-            if (run / 'result.json').is_file():
-                result = json.loads((run / 'result.json').read_text())
-                teacher = run / result['slider']
-                if file_hash(teacher) != result['raw']['sha256']:
-                    raise ValueError("Selected teacher differs from the recorded RAW")
-            else:
-                checkpoints = sorted(run.glob('raw-[0-9][0-9][0-9][0-9][0-9][0-9].safetensors'))
-                teacher = checkpoints[-1] if checkpoints else run / 'ema-001600.safetensors'
-        if not teacher.is_file():
-            raise ValueError(f"No checkpoint for {variation}. Supply --teacher with its exact path.")
-        adapter=AlphaParticleAdapter(runtime.transformer).to(runtime.device)
-        adapter.load_export(teacher,model_identity=runtime.identity)
-        adapter.requires_grad_(False).eval()
+        run = args.run or args.root / 'runs' / variation
+        teacher, teacher_strength, proof = resolve_teacher(run, args.teacher)
+        binding = dict(teacher_sha256=file_hash(teacher), teacher_strength=teacher_strength, **proof)
+        adapter=load_teacher(runtime, teacher)
         runtime.mixer.add(variation,adapter)
         report_path=args.output/f'{export_name}-evaluation.json'
         complete=report_path.exists() and all((args.output/fmt/f'{export_name}.safetensors').exists() for fmt in ('native','comfyui'))
         if complete:
             report=json.loads(report_path.read_text())
-            if report['teacher_sha256']!=file_hash(teacher):raise ValueError('Resume teacher changed')
+            if any(report.get(k, 1. if k == "teacher_strength" else None) != v for k, v in binding.items()):
+                raise ValueError('Resume teacher or strength changed')
+            if proof:
+                for fmt in ("native", "comfyui"):
+                    if file_hash(args.output / fmt / f"{export_name}.safetensors") != report["students"][fmt]:
+                        raise ValueError("Saved distilled weights changed")
         else:
-            with runtime.mixer.scales({variation:1.}):
-                train_cache=TargetCache(args.root/'targets'/variation/'train')
-                dev_cache=TargetCache(args.root/'targets'/variation/'dev')
+            with runtime.mixer.scales({variation:teacher_strength}):
+                train_cache, dev_cache = distillation_caches(args.root, run, variation, runtime, teacher, proof)
                 train=collect(runtime,adapter,train_cache,training=True,tokens_per_case=args.tokens_per_case)
                 dev=collect(runtime,adapter,dev_cache,training=False,tokens_per_case=args.tokens_per_case)
         if args.particle_samples_output:
             for sample in samples:
                 if sample['variation'] != variation: continue
                 dest=particle_sample_path(args.particle_samples_output,export_name,sample['case'],sample['strength'],'.png')
-                if dest.exists() and dest.with_suffix('.json').exists(): continue
+                if dest.exists() and dest.with_suffix('.json').exists():
+                    saved = json.loads(dest.with_suffix('.json').read_bytes())
+                    if (saved["adapter_sha256"] == binding["teacher_sha256"]
+                            and saved.get("teacher_strength", 1.) == teacher_strength):
+                        continue
                 payload=sample['payload']
-                with runtime.mixer.scales({variation:sample['strength']}):
+                with runtime.mixer.scales({variation:teacher_strength * sample['strength']}):
                     image=runtime.render(payload['prompt'],payload['seed'],payload['width'],payload['height'],payload['steps'])
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 image.save(dest)
                 dest.with_suffix('.json').write_text(json.dumps(dict(**payload,format='particles',
                     strength=sample['strength'],split='dev',model_identity=runtime.identity,
-                    adapter_sha256=file_hash(teacher)),indent=2)+'\n')
+                    adapter_sha256=binding["teacher_sha256"], **binding),indent=2)+'\n')
                 print('particle',dest.name,flush=True)
         if not complete:
             downs,report=fit(adapter,train,dev)
-            save_loras(adapter,downs,args.output,export_name,teacher)
-            report.update(variation=variation,export_name=export_name,teacher_sha256=file_hash(teacher),
+            if file_hash(teacher) != binding["teacher_sha256"]:
+                raise ValueError("Teacher changed during distillation")
+            save_loras(adapter,downs,args.output,export_name,teacher,
+                       teacher_strength=teacher_strength,teacher_proof=proof)
+            students = {fmt: file_hash(args.output / fmt / f"{export_name}.safetensors")
+                        for fmt in ("native", "comfyui")}
+            report.update(variation=variation,export_name=export_name,**binding,students=students,
                 method='rank8-output-weighted-ridge',ridge_fraction=.01, tokens_per_case=args.tokens_per_case,
                 train_cache_sha256=train_cache.index['fingerprint'],dev_cache_sha256=dev_cache.index['fingerprint'])
             report_path.write_text(json.dumps(report,indent=2)+'\n')
@@ -307,8 +427,10 @@ def main():
             payload=sample['payload']; strength=sample['strength']
             name=f"{export_name}-case{sample['case']}-str{strength:g}"
             dest=args.output/'samples'; dest.mkdir(exist_ok=True)
-            if (dest/(name+'.png')).exists() and (dest/(name+'.json')).exists():continue
             path=args.output/'native'/f'{export_name}.safetensors'
+            if (dest/(name+'.png')).exists() and (dest/(name+'.json')).exists():
+                if json.loads((dest/(name+'.json')).read_bytes())["adapter_sha256"] == file_hash(path):
+                    continue
             handles=attach_lora(runtime.transformer,path,strength)
             try:
                 image=runtime.render(payload['prompt'],payload['seed'],payload['width'],payload['height'],payload['steps'])
@@ -319,7 +441,7 @@ def main():
             image.save(dest/(name+'.png'))
             (dest/(name+'.json')).write_text(json.dumps(dict(**payload,format='distilled',
                 strength=strength,split='dev',model_identity=runtime.identity,
-                teacher_sha256=file_hash(teacher),adapter_sha256=file_hash(path)),indent=2)+'\n')
+                **binding,adapter_sha256=file_hash(path)),indent=2)+'\n')
             print('rendered',name,flush=True)
     runtime.close()
 

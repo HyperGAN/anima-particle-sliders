@@ -1,5 +1,32 @@
 # Ordinary rank-8 LoRA distillation
 
+## Fresh Joint2 runs
+
+Studio fits the ordinary student from the delivered native teacher at the
+selected alpha. Its receipt and LoRA metadata record that file's SHA-256,
+the training checkpoint hash, the export policy and outcome, the calibration
+receipt digest and the native gain. A strength-one Studio download can already
+include the gain. The fitter always reads the original native delivery so it
+applies the gain once.
+
+For a standalone confirmed study, point `--run` at the directory containing
+`outcome.json`. A matched-scene run uses `result.json`. Put the prepared
+Turbo or regular model under `--root/model`. Use an empty JSON list for
+`--samples` to omit optional sample renders.
+
+```sh
+python release_tools/distill.py --root /prepared --run runs/glass \
+  --variation glass --samples samples.json --output releases/glass
+```
+
+The release tool checks the selected teacher and divides its frozen training
+cache by scene for ridge fitting and projection evaluation. The native and
+ComfyUI exports both incorporate the selected teacher strength in their rank-8
+alpha. A resume checks the same teacher, gain and resulting student files.
+The following older release measurements use their original recipes.
+
+## Historical rank-8 releases
+
 The native particle adapters remain the reference. The ordinary LoRAs replace each nonlinear branch with two linear matrices so they can use standard ComfyUI **Load LoRA**: MODEL strength controls the edit; CLIP strength is **0**.
 
 For each particle branch, keep the learned up matrix $U$ fixed and fit a new down matrix $A$ to the routed bottleneck output $h(x)=F([W_{down}x,z(x)])$ on actual Anima projection inputs. For input and target row matrices $X,H$:

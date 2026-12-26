@@ -223,6 +223,8 @@ def fit_candidates(outputs, cache, panels, plan, args):
 
 def choose_for_confirmation(outputs, cache, panels, plan, args):
     """Commit one candidate before the first held-out image is rendered or scored."""
+    from ..export_v2 import RAW, calibrated_raw, export_fields
+
     root = outputs.root
     reservation = root / "confirmation-selection.json"
     if reservation.exists():
@@ -238,6 +240,7 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
         selection = {
             key: previous[key] for key in ("rates", "strength", "selected_step")
         }
+        selection.update(export_fields(previous))
         atomic_json(reservation, selection)
         return selection
     # Commit the training decision before looking at any alpha trial. A failed
@@ -284,12 +287,17 @@ def choose_for_confirmation(outputs, cache, panels, plan, args):
     final_step = read(Path(frozen["raw"]["path"]).with_suffix(".scoped.json"))["completed_steps"]
     if final_step != plan["budget"]:
         raise ValueError("Reserved RAW differs from the final training budget; start a fresh run")
-    best = tune(outputs, cache, panels, frozen, screened=frozen["screened"])
-    if best["raw"] != frozen["raw"] or best["profile"] != "constant":
-        raise ValueError("Alpha selection must retain the training checkpoint and constant profile")
+    # Keep the original training selection intact for continuation. Every
+    # scalar probe and the subsequent held-out panel use the delivery copy.
+    policy = plan.get("export_policy", RAW)
+    delivery = (dict(raw=frozen["raw"]) if policy == RAW else
+                calibrated_raw(root, outputs.runtime, cache, frozen["raw"], policy=policy))
+    best = tune(outputs, cache, panels, dict(frozen, **delivery), screened=frozen["screened"])
+    if best["raw"] != delivery["raw"] or best["profile"] != "constant":
+        raise ValueError("Alpha selection must retain the exported checkpoint and constant profile")
     selection = dict(
         rates=frozen["rates"], strength=best,
-        selected_step=final_step,
+        selected_step=final_step, **export_fields(delivery),
     )
     atomic_json(reservation, selection)
     return selection
@@ -385,6 +393,7 @@ def load_study_spec(args, root, profile=None):
 
 def run(args):
     import torch
+    from ..export_v2 import EXPORT_V2, export_policy, verify_delivery
     from ..model_profiles import load_runtime, model_profile
     from ..cache import TargetCache
     from ..native_targets import prepare_targets
@@ -410,6 +419,7 @@ def run(args):
     if not 1 <= args.min_teachers <= len(config["teachers"]):
         raise ValueError("--min-teachers exceeds the scene pool")
     plan = training_plan(args, root, concept, config, mode=profile.mode)
+    plan["export_policy"] = export_policy(root, historical=original is not None)
     rates, steps = plan["rates"], plan["budget"]
     device = torch.device(args.device)
     if device.type != "cuda":
@@ -542,6 +552,8 @@ def run(args):
             horizon=plan["horizon"],
             search=args.search_rates,
         )
+        if (root / "export-policy.json").exists():
+            settings["export_policy"] = plan["export_policy"]
         if "rate_arm_budget" in plan:
             settings["rate_arm_budget"] = plan["rate_arm_budget"]
         if steps != plan["horizon"]:
@@ -569,6 +581,14 @@ def run(args):
                 raise ValueError("Training settings differ from the committed run")
         atomic_json(training_config, settings)
         selection = choose_for_confirmation(outputs, cache, panels, plan, args)
+        if (plan["export_policy"] == EXPORT_V2) != ("export_v2" in selection):
+            raise ValueError("Reserved selection differs from the training export policy")
+        if "export_v2" in selection:
+            parent = read(root / "training-selection.json")["raw"]
+            if parent != selection["training_raw"]:
+                raise ValueError("The reserved teacher has a different training checkpoint")
+            delivered = selection["strength"]["raw"]
+            verify_delivery(delivered["path"], dict(selection, raw=delivered), parent=parent["path"])
         if policy.exists():
             validate_calibration(root, selection["strength"], panels["steps"], outputs)
         if args.select_only:
@@ -582,6 +602,7 @@ def run(args):
                 score=selection_score(selection["strength"]),
                 integrity=selection["strength"]["status"],
                 alpha=selection["strength"]["alpha"],
+                **{k: selection[k] for k in ("training_raw", "export_v2") if k in selection},
             )
         measured = confirm_reserved(outputs, cache, panels, selection)
         reference = None

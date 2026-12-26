@@ -14,6 +14,8 @@ CODE = Path(__file__).resolve().parent
 sys.path[:0] = [str(CODE), str(CODE.parent / "post-training")]
 
 from lumen_studio.contracts import atomic_json, digest, file_hash
+from lumen_studio.export_v2 import (EXPORT_V2, calibrated_raw, export_fields, export_policy,
+                                     retained_delivery_path, verify_retained_delivery)
 from lumen_studio.model_profiles import sampling
 from lumen_studio.particles import ParticleAdapter
 from lumen_studio.paired_profile import study_formulation
@@ -25,7 +27,7 @@ from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
 from lumen_studio.study.scalar_search import search_constant
 from lumen_studio.study.training import arm_path, train
-from lumen_studio.study.working_score import DrawingReader
+from lumen_studio.study.working_score import DrawingReader, effect
 from lumen_studio.vibe_integrity import FrameIntegrity
 
 import comparison_inputs
@@ -38,7 +40,8 @@ from slider_export import export_slider, expose_targets, recover_publication
 from teacher_budget import teaching_budget
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
-    LIMIT, MAX_NEUTRAL_SCORE, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers, unmeasured_attempt,
+    LIMIT, MAX_NEUTRAL_SCORE, MIN_QUALITY, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers,
+    unit as unit_score, unmeasured_attempt,
 )
 
 VERSION = "matched-scene-v2"
@@ -259,8 +262,130 @@ def save_measurement(path, document):
     atomic_json(path, document)
 
 
-def search(root, render, pool, reader, step, raw, cases, unit=1.0):
-    binding = digest(dict(protocol=VERSION, raw=raw["sha256"], cases=cases, **({} if unit == 1 else {"unit": unit})))
+def strength_policy(*, grid=None, maximum=None, minimum_working=None, hillclimb=False,
+                    minimum_effect=None, minimum_clear=None, tolerance=None):
+    """Canonicalize only the opt-in policies. Keep old searches and receipts unchanged."""
+    if type(hillclimb) is not bool:
+        raise ValueError("Hillclimb must be a boolean")
+    clarity = hillclimb or minimum_effect is not None or minimum_clear is not None
+    if maximum is None:
+        maximum = 3. if hillclimb else 5.
+    if not clarity and grid is None and maximum == 5.0 and minimum_working is None and tolerance is None:
+        return None
+    if clarity:
+        minimum_effect = MIN_VIBE_SCORE if minimum_effect is None else minimum_effect
+        minimum_clear = 3 if minimum_clear is None else minimum_clear
+        minimum_working = 2 if minimum_working is None else minimum_working
+        if not unit_score(minimum_effect) or minimum_effect <= MAX_NEUTRAL_SCORE:
+            raise ValueError("Minimum effect must exceed the neutral ceiling and be at most one")
+        if type(minimum_clear) is not int or minimum_clear < 1:
+            raise ValueError("Minimum clear scene count must be a positive integer")
+        if tolerance is None:
+            tolerance = 1 / 128 if hillclimb else 1 / 32
+    if minimum_working is not None and (type(minimum_working) is not int or minimum_working < 1):
+        raise ValueError("Minimum working scene count must be a positive integer")
+    # The shared search validates caps and the entire grid before any real render.
+    options = {} if tolerance is None else dict(tolerance=tolerance)
+    if hillclimb:
+        options["hillclimb"] = True
+    probes = search_constant(lambda _: None, maximum=maximum, grid=grid, **options)
+    policy = dict(version="matched-scene-strength-v1", maximum=float(maximum),
+                  grid=None if grid is None else [float(a) for a in probes],
+                  objective="effect-max" if minimum_working is None else "lowest-working",
+                  minimum_working=minimum_working, target=None if minimum_working is None else 0.0, **options)
+    if clarity:
+        policy.update(version="matched-scene-clarity-v1", objective="clear-preservation",
+                      minimum_effect=float(minimum_effect), minimum_clear=minimum_clear,
+                      hillclimb=hillclimb, minimum_score=0., target=None, dose_penalty=.08)
+    return policy
+
+
+def clarity_panel(rows, policy, *, panel_size=None):
+    """Apply the search fractions to a measured panel. panel_size is the original search size."""
+    n = len(rows)
+    panel_size = n if panel_size is None else panel_size
+    if not n or panel_size < 1:
+        return dict(status="unmeasured", reason="unmeasured", clear=None, working=None, raw_gain=None, useful=None)
+    counts = dict(required_clear=math.ceil(n * policy["minimum_clear"] / panel_size),
+                  required_working=math.ceil(n * policy["minimum_working"] / panel_size))
+    def missing(reason, failed=False):
+        return dict(status="fail" if failed else "unmeasured", reason=reason,
+                    clear=None, working=None, raw_gain=None, useful=None, **counts)
+    values = list(rows.values())
+    if any(row.get("candidate_structure") == "fail" for row in values):
+        return missing("damaged", failed=True)
+    if any(row.get("baseline_structure") != "pass" for row in values):
+        return missing("baseline_structure", any(row.get("baseline_structure") == "fail" for row in values))
+    if any(row.get("candidate_structure") != "pass" for row in values):
+        return missing("ambiguous_structure")
+    if any(not unit_score(row.get(key)) for row in values for key in ("boss", "original", "quality", "matched")):
+        return missing("unmeasured")
+    threshold = policy["minimum_effect"]
+    if any(row["original"] >= threshold for row in values):
+        return missing("baseline_effect", failed=True)
+    clear = [row for row in values if row["boss"] >= threshold and row["matched"] >= .5
+             and effect(row["boss"], row["original"]) >= .5]
+    working = sum(row["quality"] >= MIN_QUALITY for row in clear)
+    raw_gain = fmean((row["boss"] - row["original"]) * row["quality"] for row in values)
+    useful = fmean(min(1., max(0., (row["boss"] - row["original"]) / (threshold - row["original"])))
+                   * row["quality"] for row in values)
+    reason = ("nonpositive_gain" if raw_gain <= 0 else "below_minimum_clear" if len(clear) < counts["required_clear"]
+              else "below_minimum_working" if working < counts["required_working"] else "pass")
+    return dict(status="pass" if reason == "pass" else "fail", reason=reason, clear=len(clear), working=working,
+                raw_gain=raw_gain, useful=useful, **counts)
+
+
+def scalar_options(policy):
+    search = {key: policy[key] for key in ("grid", "maximum", "tolerance", "hillclimb") if key in policy}
+    choose = (dict(minimum_score=policy["minimum_score"]) if "minimum_score" in policy
+              else dict(target=policy["target"]))
+    return search, choose
+
+
+def drawing_identity(reader):
+    drawing = getattr(getattr(reader, "out", None), "drawing", None)
+    identity = getattr(drawing, "measurement_identity", None)
+    return {} if identity is None else {"drawing": identity}
+
+
+def bind_drawing_reader(root, drawing):
+    """Also guard cached teachers and OFF readings that predate per-probe bindings."""
+    path = root / "drawing-reader-identity.json"
+    identity = getattr(drawing, "measurement_identity", None)
+    if path.is_file():
+        if read(path) != identity:
+            raise ValueError("The drawing rubric changed under this run")
+    elif identity is not None:
+        if any((root / name).exists() for name in ("teachers.json", "teachers-incomplete.json",
+                                                   "teacher-rounds.json", "search-scenes.json")):
+            raise ValueError("Existing teachers or OFF readings have no matching drawing rubric")
+        atomic_json(path, identity)
+
+
+def search(root, render, pool, reader, step, raw, cases, unit=1.0, *,
+           grid=None, maximum=None, minimum_working=None, hillclimb=False,
+           minimum_effect=None, minimum_clear=None, tolerance=None):
+    """Probe multiples of unit. Optionally maximize preservation after requiring a clear effect."""
+    policy = strength_policy(grid=grid, maximum=maximum, minimum_working=minimum_working, hillclimb=hillclimb,
+                             minimum_effect=minimum_effect, minimum_clear=minimum_clear, tolerance=tolerance)
+    clarity = policy is not None and "minimum_effect" in policy
+    identity = dict(protocol=VERSION, raw=raw["sha256"], cases=cases, **({} if unit == 1 else {"unit": unit}))
+    if policy is not None:
+        from particle_sliders.scalar_search import select_constant, verify_search
+        if type(unit) not in (int, float) or not math.isfinite(unit) or unit <= 0:
+            raise ValueError("The strength unit must be finite and positive")
+        if policy["minimum_working"] is not None and policy["minimum_working"] > len(cases):
+            raise ValueError("Minimum working scene count exceeds the search panel")
+        if clarity and policy["minimum_clear"] > len(cases):
+            raise ValueError("Minimum clear scene count exceeds the search panel")
+        # Light, Natural and bounded effect-max share readings, never decisions.
+        provider = root / "decision-provider.json"
+        runtime = getattr(getattr(reader, "out", None), "runtime", None)
+        identity.update(measurement="scene-panel-quality-v1", questions=getattr(reader, "questions", None),
+                        runtime=getattr(runtime, "identity", None),
+                        provider=read(provider) if provider.is_file() else None,
+                        reader=getattr(reader, "measurement_identity", None), **drawing_identity(reader))
+    binding = digest(identity)
     folder = root / "search" / f"{step}-{binding[:20]}"
 
     def probe_path(alpha):
@@ -277,11 +402,31 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
             return None
         return fmean((row["boss"] - row["original"]) * row.get("quality", 1) for row in rows.values())
 
-    trials = {}
+    trials, raw_trials, reasons, working_counts = {}, {}, {}, {}
+    clear_counts = {}
     damaged = set()
 
     def broken(doc):
         return any(row.get("candidate_structure") == "fail" for row in doc.get("rows", {}).values())
+
+    def reason(doc, value):
+        rows = doc.get("rows", {})
+        if broken(doc):
+            return "damaged"
+        if any(row.get("baseline_structure") != "pass" for row in rows.values()):
+            return "baseline_structure"
+        if value is None:
+            return "unmeasured"
+        if minimum_working is not None:
+            if any(row.get("candidate_structure") != "pass" for row in rows.values()):
+                return "ambiguous_structure"
+            if value <= 0:
+                return "nonpositive_gain"
+            if type(doc.get("working")) is not int:
+                return "unmeasured"
+            if doc["working"] < minimum_working:
+                return "below_minimum_working"
+        return "pass"
 
     def trial(alpha):
         if alpha in trials:
@@ -290,30 +435,79 @@ def search(root, render, pool, reader, step, raw, cases, unit=1.0):
         doc = read(path) if path.is_file() else {}
         if doc and doc["alpha"] != alpha:
             raise ValueError(f"Strength differs from its saved probe at {path}")
+        if policy is not None and doc and doc.get("binding") != binding:
+            raise ValueError(f"Measurement differs from its saved probe at {path}")
 
-        if score(doc) is None and not broken(doc):
+        # A known bad OFF cannot be repaired by rendering the same ON again.
+        bad_off = policy is not None and any(row.get("baseline_structure") in ("ambiguous", "fail")
+                                             for row in doc.get("rows", {}).values())
+        missing = clarity and any(row.get("matched") is None or row.get("quality") is None
+                                  for row in doc.get("rows", {}).values())
+        if (score(doc) is None or missing) and not broken(doc) and not bad_off:
             try:
                 doc = reader.panel(pool, cases, render(cases, alpha * unit))
             except (OSError, RuntimeError) as error:
                 doc = dict(status="unmeasured", error_type=type(error).__name__)
-            save_measurement(path, dict(alpha=alpha, **doc))
+            save_measurement(path, dict(alpha=alpha, **doc, **({"binding": binding} if policy else {})))
         if broken(doc):
             damaged.add(alpha)
         trials[alpha] = score(doc)
+        if clarity:
+            rows = doc.get("rows", {})
+            panel = clarity_panel(rows if set(rows) == set(cases) else {}, policy)
+            raw_trials[alpha] = trials[alpha]
+            clear_counts[alpha] = panel["clear"]
+            working_counts[alpha] = panel["working"]
+            reasons[alpha] = panel["reason"]
+            trials[alpha] = None
+            if panel["useful"] is not None:
+                utility = panel["useful"] / (1 + policy["dose_penalty"] * alpha)
+                trials[alpha] = utility if panel["status"] == "pass" else -3 + panel["clear"] / len(cases) + utility
+        elif policy is not None:
+            raw_trials[alpha] = trials[alpha]
+            working_counts[alpha] = doc.get("working")
+            reasons[alpha] = reason(doc, trials[alpha])
+            if reasons[alpha] != "pass":
+                trials[alpha] = None
         return trials[alpha]
 
     # Replay the same walk after an interruption. A durable score or structural failure
     # is a cache hit. A missing reading gets one new attempt per invocation.
-    search_constant(trial)
-    for path in sorted(folder.glob("0x*.json")):
-        trial(float.fromhex(path.stem))  # Keep extra strengths measured by older searches.
-    eligible = [a for a, value in trials.items() if value is not None]
-    alpha = max(eligible, key=lambda a: (trials[a], -a), default=None)
+    if policy is None:
+        search_constant(trial)
+        for path in sorted(folder.glob("0x*.json")):
+            trial(float.fromhex(path.stem))  # Keep extra strengths measured by older searches.
+        eligible = [a for a, value in trials.items() if value is not None]
+        alpha = max(eligible, key=lambda a: (trials[a], -a), default=None)
+        name = "selection-effect-max-v2.json"
+        record = sorted(trials.items())
+    else:
+        # A cached probe can participate only if the current policy actually requests it.
+        options, choose = scalar_options(policy)
+        measured = search_constant(trial, **options)
+        alpha = select_constant(measured, **choose)
+        record = list(measured.items())
+        verify_search(record, alpha, **options, **choose)
+        name = f"selection-{digest(policy)[:20]}.json"
     best = read(probe_path(alpha)) if alpha is not None else {}
-    selection = dict(alpha=alpha, search=trials.get(alpha), trials=sorted(trials.items()),
+    selection = dict(alpha=alpha, search=trials.get(alpha), trials=record,
                      working=best.get("working"), search_status=best.get("status"),
                      rows=best.get("rows", {}), damaged_strengths=sorted(damaged))
-    save_measurement(folder / "selection-effect-max-v2.json", dict(binding=binding, selection=selection))
+    if policy is not None:
+        selection.update(policy=policy, measurement_binding=binding, raw_trials=list(raw_trials.items()),
+                         reasons=list(reasons.items()), working_counts=list(working_counts.items()))
+        binding = digest(dict(measurement=binding, policy=policy))
+    if clarity:
+        selection.update(clear_counts=list(clear_counts.items()), clear=clear_counts.get(alpha),
+                         working=working_counts.get(alpha), search_status="pass" if alpha is not None else None)
+        if alpha is None:
+            nearest = max((a for a in trials if trials[a] is not None),
+                          key=lambda a: (clear_counts[a], working_counts[a], trials[a], -a), default=None)
+            selection["best_clear_diagnostic"] = None if nearest is None else dict(
+                alpha=nearest, eligible=False, reason=reasons[nearest], clear=clear_counts[nearest],
+                working=working_counts[nearest], raw_gain=raw_trials[nearest], score=trials[nearest],
+                rows=read(probe_path(nearest))["rows"])
+    save_measurement(folder / name, dict(binding=binding, selection=selection))
     return selection
 
 
@@ -493,7 +687,7 @@ def record_federated_selection(training, goal, result, rates, budget, horizon):
 def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count, diagnostics=None, unit=1.0):
     raw = result["raw"]
     pairs = result.get("pairs", [])
-    if any(pair["strength"] != unit for pair in pairs):
+    if ("export_v2" in result and pairs) or any(pair["strength"] != unit for pair in pairs):
         # The checkpoint preview may show a different strength from the fixed export.
         scenes = {scene["id"]: scene for scene in spec["watched"]}
         cases = {pair["case"]: dict(prompt=scenes[pair["case"]]["neutral"], seed=pair["seed"])
@@ -507,7 +701,7 @@ def export_fixed(root, out, spec, result, updates, rates, profile, teacher_count
     off = {pair["case"]: pair["off"] for pair in pairs}
     on = {pair["case"]: pair["on"] for pair in pairs}
     receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
-                   step=updates, raw=raw, rates=rates, alpha=unit, strength_mode="fixed",
+                   step=updates, raw=raw, rates=rates, alpha=unit, strength_mode="fixed", **export_fields(result),
                    **({"strength_unit": unit} if unit != 1 else {}),
                    **(diagnostics or {}),
                    **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
@@ -569,11 +763,18 @@ def reserve_panel_cases(path, binding, scenes, runtime, reader, measured):
     return cases
 
 
-def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, render):
+def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, render, *,
+                 policy=None, panel_size=None):
     path = root / "verification" / str(step) / f"{group}.json"
-    binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=scenes, raw=raw["sha256"],
-                          runtime=runtime.identity, alpha=alpha, questions=reader.questions,
-                          provider=read(root / "decision-provider.json")))
+    identity = dict(protocol="matched-panel-v1", group=group, scenes=scenes, raw=raw["sha256"],
+                    runtime=runtime.identity, alpha=alpha, questions=reader.questions,
+                    provider=read(root / "decision-provider.json"), **drawing_identity(reader))
+    clarity = group == "confirmation" and policy is not None and "minimum_effect" in policy
+    if clarity:
+        if not panel_size:
+            raise ValueError("Confirmation needs the original search panel size")
+        identity.update(policy=policy, search_panel_size=panel_size)
+    binding = digest(identity)
     bound = path.parent / "panels" / group / f"{binding}.json"
     reservation = path.parent / "cases" / group / f"{binding}.json"
     previous = read(bound) if bound.is_file() else read(path) if path.is_file() else {}
@@ -607,6 +808,12 @@ def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, r
         if list(result["rows"]) != list(cases):
             raise ValueError("Held-out measurement differs from the reserved cases")
         measured = dict(result, off={name: case["off"] for name, case in cases.items()})
+        if clarity:
+            verdict = clarity_panel(measured["rows"], policy, panel_size=panel_size)
+            measured.update(studio_status=result["status"], studio_working=result["working"],
+                            search_panel_size=panel_size, **verdict)
+            if result["status"] != "pass" and measured["status"] == "pass":
+                measured.update(status=result["status"], reason="studio_confirmation")
     except (OSError, RuntimeError) as error:
         # An outage has no new panel. Keep any earlier evidence for the next attempt.
         return dict(status="unmeasured", error_type=type(error).__name__)
@@ -616,12 +823,25 @@ def verify_panel(root, group, scenes, runtime, raw, step, alpha, reader, pool, r
     return measured
 
 
-def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export):
+SEARCH_SUMMARY = ("search", "search_status", "trials", "damaged_strengths")
+POLICY_SUMMARY = ("policy", "measurement_binding", "raw_trials", "working_counts", "reasons")
+CLARITY_SUMMARY = ("clear_counts", "clear", "working")
+
+
+def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export, **options):
     panels = ("confirmation", "ranking")
+    policy = strength_policy(**options)
     identity = dict(raw=raw["sha256"], sampler=asdict(profile), unit=unit,
                     scenes={group: spec[group] for group in ("search", *panels)})
+    if policy is not None:
+        identity["policy"] = policy
+        identity.update(drawing_identity(reader))
+    if previous_export is not None and previous_export.get("policy") != policy:
+        raise ValueError("The published strength uses a different search policy")
     path = root / "verification" / str(updates) / "selection" / f"{digest(identity)}.json"
-    summary = ("search", "search_status", "trials", "damaged_strengths")
+    summary = SEARCH_SUMMARY + (POLICY_SUMMARY if policy else ())
+    if policy is not None and "minimum_effect" in policy:
+        summary += CLARITY_SUMMARY
     if path.is_file():
         receipt = read(path)
         selection = receipt["selection"]
@@ -638,7 +858,7 @@ def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, rend
                          **{key: previous_export[key] for key in summary if key != "search_status"})
     else:
         cases = search_cases_for_run(root, reader, spec)
-        found = search(root, render, pool, reader, updates, raw, cases, unit=unit)
+        found = search(root, render, pool, reader, updates, raw, cases, unit=unit, **options)
         if found["alpha"] is None:
             return found
         needs_confirmation = found["search"] > 0 and (found["working"] or found["search_status"] == "unmeasured")
@@ -646,6 +866,14 @@ def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, rend
                          off={name: row["off"] for name, row in cases.items()},
                          on={name: row["on"] for name, row in found["rows"].items()},
                          **{key: found[key] for key in summary})
+    if policy is not None:
+        # Replays also guard an interrupted publication or a restored export receipt.
+        from particle_sliders.scalar_search import select_constant, verify_search
+        probe_options, choose = scalar_options(policy)
+        gain = select_constant(dict(selection["trials"]), **choose)
+        verify_search(selection["trials"], gain, **probe_options, **choose)
+        if gain is None or selection["alpha"] != gain * unit or selection["policy"] != policy:
+            raise ValueError("Reserved native gain differs from its measured strength policy")
     groups = selection["groups"]
     if groups and "ranking" not in groups and os.environ.get("ANIMA_REGIME_MEASURE") == "1":
         groups.append("ranking")
@@ -656,15 +884,18 @@ def searched_setting(root, spec, raw, updates, profile, unit, reader, pool, rend
 
 
 def export_searched(root, out, spec, fit_result, updates, rates, profile, teacher_count, pool, reader, unit=1.0,
-                    *, previous_export=None):
+                    *, previous_export=None, **options):
     """``unit`` is the gain at which the trained edit matches its teacher. The search walks multiples of it."""
     raw = fit_result["raw"]
     found = dict(alpha=None, search=None, trials=[], damaged_strengths=[])
     receipt = None
     try:
         with loaded(out.runtime, out, updates, raw) as render:
-            found = searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export)
+            found = searched_setting(root, spec, raw, updates, profile, unit, reader, pool, render, previous_export,
+                                     **options)
             if found["alpha"] is None:
+                if found.get("policy"):
+                    raise Unmeasured("No measured strength met the search policy. No fallback slider was exported.")
                 if found["damaged_strengths"] and len(found["damaged_strengths"]) == len(found["trials"]):
                     qualification = dict(status="failed", message="Every tested strength damaged at least one search image.")
                 else:
@@ -677,9 +908,14 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                 else:
                     qualification = dict(status="weak", message="The best measured strength showed a weak effect on the search scenes.")
                 if found["groups"]:
+                    clarity = "clear_counts" in found
                     for group in found["groups"]:
+                        criteria = (dict(policy=found["policy"], panel_size=len(spec["search"]))
+                                    if clarity and group == "confirmation" else {})
                         measured[group] = verify_panel(root, group, spec[group], out.runtime, raw, updates,
-                                                       alpha, reader, pool, render)
+                                                       alpha, reader, pool, render, **criteria)
+                    if clarity and measured["confirmation"]["status"] != "pass":
+                        raise Unmeasured("Held-out confirmation did not establish a clear effect. No slider was exported.")
                     statuses = {result["status"] for result in measured.values()}
                     if statuses == {"pass"}:
                         qualification = dict(status="passed", message="The effect passed the held-out checks.")
@@ -689,11 +925,14 @@ def export_searched(root, out, spec, fit_result, updates, rates, profile, teache
                         qualification = dict(status="unmeasured", message="The held-out effect could not be fully measured.")
                 receipt = dict(vibe=spec["vibe"], version=VERSION, teachers=teacher_count, updates=updates,
                                step=updates, raw=raw, rates=rates, strength_mode="searched", qualification=qualification,
+                               **export_fields(fit_result),
                                **({"sampling": asdict(profile)} if profile.mode == "non-turbo" else {}),
-                               **{k: found[k] for k in ("search", "search_status", "trials", "damaged_strengths")},
+                               **{k: found[k] for k in SEARCH_SUMMARY + POLICY_SUMMARY + CLARITY_SUMMARY if k in found},
                                alpha=alpha, **({} if unit == 1 else {"strength_unit": unit}), **measured,
                                samples=dict(sheet=str(root / "slider" / "samples.jpg"), off=off, on=on))
     except Unmeasured as error:
+        if options:
+            raise
         qualification = dict(status="unmeasured", message="Strength search did not complete.", error_type=type(error).__name__)
     if receipt is not None:
         return export_slider(root, spec["vibe"], raw, alpha, updates,
@@ -721,14 +960,48 @@ def training_targets(root):
     return directory, SCENE_METHOD
 
 
+def strength_settings(root):
+    """Freeze opt-in settings for trainer resume, retained curves and re-verification."""
+    grid = os.environ.get("ANIMA_REGIME_ALPHA_GRID")
+    hillclimb = os.environ.get("ANIMA_REGIME_ALPHA_HILLCLIMB", "0")
+    if hillclimb not in ("0", "1"):
+        raise ValueError("ANIMA_REGIME_ALPHA_HILLCLIMB must be 0 or 1")
+    options = dict(grid=None if grid is None else [float(item) for item in grid.split(",")],
+                   hillclimb=hillclimb == "1")
+    for key, parse in (("maximum", float), ("tolerance", float), ("minimum_effect", float),
+                       ("minimum_clear", int), ("minimum_working", int)):
+        value = os.environ.get("ANIMA_REGIME_ALPHA_" + key.upper())
+        options[key] = None if value is None else parse(value)
+    policy = strength_policy(**options)
+    path = root / "alpha-search-policy.json"
+    if path.is_file() and read(path) != policy:
+        raise ValueError("The strength policy changed under this run. Use the original settings or a fresh run.")
+    if policy is None:
+        return {}
+    if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
+        raise ValueError("The strength policy requires alpha search")
+    if not path.is_file():
+        if any((root / name).exists() for name in ("result.json", "verification", "curve", "slider")):
+            raise ValueError("Use a fresh run to change the strength policy of a previous study")
+        if policy.get("hillclimb") and any((root / name).exists() for name in
+                                           ("teachers.json", "teachers-incomplete.json",
+                                            "teacher-rounds.json", "search-scenes.json")):
+            raise ValueError("Use a fresh run for effect-aware drawing checks")
+        atomic_json(path, policy)
+    return {key: policy[key] for key in options if key in policy}
+
+
 def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None,
         fit_context=None):
+    search_options = strength_settings(root)
     teaching_scenes, pairs = teaching_budget()
     if (teaching_scenes is not None or pairs is not None) and (architecture or panels is not None):
         raise ValueError("Custom teaching counts require an ordinary written-scene run")
     from lumen_studio.federated import QUALITY_FIRST_GOAL, Federation
 
     requested = os.environ.get("ANIMA_REGIME_CURVE")
+    historical = verify_saved or requested or any((root / name).exists() for name in
+                                                  ("rates", VERSION + "/rates", "slider", "result.json"))
     federation = None
     if "ANIMA_FEDERATION_GOAL" in os.environ and not (verify_saved or requested or preparing):
         federation = Federation.from_environment()
@@ -748,6 +1021,7 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     rates = {k: float(os.environ.get("ANIMA_REGIME_" + k.upper() + "_LR", v)) for k, v in defaults.items()}
     if not all(math.isfinite(v) and v > 0 for v in rates.values()):
         raise ValueError("Optimizer rates must be finite and positive")
+    delivery_policy = export_policy(root, historical=historical) if not preparing else None
     provider_path = root / "decision-provider.json"
     identity = provider_identity(provider)
     if provider_path.exists() and read(provider_path) != identity:
@@ -781,6 +1055,10 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     else:
         spec = current_spec(root, vibe, provider, sampling_profile=profile, model_dir=MODEL,
                             **({} if teaching_scenes is None else {"teaching_scenes": teaching_scenes}))
+    if search_options.get("minimum_working") and search_options["minimum_working"] > len(spec["search"]):
+        raise ValueError("Minimum working scene count exceeds the search panel")
+    if search_options.get("minimum_clear") and search_options["minimum_clear"] > len(spec["search"]):
+        raise ValueError("Minimum clear scene count exceeds the search panel")
     asked = questions.build(vibe)
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:
@@ -797,7 +1075,9 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
         out.judge = StudyJudge(root / "readings", vibe, provider)
         out.integrity = FrameIntegrity(root / "readings", scene=True)
         out.integrity.judge = out.judge
-        out.drawing = DrawingReader(root / "readings" / "drawing", provider=provider)
+        drawing_options = {"intended_effect": vibe} if search_options.get("hillclimb") else {}
+        out.drawing = DrawingReader(root / "readings" / "drawing", provider=provider, **drawing_options)
+        bind_drawing_reader(root, out.drawing)
         if not requested and not (root / "teachers.json").is_file():
             calibration = out.integrity.calibrate()
             atomic_json(root / "integrity-calibration.json", calibration)
@@ -816,12 +1096,18 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 if saved["vibe"] != vibe or not built.is_file():
                     raise ValueError("Saved verification requires the original phrase and frozen targets")
                 result = checkpoint(root, training_root, step, rates, for_selection=True)
-                if result["raw"]["sha256"] != saved["raw"]["sha256"]:
+                if result["raw"]["sha256"] != saved.get("training_raw", saved["raw"])["sha256"]:
                     raise ValueError("Published slider differs from the selected checkpoint")
+                if (delivery_policy == EXPORT_V2) != ("export_v2" in saved):
+                    raise ValueError("Published slider differs from the training export policy")
+                if "export_v2" in saved:
+                    verify_retained_delivery(root, saved["slider"], saved, parent=result["raw"]["path"])
+                    result = dict(result, training_raw=result["raw"], export_v2=saved["export_v2"],
+                                  raw=dict(saved["raw"], path=str(retained_delivery_path(root, saved))))
                 unit = 1 / (read(built)["identity"]["field_recipe"].get("edit_scale") or 1)
                 out.root = training_root
                 export_searched(root, out, spec, result, step, rates, profile, len(read(root / "teachers.json")["kept"]),
-                                pool, reader, unit, previous_export=saved)
+                                pool, reader, unit, previous_export=saved, **search_options)
                 if training_root != root:
                     expose_targets(root, training_root / "targets")
                 return
@@ -838,7 +1124,7 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 ranking = reader.baseline_cases(spec["ranking"])
                 for step, raw in checkpoints:
                     with loaded(rt, out, step, raw) as render:
-                        found = search(root, render, pool, reader, step, raw, search_cases, unit=unit)
+                        found = search(root, render, pool, reader, step, raw, search_cases, unit=unit, **search_options)
                         alpha = found["alpha"] * unit if found["alpha"] is not None else None
                         ranked = (reader.panel(pool, ranking, render(ranking, alpha))
                                   if alpha is not None else dict(score=None, working=0, rows={}))
@@ -876,12 +1162,14 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                                         **({} if unit == 1 else {"unit": unit}))
             if "federated" in fit_result:
                 updates = fit_result["step"]
+            delivery = calibrated_raw(root, rt, cache, fit_result["raw"], policy=delivery_policy)
+            fit_result = dict(fit_result, **delivery)
             if os.environ.get("ANIMA_REGIME_ALPHA_SEARCH") == "0":
                 weights = export_fixed(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
                                        **({} if unit == 1 else {"unit": unit}))
             else:
                 weights = export_searched(root, out, spec, fit_result, updates, rates, profile, len(teachers["kept"]),
-                                          pool, reader, **({} if unit == 1 else {"unit": unit}))
+                                          pool, reader, **({} if unit == 1 else {"unit": unit}), **search_options)
             if out.root != root:
                 expose_targets(root, out.root / "targets")
             print(vibe, "slider", weights, flush=True)

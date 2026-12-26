@@ -16,6 +16,7 @@ image hides the shattered-shard defect this term exists to catch. Whether
 there is one whole figure, with a head on a body, is read on the full image.
 """
 
+from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 from statistics import fmean
@@ -67,6 +68,40 @@ QUESTIONS = {
 }
 
 
+def _drawing_prompt(intended_effect):
+    if intended_effect is None:
+        return STATE, QUESTIONS
+    if not isinstance(intended_effect, str) or not intended_effect.strip():
+        raise ValueError("The intended drawing effect must be a nonempty phrase")
+    state = (
+        f"{STATE} The requested visual effect is {json.dumps(intended_effect, ensure_ascii=False)}. "
+        "This crop may come from either the original or the edited picture. "
+        "Use the phrase only as context for artistic intent."
+    )
+    questions = {
+        "broken_drawing": {
+            "type": "score",
+            "instructions": (
+                "How much accidental drawing damage is visible in this crop? Judge the drawing equally "
+                "whether the requested effect is absent, subtle or strong. Coherent pane boundaries, "
+                "angular facets, repeated contours, texture, blur and lighting can be deliberate. "
+                "Flat areas and objects cut off by the crop are normal. Count actual defects even in "
+                "stylized regions. Look for torn or accidentally fused shapes, stray streaks, smeared "
+                "features, malformed anatomy or fragments that destroy the underlying forms. "
+                "The requested style alone never excuses such damage."
+            ),
+            "criteria": [
+                "Cleanly drawn throughout",
+                "Mostly clean with one small unintended defect",
+                "Noticeable drawing damage in part of the crop",
+                "Drawing damage across most of the crop",
+                "Complete breakdown into incoherent fragments or smears",
+            ],
+        }
+    }
+    return state, questions
+
+
 def _png(picture, box):
     buffer = BytesIO()
     picture.crop(box).save(buffer, "PNG", optimize=True)
@@ -95,16 +130,26 @@ def tiles(path, size=TILE):
 class DrawingReader:
     """Ask one decision model how cleanly each tile is drawn, keeping every answer."""
 
-    def __init__(self, receipts, model=MODEL, provider=None):
+    def __init__(self, receipts, model=MODEL, provider=None, *, intended_effect=None):
+        self.state, self.questions = _drawing_prompt(intended_effect)
+        self.intended_effect = intended_effect
         self.provider = provider
         self.receipts, self.model = Path(receipts), model
         self.receipts.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def measurement_identity(self):
+        """Bind the optional rubric to panel receipts while preserving legacy identities."""
+        if self.intended_effect is None:
+            return None
+        return dict(version=VERSION, intended_effect=self.intended_effect, state=self.state,
+                    questions=deepcopy(self.questions), model=self.model if self.provider is None else None)
+
     def tile(self, raw):
         if self.provider is not None:
-            values = provider_decision(self.provider, self.receipts, "quality", [raw], STATE, QUESTIONS)
+            values = provider_decision(self.provider, self.receipts, "quality", [raw], self.state, self.questions)
             return None if values is None else values["broken_drawing"]
-        binding = dict(version=VERSION, model=self.model, state=STATE, questions=QUESTIONS,
+        binding = dict(version=VERSION, model=self.model, state=self.state, questions=self.questions,
                        tile=hashlib.sha256(raw).hexdigest())
         key = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
         receipt = self.receipts / f"{key}.json"
@@ -113,7 +158,7 @@ class DrawingReader:
         if self._reading(body) is None:
             image = {"type": "image_url",
                      "image_url": {"url": "data:image/png;base64," + base64.b64encode(raw).decode()}}
-            payload = dict(model=self.model, state=[STATE, "image_1:", image], questions=QUESTIONS)
+            payload = dict(model=self.model, state=[self.state, "image_1:", image], questions=self.questions)
             request = Request(URL, data=json.dumps(payload).encode(), method="POST",
                               headers={"Content-Type": "application/json"})
             request.add_unredirected_header("Authorization", "Bearer " + os.environ["NANOGPT_API_KEY"])

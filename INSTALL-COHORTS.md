@@ -1,6 +1,6 @@
 # Anima installation cohorts
 
-The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.20.1](https://github.com/HyperGAN/particle-sliders/tree/34a7273c172cf4d6c3863c7e17137f876519c755/packages/particle-sliders-core)
+The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.20.1](https://github.com/HyperGAN/particle-sliders/tree/8648327d94919549e57a06978dad1c800f3995f9/packages/particle-sliders-core)
 and [HyperGAN 2.10.1](https://github.com/HyperGAN/HyperGAN/commit/c667a8eb5d4be43484be6c519d378f53c1d8f1ac).
 The HyperGAN revision pinned by core is `v2.10.1`.
 Keep the exact revision for source verification. HyperGAN supplies
@@ -27,7 +27,14 @@ Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner
 with a shared-net rank-16 generator and the Joint2 critic. Studies already
 bound to `particle-joint-1600-v1` keep its soft-min critic.
 
-Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/211ca870665d4180869e913260c126f6c930fd33/packages/particle-sliders-vibe)
+Fresh runs apply [ExportV2](VIBE.md#exportv2-for-fresh-training) to a separate
+copy of the final checkpoint before searching the native scalar. Both the
+ordinary rank-8 student and verification use that teacher and its selected
+gain. The original optimizer checkpoint and FULL remain available for
+continuation. The release receipt records whether the correction passed its
+checks or left the teacher unchanged.
+
+Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/51825a6435ab1a4803fc091b138735025e3d1a54/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
 commands in a fresh Python 3.13 environment on each GPU worker.
 
@@ -49,6 +56,7 @@ RAW loading and teacher cache reuse, restore the original checkout and its
 recorded environment. There is no FULL or cache migration to Unified v22.
 To train with the new engine, start in a fresh output directory.
 
+- [ParticleGAN 0.20.1 before ExportV2](https://github.com/HyperGAN/anima-particle-sliders/tree/5833e1372235dba8563cadd0b336025978349dd7) uses its own [pinned requirements](https://github.com/HyperGAN/anima-particle-sliders/blob/5833e1372235dba8563cadd0b336025978349dd7/configs/anima/requirements.lock). The unchanged package version alone cannot identify that runtime.
 - [ParticleGAN 0.19.1 Unified v21](https://github.com/HyperGAN/anima-particle-sliders/tree/49673d67104f4dcad60cf0ed3b5be4b8b0ebd71d) uses core 0.19.1 and [HyperGAN 7eb783bb](https://github.com/HyperGAN/HyperGAN/commit/7eb783bbb8ee7c4ef83732328edc923f4fac8015).
 - [ParticleGAN 0.18.1 Unified v20](https://github.com/HyperGAN/anima-particle-sliders/tree/0e56976ed66e6c04fda3f55bf06a1f44c5def194) uses core 0.18.1 and [HyperGAN 872f00cf](https://github.com/HyperGAN/HyperGAN/commit/872f00cf5535280c3eb54c18cd1ba1f2b01f1922).
 - [ParticleGAN 0.18.0](https://github.com/HyperGAN/anima-particle-sliders/blob/46bbe458621174990b175795e1ecdb0fca8d5de6/configs/anima/requirements.lock) has its own HyperGAN lock.
@@ -63,7 +71,8 @@ Studio rack inference also admits the portable Anima Turbo RAW identities with
 matching projections in the [joint2 replay receipt](configs/anima/rack-inference-joint2.json).
 With identical model weights, the [HyperGAN replay receipt](configs/anima/hypergan-replay.json)
 allows forward RAW inference from the original Joint2 environment and the
-listed HyperGAN training locks, including the 0.18.1 environment. Each format
+listed HyperGAN training locks, including the pre-ExportV2 0.20.1 environment
+and the 0.18.1 environment. Each format
 retains its rack checks.
 
 We compared synthetic nonzero Joint2, dperpos and routed adapters

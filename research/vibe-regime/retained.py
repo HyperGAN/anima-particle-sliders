@@ -31,7 +31,9 @@ def checkpoint(root, training, step, rates_hint=None, *, for_selection=False):
             receipt = read(path)
             arm = arm_path(training, receipt["rates"])
             record = saved(arm, step)
-            if record is None or ("raw" in receipt and receipt["raw"]["sha256"] != record["raw"]["sha256"]):
+            # The published teacher may be a calibrated copy of this optimizer checkpoint.
+            parent = receipt.get("training_raw", receipt.get("raw"))
+            if record is None or (parent is not None and parent["sha256"] != record["raw"]["sha256"]):
                 raise ValueError(f"Selected rate arm differs from the retained checkpoint at {step}")
             return selected(arm, record)
     records = [(arm, row) for arm in sorted((training / "rates").glob("*/")) if (row := saved(arm, step)) is not None]

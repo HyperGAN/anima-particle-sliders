@@ -101,12 +101,14 @@ def _measurement(root, group, result, binding, cases):
     return on
 
 
-def _check_selection(root, result, spec):
+def _check_selection(root, result, spec, *, drawing=None):
     """When strength was reserved, match the recorded search samples and gain."""
     folder = root / "selection"
     if folder.exists():
         identity = dict(raw=result["raw"]["sha256"], sampler=asdict(TURBO),
                         unit=result.get("strength_unit", 1.), scenes={key: spec[key] for key in PANELS})
+        if result.get("policy") is not None:
+            identity.update(policy=result["policy"], **(drawing or {}))
         saved = _read(folder / f"{digest(identity)}.json")
         selection = saved["selection"]
         _require(saved["identity"] == identity and saved["selection_sha256"] == digest(selection)
@@ -121,7 +123,12 @@ def _panels(source, result, spec, model, questions, provider, kept, *, allow_par
     panels, pinned = {}, {}
     _require(result.get("strength_mode") == "searched" and type(result["alpha"]) in (float, int)
              and 0 < result["alpha"] < math.inf, "Expected a measured native strength")
-    _check_selection(root, result, spec)
+    policy = result.get("policy")
+    if policy is not None:
+        _require(_read(source / "alpha-search-policy.json") == policy, "Published strength policy changed")
+    drawing = ({"drawing": _read(source / "drawing-reader-identity.json")}
+               if policy is not None and policy.get("hillclimb") else {})
+    _check_selection(root, result, spec, drawing=drawing)
     occupied = {row["id"] for row in spec["teaching"]} | set(kept)
     for row in spec["watched"]:
         _require(row["id"] not in occupied, "Panels must be disjoint")
@@ -141,9 +148,12 @@ def _panels(source, result, spec, model, questions, provider, kept, *, allow_par
                 continue
             _require(group in result and {"off", "rows", "status"} <= result[group].keys(),
                      f"Expected retained {group} measurements")
-            binding = digest(dict(protocol="matched-panel-v1", group=group, scenes=scenes,
-                                  raw=result["raw"]["sha256"], runtime=model, alpha=result["alpha"],
-                                  questions=questions, provider=provider))
+            identity = dict(protocol="matched-panel-v1", group=group, scenes=scenes,
+                            raw=result["raw"]["sha256"], runtime=model, alpha=result["alpha"],
+                            questions=questions, provider=provider, **drawing)
+            if group == "confirmation" and policy is not None and "minimum_effect" in policy:
+                identity.update(policy=policy, search_panel_size=len(spec["search"]))
+            binding = digest(identity)
             reservation = _read(root / "cases" / group / f"{binding}.json")
             cases = reservation["cases"]
             _require(reservation == dict(binding=binding, cases=cases, cases_sha256=digest(cases)),
@@ -238,12 +248,24 @@ def _fit(training, source, model, result, budget, index):
     _require("federated" not in cursor and not (arm / "pending-update.json").exists(),
              "Expected a completed native fit without a pending update")
     _require(cursor == _read(arm / "updates" / f"{updates:06d}.json") and cursor["step"] == updates
-             and cursor["raw"] == raw
+             and cursor["raw"] == result.get("training_raw", raw)
              and all(math.isclose(cursor["rates"][key], v, rel_tol=1e-12) for key, v in rates.items()),
              "Published RAW or rates differ from the committed update")
     path = Path(result["slider"])
     _require(path.parent.resolve(strict=True) == (source / "slider").resolve(strict=True)
              and path.suffix == ".safetensors" and not path.is_symlink(), "Unexpected native release")
+    marker = source / "export-policy.json"
+    if "export_v2" in result:
+        from lumen_studio.export_v2 import verify_retained_delivery
+
+        parent = Path(cursor["raw"]["path"])
+        _require(parent.resolve(strict=True).is_relative_to((arm / "attempts").resolve())
+                 and not parent.is_symlink(), "Expected the retained local optimizer checkpoint")
+        verify_retained_delivery(source, path, result, parent=parent)
+    else:
+        _require("training_raw" not in result and not Path(str(path) + ".export-v2.json").exists()
+                 and (not marker.exists() or _read(marker)["policy"] == "raw"),
+                 "Missing calibration evidence for the published teacher")
     native = verify_native_raw(path, sha256=raw["sha256"], size_bytes=raw["bytes"], model_identity=model)
     options = native["options"]
     expected = dict(architecture=JOINT2, preset="unified_v22", seed=1, total_steps=horizon,
