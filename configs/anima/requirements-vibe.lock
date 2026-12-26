@@ -1,4 +1,4 @@
 # Install alongside the native CUDA runtime for phrase training.
 -r requirements.lock
-particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@a48e456168fe910549348a4f28a48ad905144215#subdirectory=packages/particle-sliders-vibe
+particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@a1719f31d3369630c208894077262f1f17abd64c#subdirectory=packages/particle-sliders-vibe
 nanoodle==0.9.2

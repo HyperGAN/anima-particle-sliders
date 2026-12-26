@@ -7,8 +7,8 @@
     "lumen_studio_scoped/training.py": "4db3155f04e77666d68487d55a07eb0d9da96f653ceda7be0e8ca477c8a13200",
     "research/vibe-regime/federated_inputs.py": "63357306fd6c2b4c09b2eb7799a7bfc51199c31b968f32e1e5b35a1979e68639"
   },
-  "hypergan_commit": "9d2139a5688cff956dd96f42f010b0c7bace553b",
-  "hypergan_sha256": "9b69f609b3beb8538870619287b999290ffbf857c04c3715ddd6c7a240a80376",
+  "hypergan_commit": "8eba0e15a5c0865b8d8fdf603ef35edb8756f279",
+  "hypergan_sha256": "d6b52feac66e713fa9c17f09a94b3f4137a8c5619d7b529ba7f43e123172a1a7",
   "namespaces": [
     "concept_slider_core",
     "particle_sliders"
@@ -18,7 +18,7 @@
   "pg_version": "0.20.0",
   "pg_wheel_sha256": "c2e29cb04b49ab490e63295887d2a75a1d2890f36d6224fecb8c8bce8018d344",
   "schema": "anima-engine-core-closure-v1",
-  "source_commit": "f5fbe3403a881c7be3838f42864c2d2918af8b8c",
+  "source_commit": "2ce2b835e326b48d1316dfcc4a9b628a7d84e82c",
   "source_sha256": {
     "concept_slider_core/__init__.py": "f56095b07df19a43819d4a5e37ead17cac73899f93db3e23cd832cf757edad5c",
     "particle_sliders/LICENSE": "2b61d4a8dd7a958b99133a92e92eede6f5e8b0f7b44d234665f822051e530685",
@@ -56,7 +56,7 @@
     "particle_sliders/execution/merge.py": "15409b32f2375549a216ed9a2e6fa8aa328035d930c5ebb636813ae7f651573c",
     "particle_sliders/execution/merge_probe.py": "8210f533342f89c0db62adda8c5e300763ad8f0240b77f196538a5158d3cbf0a",
     "particle_sliders/execution/process_identity.py": "90a7a2e7c8df9102bfcb00ebbd6c0b1079d9ea9b0f6378aceca627a2f9d5a733",
-    "particle_sliders/execution/reporting.py": "4bd4f5a3a5e8ee30f222f4b3393d9a1808c6de271a4e50c6a46fb31be9cc3b3a",
+    "particle_sliders/execution/reporting.py": "c9632f42733dbbae4f4881e0fac7fb4584307f9411dc331b83092114d67d5b15",
     "particle_sliders/execution/request.py": "aec5d67f726f032da7cd08182f74e2262bf971f84d7c3a63ba1e9c7d05d35ae0",
     "particle_sliders/execution/session_worker.py": "70d9c7767f75227cf4e475af81fa2884be6afcff510254e96a95dd093b5cdc7f",
     "particle_sliders/field_critic.py": "4fbff8f1a01497f43c4b50b116a69bde5b01a6aeff6bb63d4e0c9418e69f39d1",

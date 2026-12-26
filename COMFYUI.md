@@ -17,7 +17,7 @@ python -m pip install -c anima-particle-sliders/configs/anima/backend-constraint
 
 Use the Python executable belonging to your ComfyUI installation, including
 its embedded Python on portable installations. The current source installs
-core 0.20.0 and HyperGAN 2.9.0. The constraint selects ParticleGAN 0.20.0.
+core 0.20.0 and HyperGAN 2.10.0. The constraint selects ParticleGAN 0.20.0.
 ZIPs built from this checkout include the same core and HyperGAN pins in
 `requirements.txt`. To match the source installation, install the ZIP's
 requirements with `python -m pip install -r requirements.txt particlegan==0.20.0`

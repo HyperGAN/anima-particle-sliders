@@ -1,8 +1,8 @@
 # Anima installation cohorts
 
-The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.20.0](https://github.com/HyperGAN/particle-sliders/tree/f5fbe3403a881c7be3838f42864c2d2918af8b8c/packages/particle-sliders-core)
-and [HyperGAN 2.9.0](https://github.com/HyperGAN/HyperGAN/commit/9d2139a5688cff956dd96f42f010b0c7bace553b).
-The HyperGAN revision pinned by core is `v2.9.0`.
+The native-field, joint and Cycle 28 profiles pin [Particle Sliders core 0.20.0](https://github.com/HyperGAN/particle-sliders/tree/2ce2b835e326b48d1316dfcc4a9b628a7d84e82c/packages/particle-sliders-core)
+and [HyperGAN 2.10.0](https://github.com/HyperGAN/HyperGAN/commit/8eba0e15a5c0865b8d8fdf603ef35edb8756f279).
+The HyperGAN revision pinned by core is `v2.10.0`.
 Keep the exact revision for source verification. HyperGAN supplies
 `AcceptedSyncGoal` for bounded federated training.
 
@@ -27,7 +27,7 @@ Fresh Turbo and non-Turbo studies use the `particle-joint2-r16-v1` winner
 with a shared-net rank-16 generator and the Joint2 critic. Studies already
 bound to `particle-joint-1600-v1` keep its soft-min critic.
 
-Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/a48e456168fe910549348a4f28a48ad905144215/packages/particle-sliders-vibe)
+Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/a1719f31d3369630c208894077262f1f17abd64c/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
 commands in a fresh Python 3.13 environment on each GPU worker.
 

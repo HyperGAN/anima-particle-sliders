@@ -107,6 +107,7 @@ def test_hypergan_upgrade_has_a_directional_raw_only_inference_boundary(tmp_path
     replay = json.loads((ROOT / 'configs/anima/hypergan-replay.json').read_text())
     assert replay['current_environment'] == file_hash(ROOT / 'configs/anima/requirements.lock')
     assert replay['prior_environments'] == {
+        '8fd5034ed60e8087380b8c66ae97b1d8f9287d021a06205f6db51c0ff2d66f9a': 'f5fbe3403a881c7be3838f42864c2d2918af8b8c',
         'da945922f477ea374f4314d9e7da7f4ce74712ea92ed7ade8f83447d6e3adb68': '62a5a721abc6777cdfdaeeeb653cc2c13b951c6f',
         'dacfe1cf611fefd29c4f8ec807cb8e6449d7e47cacb28b6631d24882dfbcf46b': 'a1ab4166d6078fa08e5438cf2d18b1392e951bff',
         'd09c427be578f3bf06ab889c226c968ab063524189a2671ff899f2029cc5a62f': 'cde2321dcf765a06d206446982113e1dcb56fc3c',
