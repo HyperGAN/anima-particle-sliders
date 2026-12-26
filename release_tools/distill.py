@@ -14,7 +14,7 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file, load_file
 from lumen_studio.backends.anima import TurboRuntime
-from lumen_studio.particles import ParticleAdapter, V2_FORMAT
+from lumen_studio.particles import JOINT2_FORMAT, ParticleAdapter, V2_FORMAT
 from lumen_studio.alpha_adapter import AlphaParticleAdapter
 from lumen_studio.cache import TargetCache
 from lumen_studio.contracts import file_hash
@@ -32,9 +32,13 @@ def comfy_name(name):
     return name
 
 
+def _needs_rank8_compression(adapter):
+    return getattr(adapter, "format", None) in (V2_FORMAT, JOINT2_FORMAT)
+
+
 def rank8_factors(up, down):
     # Retain the best rank-8 approximation using the small middle product.
-    # The cycle28 native teacher scales its branch by alpha/rank (8/16).
+    # Cycle 28 and Joint2 scale their native branches by alpha/rank (8/16).
     left, ru = torch.linalg.qr(up, mode="reduced")
     right, rd = torch.linalg.qr(down.T, mode="reduced")
     u, singular, vh = torch.linalg.svd((ru @ rd.T) * (8 / down.shape[0]), full_matrices=False)
@@ -46,7 +50,7 @@ def save_loras(adapter, downs, output, variation, teacher):
     for i, (name, branch, down) in enumerate(zip(adapter.names, adapter.branches, downs)):
         up = branch.up.weight.detach().cpu().contiguous()
         down = down.cpu().contiguous()
-        if getattr(adapter, "format", "") == V2_FORMAT:
+        if _needs_rank8_compression(adapter):
             up, down = rank8_factors(up, down)
         native[name + '.lora_A.weight'] = down
         native[name + '.lora_B.weight'] = up
@@ -198,7 +202,7 @@ def fit(adapter, train, dev):
         down,ridge=fit_projection(x,y,up)
         xdev, truth = xv.to(device), yv.to(device)
         target = truth @ up.T
-        if getattr(adapter, "format", "") == V2_FORMAT:
+        if _needs_rank8_compression(adapter):
             compressed_up, compressed_down = rank8_factors(up, down)
             target = target * (8 / up.shape[1])
             delta = (xdev @ compressed_down.T) @ compressed_up.T - target

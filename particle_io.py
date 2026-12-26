@@ -9,12 +9,14 @@ from safetensors.torch import load_file
 from particle_sliders.joint2 import SharedNetBranch, shared_net
 
 try:
+    from .lumen_studio.checkpoint_validation import validated_tensor_state
     from .lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
     from .lumen_studio.particles import (ARCHITECTURE, FORMAT, JOINT2_ARCHITECTURE, JOINT2_FORMAT,
                                          V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch)
     from .lumen_studio.alpha_adapter import ALPHA_FORMAT, alpha_values
     from .single_particle import ORIGINAL_FORMAT as SINGLE_FORMAT, ALPHA_FORMAT as SINGLE_ALPHA_FORMAT, SINGLE_ARCH, alpha_values as single_alphas
 except ImportError:
+    from lumen_studio.checkpoint_validation import validated_tensor_state
     from lumen_studio.model_profiles import REGULAR_MODEL, TURBO_MODEL
     from lumen_studio.particles import (ARCHITECTURE, FORMAT, JOINT2_ARCHITECTURE, JOINT2_FORMAT,
                                         V2_ARCHITECTURE, V2_FORMAT, Branch, WinnerBranch)
@@ -63,7 +65,10 @@ class ParticleNetwork(nn.Module):
             self.branches.append(branch)
         alphas = (single_alphas(metadata,state) if single else alpha_values(metadata, state) if metadata['format'] == ALPHA_FORMAT
                   else [8.] * len(self.names))
-        self.load_state_dict({k:v for k,v in state.items() if not k.endswith('.alpha')},strict=True)
+        if joint2:
+            self.load_state_dict(validated_tensor_state(state, self.state_dict()), strict=True)
+        else:
+            self.load_state_dict({k:v for k,v in state.items() if not k.endswith('.alpha')},strict=True)
         for branch, alpha in zip(self.branches, alphas):
             if alpha != 8.:
                 branch.register_forward_hook(lambda module,args,output,scale=alpha/8.:output*scale)
@@ -72,7 +77,19 @@ class ParticleNetwork(nn.Module):
     @classmethod
     def load(cls,path, *, block_count=None):
         with safe_open(str(path),framework='pt',device='cpu') as f:
-            metadata=json.loads(f.metadata()['anima'])
+            header = f.metadata() or {}
+        if "particle_slider_union" in header:
+            if __package__:
+                from .lumen_studio.exact_merge import load_exact
+            else:
+                from lumen_studio.exact_merge import load_exact
+
+            def member(source):
+                network, record = cls.load(source, block_count=block_count)
+                return network, record["model_identity"]
+
+            return load_exact(path, member)
+        metadata = json.loads(header["anima"])
         try:
             from .lumen_studio import particle_merge
         except ImportError:

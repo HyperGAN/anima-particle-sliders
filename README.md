@@ -2,15 +2,18 @@
 
 # Anima Particle Sliders
 
+For a 512 px Turbo prompt pair, see the [measured Modal settings and their limits](MEMORY.md#modal-pilot-for-a-512-px-turbo-prompt-pair) and [launcher configuration](configs/anima/modal-boxes.json).
+
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
-Install Anima 0.5.0 from this checkout to use Particle Sliders core 0.17.0
-and ParticleGAN 0.17.0. Fresh training uses stock Unified v17 with the
-`particle-joint2-r16-v1` winner. Sessions use
-`ema_decay=None` and RAW
-training, evaluation, export and inference.
+[Install the native training environment](INSTALL-COHORTS.md#native-vibe-training)
+for Anima 0.5.0 with Particle Sliders core 0.20.0, Vibe 0.4.0 and HyperGAN 2.10.0.
+Fresh training uses ParticleGAN 0.20.0 Unified v22 with the
+`particle-joint2-r16-v1` winner. Sessions use `ema_decay=None` and RAW weights
+for training, evaluation, export and inference.
 
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
+- [Run a federated Joint2 training session](FEDERATED.md) with a master and optional workers.
 - [Train on Anima Base or a custom non-Turbo checkpoint](VIBE.md#train-on-a-non-turbo-model).
 - [Common sessions and direct training](LIFECYCLE.md)
 - [Scoped initialization](docs/explicit-fresh-initialization.md)
@@ -22,6 +25,8 @@ training, evaluation, export and inference.
 
 Saved checkpoints and previously published showcase files retain their original
 source and dependency profiles.
+
+[Measured Sliders GPU jobs](MEMORY.md#measured-sliders-provider-jobs) · [Provider JSON](docs/modal-provider.json)
 
 ## Samples
 
@@ -329,7 +334,7 @@ Calibration is embedded in the files; do not add an external gain. Bad Intent’
 
 [Source and reproduction](https://github.com/HyperGAN/anima-particle-sliders) · [Catalog](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/catalog.json) · [File hashes](https://huggingface.co/ntc-ai/anima-particle-sliders/blob/main/release-manifest.json) · [Distillation and alpha audit](DISTILLATION.md).
 
-The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/d19d573645001a4bdffebe933d79911319965d21/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN 0.17.0, Unified v17 and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
+The reusable algorithms come from the [pinned particle-sliders core](https://github.com/HyperGAN/particle-sliders/tree/2ce2b835e326b48d1316dfcc4a9b628a7d84e82c/packages/particle-sliders-core). Fresh native Vibe training uses the `particle-joint2-r16-v1` winner from the core's `joint2` module: a shared-net rank-16 generator (one shared width-384 mixing net, one 256×4 particle bank) and the antisymmetrized, mean-pooled joint2 critic, with ParticleGAN’s Unified v22 backend and sigma 0.15. Studies bound to the retired `particle-joint-1600-v1` soft-min critic rebuild it through `joint_softmin_formulation()`. The published weights were trained under the earlier `gmix` stamp (provisional `particle-gmix-1600-v2`) and used noise hold 1.0; the stamp hold ratio is 1.3.
 
 <details><summary>Historical exports and examples</summary>
 

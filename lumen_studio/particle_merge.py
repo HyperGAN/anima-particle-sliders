@@ -304,14 +304,16 @@ def fit(runtime, strengths, prompt, seed, width, height, output, progress):
 
 
 def rack_identity_accepted(metadata, current):
-    from .provenance import ROOT, checkpoint_identity_accepted
+    from .provenance import ROOT, before_hypergan, checkpoint_identity_accepted
 
     source = metadata["model_identity"]
     if checkpoint_identity_accepted(source, current):
         return True
+    # Preserve the original format-specific replay certificates unchanged.
+    previous = before_hypergan(current)
     for name in ("rack-inference-profiles.json", "rack-inference-0.17.json", "rack-inference-joint2.json"):
         profiles = json.loads((ROOT / "configs/anima" / name).read_text())["profiles"]
-        if any(row["source"] == source and row["current"] == current and row["format"] == metadata["format"]
+        if any(row["source"] == source and row["current"] in (current, previous) and row["format"] == metadata["format"]
                for row in profiles):
             return True
     return False
@@ -324,6 +326,10 @@ def load_for_runtime(runtime, path):
     with safe_open(str(path), framework="pt", device="cpu") as f:
         header = f.metadata() or {}
         native = json.loads(header.get("anima", "{}"))
+    if "particle_slider_union" in header:
+        from .exact_merge import load_exact
+        adapter, _ = load_exact(path, lambda source: (load_for_runtime(runtime, source), runtime.identity))
+        return adapter
     if native.get("format") in (field_format, SCALAR_FORMAT, JOINT2_FORMAT):
         # Formats the routed ParticleNetwork cannot rebuild load through their
         # own product adapter, e.g. the joint2 shared-net generator.

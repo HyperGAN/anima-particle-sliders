@@ -1,5 +1,6 @@
 """Run one worker under this campaign's GPU lease, entry floors and owned caps."""
 
+from contextlib import ExitStack
 import ctypes
 import fcntl
 import json
@@ -52,6 +53,70 @@ def nv(gpu, field):
     ).splitlines()
 
 
+def _lease_paths(gpu, *, training, second):
+    names = (
+        ["post-training-second"]
+        if second
+        else ["adult-sliders-production", "duration-active", "post-training"]
+        if training
+        else ["post-training-companion"]
+    )
+    lease_gpu = str(gpu)
+    if not lease_gpu.isdecimal():
+        lease_gpu = nv(gpu, "gpu=index")[0].strip()
+        if not lease_gpu.isdecimal():
+            raise ValueError("Could not identify physical GPU for lease")
+    return [LOCKS / f"gpu-{int(lease_gpu)}-anima-{name}.lock" for name in names]
+
+
+def _lock(leases):
+    for lease in leases:
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _entry(gpu, *, training, second):
+    free = int(nv(gpu, "gpu=memory.free")[0])
+    host = psutil.virtual_memory().available
+    host_budget = float(os.environ.get("ANIMA_WORKER_RAM_GIB", 24))
+    host_reserve = float(os.environ.get("ANIMA_HOST_RESERVE_GIB", 2))
+    if not (0 < host_budget < float("inf") and 0 <= host_reserve < float("inf")):
+        raise ValueError("Invalid Anima worker RAM budget or host reserve")
+    # Model load peaks around 15.4 GiB. The RSS cap covers later training work.
+    blockers = []
+    if free < (18 if second else 13 if training else 11) * 1024:
+        blockers.append("gpu_free_mib")
+    if host < (min(16, host_budget) + host_reserve) * GIB:
+        blockers.append("host_available_mib")
+    return free, host, host_budget, host_reserve, blockers
+
+
+def preflight(gpu: int) -> dict:
+    """Probe the primary training slot without reserving it or creating any files."""
+    if type(gpu) is not int or gpu < 0:
+        raise ValueError("Expected a nonnegative physical GPU index")
+    blockers = []
+    try:
+        with ExitStack() as stack:
+            leases = []
+            for path in _lease_paths(gpu, training=True, second=False):
+                try:
+                    leases.append(stack.enter_context(path.open("r+")))
+                except FileNotFoundError:
+                    # An absent lease is free. Check whether run() would be
+                    # able to create it, leaving the shared namespace untouched.
+                    parent = next(p for p in path.parents if p.exists() or p.is_symlink())
+                    if path.is_symlink() or not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+                        raise PermissionError(path)
+            _lock(leases)
+    except BlockingIOError:
+        blockers.append("lease_busy")
+    except OSError:
+        blockers.append("lock_access")
+    # Release the probes before waiting for nvidia-smi. Launch always rechecks.
+    free, host, _, _, memory = _entry(gpu, training=True, second=False)
+    return dict(gpu=gpu, free_mib=free, host_available_mib=host // 2**20, blockers=blockers + memory)
+
+
 def run(gpu, worker, arguments, product=None):
     if not re.fullmatch(r"(?:[0-9]+|(?:GPU|MIG)-[a-zA-Z0-9-]+)", str(gpu)):
         raise ValueError("Expected one GPU index or UUID")
@@ -73,34 +138,15 @@ def run(gpu, worker, arguments, product=None):
     # A second training of this campaign may share a card that has the room. It takes its own
     # lease and needs the first one's peak left free on entry, above the usual floor.
     second = training and os.environ.get("ANIMA_POST_TRAINING_SLOT") == "2"
-    names = (
-        ["post-training-second"]
-        if second
-        else ["adult-sliders-production", "duration-active", "post-training"]
-        if training
-        else ["post-training-companion"]
-    )
     LOCKS.mkdir(parents=True, exist_ok=True)
-    lease_gpu = str(gpu)
-    if not lease_gpu.isdecimal():
-        lease_gpu = nv(gpu, "gpu=index")[0].strip()
-        if not lease_gpu.isdecimal():
-            raise ValueError("Could not identify physical GPU for lease")
-    leases = [(LOCKS / f"gpu-{int(lease_gpu)}-anima-{name}.lock").open("a+") for name in names]
+    leases = [path.open("a+") for path in _lease_paths(gpu, training=training, second=second)]
     try:
-        for lease in leases:
-            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock(leases)
     except BlockingIOError:
         print(f"GPU {gpu} lease busy", flush=True)
         return 75
-    free = int(nv(gpu, "gpu=memory.free")[0])
-    host = psutil.virtual_memory().available
-    host_budget = float(os.environ.get("ANIMA_WORKER_RAM_GIB", 24))
-    host_reserve = float(os.environ.get("ANIMA_HOST_RESERVE_GIB", 2))
-    if not (0 < host_budget < float("inf") and 0 <= host_reserve < float("inf")):
-        raise ValueError("Invalid Anima worker RAM budget or host reserve")
-    # Model load peaks around 15.4 GiB. The RSS cap covers later training work.
-    if free < (18 if second else 13 if training else 11) * 1024 or host < (min(16, host_budget) + host_reserve) * GIB:
+    free, host, host_budget, host_reserve, blockers = _entry(gpu, training=training, second=second)
+    if blockers:
         print(f"Entry refused: GPU {free} MiB free, host {host / GIB:.1f} GiB", flush=True)
         return 75
     env = dict(

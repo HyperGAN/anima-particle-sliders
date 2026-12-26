@@ -4,18 +4,24 @@ The published sliders use **Anima Turbo v1.1** with its Qwen text encoder and VA
 
 ## Native particle sliders
 
-Use a current ComfyUI installation with Python 3.11 or newer. Install this repository as a custom node and restart ComfyUI:
+Use a current ComfyUI installation with Python 3.11–3.14 and PyTorch 2.13 or
+later in the 2.x series. Install this repository as a custom node, then
+restart ComfyUI.
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/HyperGAN/anima-particle-sliders.git
-python -m pip install -r anima-particle-sliders/requirements-comfy.txt
+git clone --branch develop https://github.com/HyperGAN/anima-particle-sliders.git
+python -m pip install -c anima-particle-sliders/configs/anima/backend-constraints.txt \
+  -r anima-particle-sliders/requirements-comfy.txt
 ```
 
 Use the Python executable belonging to your ComfyUI installation, including
 its embedded Python on portable installations. The current source installs
-the same pinned core and ParticleGAN 0.17.0 as the default Anima package.
-ZIPs built from this checkout carry those dependencies in `requirements.txt`.
+core 0.20.0 and HyperGAN 2.10.0. The constraint selects ParticleGAN 0.20.0.
+ZIPs built from this checkout include the same core and HyperGAN pins in
+`requirements.txt`. To match the source installation, install the ZIP's
+requirements with `python -m pip install -r requirements.txt particlegan==0.20.0`
+from the extracted plugin directory.
 The previously published Hub ZIP carries its original requirements. See the
 [historical installation guide](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/COMFYUI.md)
 when reproducing that bundle.
@@ -42,6 +48,14 @@ and start at strength 1.0. Their separate ordinary LoRAs are in
 Chain two particle nodes to mix Candlelit and Moonlit. The nodes use independent direct strengths. To match a Studio mix, normalize each slider to `energy × proportion / sum(proportions)` before entering its node strength.
 
 The custom node maps the eight Q/K/V/output branches in each transformer block to ComfyUI’s separate projections. The published Turbo sliders have 224 branches. It registers temporary hooks inside the clone's model-call wrapper and removes them in `finally`, including after failures. It does not modify the original model's persistent weights. Use the particle files with this node.
+
+### Joint2 sliders exported at unit strength
+
+For a calibrated Joint2 download, set **Anima Particle Slider (ntc-ai)** to **1** for the selected effect, **0.5** for half the edit gain, or **0** for off. The file already includes the selected gain. For example, if the trainer chose 3.65625, use 1 in the node. The rendered image can change nonlinearly as the strength changes.
+
+The [export helper](lumen_studio/unit_strength.py) multiplies only the final output projection of each branch by the native gain. It records the original checkpoint digest and gain in the `anima` header under `inference_export` with schema `anima-unit-strength-v1`. The existing Studio and ComfyUI loaders apply the sampling strength once. FP32 rounding can differ slightly from applying the native gain after projection.
+
+Keep the original RAW and its sidecars for replay, continuation and distillation. Older RAW files retain the strength in their own `use.json`.
 
 ## Distilled ordinary LoRAs
 

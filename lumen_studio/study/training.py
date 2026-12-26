@@ -1,11 +1,13 @@
 """Checkpointed stock ParticleGAN training with effect-only selection and a separate failure gate."""
 
+from contextlib import ExitStack
 from dataclasses import asdict
 import fcntl
 import json
 import math
 import os
 from pathlib import Path
+import time
 from uuid import uuid4
 
 import torch
@@ -142,14 +144,22 @@ def recover_pending(arm, previous, *, through_step=None):
     receipt = arm / "updates" / f"{step:06d}.json"
     if output.is_file():
         pin = asdict(file_pin(output))
+        # A federated FULL is published only after its matching HyperGAN
+        # state has been journaled. Never recover only half of the step.
+        federation = {}
+        if ("federated" in previous) != ("federated" in pending):
+            raise ValueError("Pending FULL has inconsistent federation state")
+        if "federated" in previous:
+            federation["federated"] = pending["federated"]
         if receipt.is_file():
             row = read(receipt)
-            if row["step"] != step or row["full"] != pin or row["rates"] != previous["rates"]:
+            if (row["step"] != step or row["full"] != pin or row["rates"] != previous["rates"]
+                    or row.get("federated") != pending.get("federated")):
                 raise ValueError("Pending FULL disagrees with its update receipt")
             if "raw" in row and asdict(file_pin(row["raw"]["path"])) != row["raw"]:
                 raise ValueError("Recovered RAW differs from its update receipt")
             return row, True
-        return dict(step=step, full=pin, rates=previous["rates"]), True
+        return dict(step=step, full=pin, rates=previous["rates"], **federation), True
     if receipt.exists() or any(output.parent.glob(f"RAW{step:06d}.*")):
         raise Unmeasured("An update receipt or RAW exists but its FULL is missing")
     if asdict(file_pin(previous["full"]["path"])) != previous["full"]:
@@ -182,6 +192,7 @@ def train(
     seed=1,
     parent_full=None,
     architecture=None,
+    federation=None,
 ):
     """A 1/4-horizon LR screen can be continued from exactly the committed FULL.
 
@@ -193,7 +204,8 @@ def train(
     with (arm / "writer.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-                      always_check_rates, observation_steps, preview, parent, seed, parent_full, architecture)
+                      always_check_rates, observation_steps, preview, parent, seed, parent_full, architecture,
+                      federation)
 
 
 def check_failed_arm(arm):
@@ -223,7 +235,8 @@ def check_failed_arm(arm):
 
 
 def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
-           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None, architecture=None):
+           always_check_rates, observation_steps, preview, parent=None, seed=1, parent_full=None, architecture=None,
+           federation=None):
     rt = outputs.runtime
     dest = arm_path(outputs.root, rates)
     cursor = dest / "cursor.json"
@@ -251,9 +264,48 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         elif formulation == CYCLE28_FORMULATION:
             architecture = V2
 
+    if federation is not None and (
+        architecture != JOINT2 or explicit_comparison or phase != "fit" or parent is not None
+        or sampling(rt).mode != "turbo"
+    ):
+        raise ValueError("Federation requires an ordinary Anima Turbo Joint2 fit")
+    goal = federation.goal if federation is not None else None
+    if goal is not None and budget != goal.max_master_steps:
+        raise ValueError("Training budget must match the federation goal maximum")
+
+    def stop_reason(row):
+        if not row:
+            return None
+        record = row.get("federated", {})
+        if goal is None:
+            if "goal" in record or "stop_reason" in record:
+                raise ValueError("Cannot drop a committed federation goal")
+            return None
+        from ..federated import validate_goal
+
+        return validate_goal(goal, record, step=row["step"], budget=budget)
+
     intent = dest / "pending-update.json"
+    stopped = stop_reason(previous)
     previous, needs_commit = recover_pending(dest, previous, through_step=end)
+    if needs_commit:
+        if stopped:
+            raise ValueError("Pending update follows an already completed federation goal")
+        stopped = stop_reason(previous)
+    if stopped:
+        # Finish an interrupted terminal FULL, even off the normal preview grid.
+        end = previous["step"]
+        milestones.add(end)
     observations = dest / ("previews" if preview is not None else phase)
+
+    def finish(result, *, cached=False):
+        if goal is None:
+            return result
+        if not stop_reason(previous) or previous["step"] != end or result["raw"] != previous["raw"]:
+            raise ValueError("Final observation differs from the committed federation goal")
+        if cached:
+            federation.publish_completed(previous["federated"])
+        return dict(result, step=end, federated=previous["federated"])
 
     def preview_pending(result):
         # Legacy receipts saved both a render failure and an empty panel as [].
@@ -355,8 +407,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             update = dest / "updates" / f"{step:06d}.json"
             if update.is_file() and "raw" in (row := read(update)):
                 observe_saved(step, Checkpoint(**row["raw"]))
-    last_result = observations / f"{end}.json"
     if previous and not needs_commit and previous["step"] >= end:
+        last_result = observations / f"{end}.json"
         # Completed requests use the retained RAW. A resumed or borrowed cursor
         # can itself be the only update record for this exact step.
         update = dest / "updates" / f"{end:06d}.json"
@@ -365,6 +417,8 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             records.append(read(update))
         if any(row["step"] != end for row in records):
             raise ValueError(f"Update record differs from the requested step {end}")
+        if goal is not None and (len(records) != 2 or records[0] != records[1]):
+            raise ValueError("Terminal federation cursor differs from the update receipt")
         raws = [row["raw"] for row in records if "raw" in row]
         if last_result.exists():
             result = read(last_result)
@@ -374,17 +428,19 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                 raise ValueError(f"Observation differs from the committed update at {last_result}")
             if preview is not None:
                 if not preview_pending(result):
-                    return result
+                    return finish(result, cached=True)
             elif not result.get("integrity_only") and not panel_needs_reading(result):
-                return result
+                return finish(result, cached=True)
         if raws:
             if any(raw != raws[0] for raw in raws):
                 raise ValueError(f"Committed RAW records differ at update {end}")
-            return observe_saved(end, Checkpoint(**raws[0]))
+            return finish(observe_saved(end, Checkpoint(**raws[0])), cached=True)
         if previous["step"] > end:
             raise Unmeasured(f"No retained RAW at historical update {end}")
         # Exactly at the requested step with only a FULL: restore it once to
         # materialize the newly requested milestone RAW, without an update.
+    if previous and ("federated" in previous) != (federation is not None):
+        raise ValueError("Cannot switch federation on or off within a committed fit")
     directory = dest / "attempts" / uuid4().hex
     comparison = dict(architecture=architecture) if architecture else {}
     if architecture in (JOINT, JOINT2):
@@ -405,7 +461,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         mode="resume" if previous else "fork" if parent else "fresh",
         cohort_id="anima-study-"
         + digest(dict(rates=rates, cache=cache.index["fingerprint"],
-                      particlegan=PG_VERSION, preset='unified_v17',
+                      particlegan=PG_VERSION, preset='unified_v22',
                       **comparison,
                       **(dict(parent=parent.sha256) if parent else {}),
                       **(dict(seed=seed) if seed != 1 else {}),
@@ -414,7 +470,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         resume=Checkpoint(**previous["full"]) if previous else None,
         fork=None if previous else parent,
         **(dict(critic_from=parent_full) if parent_full and not previous else {}),
-        preset='unified_v17',
+        preset='unified_v22',
         seed=seed,
         batch_size=2,
         total_steps=max(schedule_horizon or budget, budget),
@@ -425,15 +481,22 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
         prior_lr_mult=rates["particle"] / rates["g"],
         native_admission=lambda req: check_native_cache(rt, cache, req),
     )
-    try:
+    with ExitStack() as resources:
+        resources.callback(owner.close)
         if (
-            owner.game.recipe.effective_critic_formulation != 'unified_v17'
-            or owner.game.recipe.optimizer_family != "unified_v17_equil"
-            or owner.game.recipe.prior_regularizer != 'unified_v17'
+            owner.game.recipe.effective_critic_formulation != 'unified_v22'
+            or owner.game.recipe.optimizer_family != "unified_v22_equil"
+            or owner.game.recipe.prior_regularizer != 'unified_v22'
             or owner.game.recipe.ema_decay != 0.0
         ):
             raise ValueError("Unexpected stock ParticleGAN recipe")
         actual = resolve_rates(owner.game, rates)
+        if previous is not None and owner.step != previous["step"]:
+            raise ValueError("Restored cursor differs from committed FULL")
+        master = None
+        if federation is not None:
+            restored = previous["federated"] if previous else None
+            master = resources.enter_context(federation.master(owner, cache, budget, restored))
         if previous is None:
             previous = dict(
                 step=0,
@@ -441,9 +504,9 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
                 raw=asdict(owner.entry_RAW),
                 rates=actual,
             )
+            if master is not None:
+                previous["federated"] = master.checkpoint([])
             atomic_json(cursor, previous)
-        if owner.step != previous["step"]:
-            raise ValueError("Restored cursor differs from committed FULL")
         new_milestone = owner.step in milestones and "raw" not in previous
         if new_milestone:
             previous["raw"] = asdict(owner.entry_RAW)
@@ -456,29 +519,35 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             observe(owner.step, Checkpoint(**previous["raw"]))
         while owner.step < end:
             step = owner.step + 1
-            atomic_json(
-                intent,
-                dict(
-                    step=step,
-                    base=previous["full"],
-                    output=str(directory / f"FULL{step:06d}.pt"),
-                ),
-            )
+            pending = dict(step=step, base=previous["full"], output=str(directory / f"FULL{step:06d}.pt"))
+            atomic_json(intent, pending)
+            start_ms = int(time.monotonic() * 1000)
             metrics = owner.update()
+            end_ms = int(time.monotonic() * 1000)
             if metrics["step"] != previous["step"] + 1 or owner.step != metrics["step"]:
                 raise ValueError("Native optimizer update count differs")
+            if master is not None:
+                pending["federated"] = master.advance(owner.step, start_ms, end_ms)
+                atomic_json(intent, pending)
+                if pending["federated"].get("stop_reason"):
+                    end = owner.step
+                    milestones.add(end)
             current = dict(
                 step=owner.step,
                 full=asdict(owner.save()),
                 rates=actual,
                 metrics=metrics,
             )
+            if master is not None:
+                current["federated"] = pending["federated"]
             if owner.step in milestones:
                 raw = owner.export(directory / f"RAW{owner.step:06d}.safetensors")
                 current["raw"] = asdict(raw)
             atomic_json(dest / "updates" / f"{owner.step:06d}.json", current)
             atomic_json(cursor, current)
             intent.unlink()
+            if master is not None:
+                master.publish()
             # A committed FULL with an observed RAW is durable. Keep ordinary
             # recovery storage bounded by retiring the preceding transient FULL.
             old = Path(previous["full"]["path"])
@@ -487,9 +556,7 @@ def _train(outputs, cache, panels, rates, budget, phase, schedule_horizon,
             previous = current
             if owner.step in milestones:
                 observe(owner.step, raw)
-    finally:
-        owner.close()
-    return read(last_result)
+    return finish(read(observations / f"{end}.json"))
 
 
 def rate_candidates(reference):

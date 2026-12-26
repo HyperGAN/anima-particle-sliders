@@ -1,0 +1,21 @@
+{
+  "pair": [
+    "masterpiece, best quality, a fishing village with colorful wooden houses and boats in a sheltered bay, summer afternoon",
+    "monochrome, greyscale, black and white, graphite drawing, masterpiece, best quality, a fishing village with wooden houses and boats in a sheltered bay, summer afternoon"
+  ],
+  "held": [
+    [
+      "a scarlet macaw perched on a tropical tree branch, lush green foliage",
+      8121
+    ],
+    [
+      "a yellow vintage car parked on a quiet medieval cobblestone street",
+      8112
+    ],
+    [
+      "a white ceramic vase of blue hydrangeas on a wooden table by a window",
+      8113
+    ]
+  ],
+  "seed": 94
+}

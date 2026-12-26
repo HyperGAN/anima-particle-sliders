@@ -1,5 +1,5 @@
 """The ordinary Studio path pins the native recipe that trained the selected v2 RAWs."""
-from importlib.metadata import distribution, version
+from importlib.metadata import distribution
 import json
 import tomllib
 from pathlib import Path
@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+from hypergan import backend
 from safetensors.torch import load_file
 
 from lumen_studio.comparison import V2
@@ -16,7 +17,7 @@ from lumen_studio.paired_profile import (
     CYCLE28_FORMULATION, DEFAULT_FORMULATION, JOINT_1600_FORMULATION, LEGACY_FORMULATION, study_formulation,
 )
 from lumen_studio.study.training import arm_path, train
-from lumen_studio_scoped import open_inference
+from lumen_studio_scoped import open_inference, open_training
 from lumen_studio_scoped.training import Checkpoint, _read_full, equal_state
 from test_explicit_scoped import cache_fixture, runtime_fixture
 
@@ -31,7 +32,7 @@ def test_wheel_extra_matches_the_runtime_lock(cohort):
             if line and not line.startswith("#")]
     assert project["optional-dependencies"][cohort] == pins
     common, = [Requirement(dep) for dep in project["dependencies"] if Requirement(dep).name == "particle-sliders-core"]
-    assert common.url is None and "0.17.0" in common.specifier
+    assert common.url == f"git+https://github.com/HyperGAN/particle-sliders.git@{COMMIT}#subdirectory=packages/particle-sliders-core"
 
 
 def test_archived_softmin_joint_critic_scores_each_native_triplet_once():
@@ -79,11 +80,19 @@ def test_markerless_studies_keep_native_field(tmp_path, old_source, monkeypatch)
     assert study_formulation(tmp_path, fork=old_source == "fork") == LEGACY_FORMULATION
 
 
+def test_joint2_rejects_previous_recipe_before_opening_the_runtime(tmp_path):
+    destination = tmp_path / "wrong-recipe"
+    with pytest.raises(ValueError, match="unsupported Anima training preset"):
+        open_training(None, None, destination, "finalform", mode="fresh", cohort_id="test",
+                      architecture=JOINT2, sigma=.15, preset="unified_v21")
+    assert not destination.exists()
+
+
 @pytest.mark.parametrize("selected", [DEFAULT_FORMULATION, JOINT_1600_FORMULATION, CYCLE28_FORMULATION,
                                       LEGACY_FORMULATION])
 def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selected):
     """Resume each installed cohort and compare it to two uninterrupted updates."""
-    if version("particlegan") != "0.17.0":
+    if backend.version() != "0.20.0":
         pytest.skip("Requires an admitted native trainer")
     legacy = selected == LEGACY_FORMULATION
     joint2 = selected == DEFAULT_FORMULATION
@@ -105,7 +114,12 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
             assert inference.native_metadata["step"] == steps
         finally:
             inference.close()
-        return _read_full(Checkpoint(**cursor["full"])), load_file(cursor["raw"]["path"])
+        full = _read_full(Checkpoint(**cursor["full"]))
+        raw = Path(cursor["raw"]["path"])
+        sidecar = json.loads(raw.with_suffix(".scoped.json").read_text())
+        assert full["options"] == sidecar["options"]
+        assert full["sources"] == sidecar["sources"]
+        return full, load_file(raw)
 
     monkeypatch.setenv("ANIMA_PAIRED_RECIPE", str(tmp_path / "explicit-comparison-only.json"))
     fit(outputs, 1)
@@ -121,6 +135,13 @@ def test_normal_fit_resume_matches_native_control(tmp_path, monkeypatch, selecte
     elif joint2:
         assert options["architecture"] == JOINT2
         assert options["geometry"] == joint2_geometry()
+        assert options["preset"] == options["geometry"]["preset"] == "unified_v22"
+        game = ordinary["game"]["config"]
+        assert game["boundary_mode"] == "strict"
+        assert game["pg_version"] == ordinary["sources"]["joint_core"]["particlegan"] == "0.20.0"
+        assert game["pg_source_profile"] == "release-0.20.0"
+        assert game["recipe"]["optimizer_family"] == "unified_v22_equil"
+        assert game["recipe"]["prior_regularizer"] == "unified_v22"
         assert options["geometry"]["formulation"] == "particle-joint2-r16-v1"
         assert options["sigma"] == .15 and options["response_scale"] == 1 and options["ema_decay"] is None
         assert ordinary["sources"]["joint_core"]["core"] == COMMIT

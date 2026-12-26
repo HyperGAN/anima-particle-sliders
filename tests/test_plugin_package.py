@@ -26,9 +26,18 @@ def test_comfy_archive_contains_validation_and_imports_in_isolated_python(tmp_pa
         f'sys.path[:0] = [{str(plugin)!r}, {str(shared_src)!r}]\n'
         'import comfy_particle, single_particle\n'
         'import lumen_studio.checkpoint_validation as validation\n'
+        'import json\n'
+        'from lumen_studio.particle_merge import rack_identity_accepted\n'
         f'root = Path({str(plugin)!r}).resolve()\n'
         'for module in (comfy_particle, single_particle, validation):\n'
         '    assert Path(module.__file__).resolve().is_relative_to(root), module.__file__\n'
+        'configs = root / "configs/anima"\n'
+        'prior = json.loads((configs / "rack-inference-joint2.json").read_text())["profiles"][0]\n'
+        'replay = json.loads((configs / "hypergan-replay.json").read_text())\n'
+        'model = replay["models"][prior["current"]["model"]]\n'
+        'current = dict(prior["current"], environment_sha256=replay["current_environment"],\n'
+        '               runtime_sha256=model["current_runtime"])\n'
+        'assert rack_identity_accepted(dict(model_identity=prior["source"], format=prior["format"]), current)\n'
         'import torch\nassert not torch.cuda.is_initialized()\n'
     )
     result = subprocess.run([sys.executable, '-I', '-c', code], cwd=tmp_path,

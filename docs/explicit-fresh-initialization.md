@@ -2,11 +2,11 @@
 
 `lumen_studio_scoped` adds the explicit `anima-explicit-scoped-v2` policy for **new cohorts**. Use it when you choose fresh scoped initialization; existing trainers, registered backends, saved cohorts, released files and [finished-output LR choices](finished-output-learning-rates.md) retain their original behavior.
 
-The policy uses the actual existing adapter Parameters. Down matrices receive the public ParticleGAN QR initializer at Anima's original a=√5 scale, Uniform ±1/√fan_in. The actual 128×4 bank receives R2Normal(0,1). UP stays exactly zero, and every router/routed-MLP and critic parameter keeps its original constructor values. Initialization runs once before optimizer construction. Model weights and forward methods are unchanged.
+The policy supplies the existing adapter parameters and per-parameter seeds to `hypergan.backend.initialize`. Down matrices receive QR initialization at Anima's original a=√5 scale, Uniform ±1/√fan_in. The shared 256×4 Joint2 bank and the older 128×4 bank use R2Normal(0,1). UP stays exactly zero, and every router, shared mixing network and critic parameter keeps its constructor value. Initialization runs once before optimizer construction. Model weights and forward methods are unchanged.
 
 ## Installation and ownership
 
-The namespace is part of the normal Anima package discovery (`lumen_studio*`), alongside `lumen_studio`. It adds no dependency, extra, CLI, common-backend registration, or core overlay. Install this source in an isolated product environment with the exact current [core 0.16.0 / ParticleGAN 0.17.0 cohort](../LIFECYCLE.md). Anima verifies the installed source hashes and calls the public ParticleGAN initializer directly.
+The namespace is part of normal Anima package discovery (`lumen_studio*`). Install the [pinned native cohort](../INSTALL-COHORTS.md#native-vibe-training). Anima declares the parameter roles and verifies the source receipt. HyperGAN supplies and checks the backend and its initializer.
 
 The application supplies an already-loaded runtime, completed matching teacher cache, and its resource/admission owner. These APIs neither load a pretrained model nor collect teachers, schedule a job, or issue admission. For native accelerators, `native_admission` retains the original model/cache teacher-parity admission contract. The application also owns and serializes use of the borrowed runtime. See the existing [explicit native training interface](https://github.com/HyperGAN/anima-particle-sliders/blob/791a80a4f38a9b8cb096d719b6758a79325bd7d2/PG09_TRAINING.md) for its runtime/cache boundary.
 
