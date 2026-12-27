@@ -26,7 +26,10 @@ cycle28 = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sli
 native-field = ["particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@8648327d94919549e57a06978dad1c800f3995f9#subdirectory=packages/particle-sliders-core", "hypergan[train] @ git+https://github.com/HyperGAN/HyperGAN.git@c667a8eb5d4be43484be6c519d378f53c1d8f1ac"]
 merge = ["particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@b870ea329fb1ad7a302c6420c2d3b8347adaf0a3#subdirectory=packages/particle-slider-merging"]
 test = ["pytest>=8", "httpx2>=2"]
-vibe = ["particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@6a11333fa8a07b7438434d629e99a8b440c41286#subdirectory=packages/particle-sliders-vibe"]
+vibe = [
+  "particle-sliders-vibe[nanoodle] @ git+https://github.com/HyperGAN/particle-sliders.git@6a11333fa8a07b7438434d629e99a8b440c41286#subdirectory=packages/particle-sliders-vibe",
+  "psutil==7.2.2",
+]
 native = [
   "numpy>=1.26", "pillow>=13.0.0,<14", "torchvision>=0.21,<1", "accelerate==1.14.0",
   "transformers==5.15.0", "huggingface-hub==1.27.0",
@@ -45,6 +48,7 @@ anima = "lumen_studio.lifecycle:BACKEND"
 anima-vibe = "lumen_studio.vibe_cli:main"
 anima-vibe-targets = "lumen_studio.vibe:prepare_main"
 anima-vibe-train = "lumen_studio.study.cli:main"
+anima-vibe-phrase = "lumen_studio.phrase_cli:main"
 anima-vibe-render = "lumen_studio.study.replay:main"
 
 [project.entry-points."particle_sliders.inference_backends"]
@@ -52,12 +56,22 @@ anima = "lumen_studio.lifecycle:NATIVE_BACKEND"
 
 [tool.setuptools]
 py-modules = ["particle_io", "single_particle", "comfy_particle"]
-
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["lumen_studio*", "configs.anima*"]
-namespaces = true
+packages = [
+  "lumen_studio", "lumen_studio.backends", "lumen_studio.study", "lumen_studio.vendor",
+  "lumen_studio_scoped", "configs.anima", "anima_phrase_runtime",
+]
+package-dir = {anima_phrase_runtime = "research"}
+# The source archive also contains comparison tools and release evidence.
+# Install only the native worker and its dependencies under the private namespace.
+include-package-data = false
 
 [tool.setuptools.package-data]
-"configs.anima" = ["*.json", "requirements*.lock", "candidates/*.json", "boss-teachers/*.json", "boss-teachers/*.png", "final-boss-reference/*.png"]
+"configs.anima" = ["*.json", "requirements*.lock", "backend-constraints.txt", "candidates/*.json", "boss-teachers/*.json", "boss-teachers/*.png", "final-boss-reference/*.png"]
 lumen_studio = ["engine-source.json", "calibration/*.png", "calibration/*.json", "static/*", "vendor/LICENSE", "vendor/provenance.json"]
+anima_phrase_runtime = [
+  "post-training/guard.py", "post-training/campaign.py", "post-training/policy.json",
+  "vibe-regime/regime.py", "vibe-regime/comparison_inputs.py", "vibe-regime/comparison_input_versions.py",
+  "vibe-regime/paired_review.py", "vibe-regime/prompt_writer.py", "vibe-regime/questions.py",
+  "vibe-regime/retained.py", "vibe-regime/scene_score.py", "vibe-regime/slider_export.py",
+  "vibe-regime/teacher_budget.py", "vibe-regime/teacher_extension.py", "vibe-regime/teacher_selection.py",
+]

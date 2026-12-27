@@ -31,6 +31,7 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
     unpacked, = extracted.iterdir()
     # The installed source archive must contain both current build entry points.
     for name in ('requirements.txt', 'requirements-comfy.txt', 'requirements-legacy.txt',
+                 'configs/anima/backend-constraints.txt', 'tests/test_phrase_cli.py',
                  'core.lock.json', 'core-legacy.lock.json', 'INSTALL-COHORTS.md',
                  'CORE081-CPU.md', 'PUBLICATION-STATUS.md', 'pytest.ini', '__init__.py',
                  'ACCELERATE-ADVISORY.md', 'CLEAN-INSTALL-CPU.md', 'MODERN-CORE-A794.md',
@@ -42,6 +43,9 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
                  'tests/hndl/test_input_admission.py',
                  'tests/lumen_studio/test_image_lifecycle081.py'):
         assert (unpacked / name).read_bytes() == (ROOT / name).read_bytes(), name
+    sources = json.loads((unpacked / 'lumen_studio/engine-source.json').read_bytes())['anima_source_sha256']
+    for name, expected in sources.items():
+        assert hashlib.sha256((unpacked / name).read_bytes()).hexdigest() == expected, name
     requirements = (unpacked / 'requirements.txt').read_text().splitlines()
     assert [line for line in requirements if line and not line.startswith('#')] == ['.[native-field]']
     # Build a wheel from only the extracted sdist and exercise its release helper.
@@ -61,12 +65,40 @@ def test_sdist_preserves_installers_locks_and_release_inputs(tmp_path):
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     wheel, = wheels.glob('*.whl')
+    installed = tmp_path / 'installed'
     with zipfile.ZipFile(wheel) as file:
         assert 'lumen_studio/lifecycle.py' in file.namelist()
         assert 'configs/anima/requirements-cycle28.lock' in file.namelist()
         assert 'configs/anima/released-identity.json' in file.namelist()
+        assert 'configs/anima/backend-constraints.txt' in file.namelist()
+        phrase = 'anima_phrase_runtime/'
+        scripts = {name.removeprefix(phrase) for name in file.namelist() if name.startswith(phrase)}
+        project = tomllib.loads((unpacked / 'pyproject.toml').read_text())
+        assert scripts == set(project['tool']['setuptools']['package-data']['anima_phrase_runtime'])
+        assert {name for name in scripts if name.startswith('post-training/')} == {
+            'post-training/campaign.py', 'post-training/guard.py', 'post-training/policy.json'}
+        for name in scripts:
+            assert hashlib.sha256(file.read(phrase + name)).hexdigest() == sources['research/' + name]
+        for package in ('lumen_studio', 'lumen_studio_scoped'):
+            for source_file in (ROOT / package).rglob('*.py'):
+                assert file.read(str(source_file.relative_to(ROOT))) == source_file.read_bytes()
+        assert not any(name.startswith('research/') for name in file.namelist())
+        file.extractall(installed)
         assert 'lumen_studio/hndl_lifecycle.py' not in file.namelist()
         assert not any(name.startswith('anima_hndl/') for name in file.namelist())
+    # Resolve the console entry through this wheel's own metadata away from the checkout.
+    code = (
+        'import sys, importlib.metadata as metadata\n'
+        f'sys.path.insert(0, {str(installed)!r})\n'
+        'dist = metadata.distribution("anima-particle-sliders")\n'
+        'entry, = dist.entry_points.select(group="console_scripts", name="anima-vibe-phrase")\n'
+        'entry.load()(["--help"])\n'
+    )
+    result = subprocess.run([sys.executable, '-I', '-c', code], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '--review-teachers' in result.stdout and '--teachers-only' in result.stdout
+    assert project['project']['version'] in result.stdout
     with zipfile.ZipFile(output / 'comfyui/anima-particle-sliders.zip') as file:
         expected = (ROOT / 'requirements-comfy.txt').read_bytes()
         assert file.read('anima-particle-sliders/requirements.txt') == expected

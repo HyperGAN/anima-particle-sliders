@@ -1,6 +1,19 @@
 # Train a slider from a visual phrase
 
-Run the phrase trainer in the pinned Anima environment, with an empty run directory or the directory of an interrupted run.
+With [Anima 0.6.0](../../VIBE.md#review-teachers-across-scenes), use the
+installed command to inspect a collection before training.
+
+```sh
+anima-vibe-phrase --vibe 'Soft evening light' --model-dir /path/to/anima-turbo-v11 \
+  --out runs/soft-evening-light --gpu 0 --review-teachers --teachers-only
+```
+
+Keep `runs/soft-evening-light/teachers.html` private. It embeds images and
+prompts. Repeat without `--teachers-only` to train. Both invocations use the
+primary training lease, the usual memory limits and the same saved selection.
+
+To run the same trainer from a source checkout, use the pinned Anima environment
+and an empty run directory or the directory of an interrupted run.
 
 ```sh
 python=$(command -v python)

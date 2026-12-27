@@ -12,6 +12,7 @@ Fresh training uses ParticleGAN 0.20.1 Unified v22 with the
 `particle-joint2-r16-v1` winner. Sessions use `ema_decay=None` and RAW weights
 for training, evaluation, export and inference.
 
+- [Review teachers across scenes](VIBE.md#review-teachers-across-scenes) with `anima-vibe-phrase --review-teachers --teachers-only`. Inspect the private gallery before deciding to train.
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
 - Fresh regular and Turbo runs use [ExportV2](VIBE.md#exportv2-for-fresh-training) before selecting a constant strength. [Rank-8 distillation](DISTILLATION.md#fresh-joint2-runs) uses that teacher and gain.
 - [Run a federated Joint2 training session](FEDERATED.md) with a master and optional workers.

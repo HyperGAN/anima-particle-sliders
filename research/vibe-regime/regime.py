@@ -1020,6 +1020,12 @@ def strength_settings(root):
 
 def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None,
         fit_context=None):
+    teachers_only = os.environ.get("ANIMA_REGIME_TEACHERS_ONLY", "0")
+    if teachers_only not in ("0", "1"):
+        raise ValueError("ANIMA_REGIME_TEACHERS_ONLY must be 0 or 1")
+    if teachers_only == "1" and (verify_saved or architecture or preparing or panels is not None
+                                 or os.environ.get("ANIMA_REGIME_CURVE")):
+        raise ValueError("Teacher collection alone requires an ordinary written-scene run")
     policy = review_policy(root, frozen=bool(architecture or preparing or panels is not None))
     search_options = strength_settings(root)
     teaching_scenes, pairs = teaching_budget()
@@ -1170,6 +1176,12 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 return
             teachers = (read(root / "teachers.json") if panels is not None else
                         collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size, limit=pairs))
+            if policy and panels is None:
+                from lumen_studio.teacher_gallery import write_review_gallery
+                write_review_gallery(root, teachers)
+            if teachers_only == "1":
+                print(f"Collected {len(teachers['kept'])} teachers. Resume without --teachers-only to train.", flush=True)
+                return
             out.root = training_root
             if built.exists():
                 edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")

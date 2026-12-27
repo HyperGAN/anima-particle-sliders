@@ -145,6 +145,14 @@ def test_reviewed_prompt_and_seed_reach_both_native_paths(trial, regime, tmp_pat
                 "treatments": [{"positive": key, "explicit": f"cue {key}"} for key in scores]}]}
     monkeypatch.setattr(regime, "current_spec", lambda *a, **kw: spec)
     monkeypatch.setattr(regime.StudyJudge, "_decide", lambda *a: pytest.fail("repeated judgment"))
+    with monkeypatch.context() as prepare:
+        prepare.setenv("ANIMA_REGIME_TEACHERS_ONLY", "1")
+        for operation in ("add_boss_scenes", "fit"):
+            prepare.setattr(regime, operation, lambda *a, **kw: pytest.fail("started target capture or training"))
+        regime.run(tmp_path, spec["vibe"])
+        page = (tmp_path / "teachers.html").read_text()
+        assert "a-reviewed" in page and "a-first" in page and "data:image/" in page
+        assert not (tmp_path / "targets").exists()
 
     def check(out, cache, *args, **kwargs):
         assert len(cache) == 2 * TURBO.steps
@@ -157,6 +165,7 @@ def test_reviewed_prompt_and_seed_reach_both_native_paths(trial, regime, tmp_pat
     monkeypatch.setattr(regime, "fit", check)
     with pytest.raises(StopIteration, match="checked native targets"):
         regime.run(tmp_path, spec["vibe"])
+    assert (tmp_path / "teachers.html").read_text() == page
 
 
 @pytest.mark.parametrize("change", ["image", "review", "missing", "admitted", "gallery", "kept", "progress"])
