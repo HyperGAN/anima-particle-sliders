@@ -34,7 +34,7 @@ gain. The original optimizer checkpoint and FULL remain available for
 continuation. The release receipt records whether the correction passed its
 checks or left the teacher unchanged.
 
-Install the native runtime, [Vibe 0.4.0](https://github.com/HyperGAN/particle-sliders/tree/51825a6435ab1a4803fc091b138735025e3d1a54/packages/particle-sliders-vibe)
+Install the native runtime, [Vibe 0.5.0](https://github.com/HyperGAN/particle-sliders/tree/6a11333fa8a07b7438434d629e99a8b440c41286/packages/particle-sliders-vibe)
 and the pinned joint cohort together. From the repository root, run these
 commands in a fresh Python 3.13 environment on each GPU worker.
 
@@ -56,6 +56,7 @@ RAW loading and teacher cache reuse, restore the original checkout and its
 recorded environment. There is no FULL or cache migration to Unified v22.
 To train with the new engine, start in a fresh output directory.
 
+- [Anima 0.5.0 with Export V2 and Vibe 0.4.0](https://github.com/HyperGAN/anima-particle-sliders/tree/5d60cf9c23a221fba6ea3ccd4409dfbe7d840910) predates paired teacher review. Use its [pinned Vibe requirements](https://github.com/HyperGAN/anima-particle-sliders/blob/5d60cf9c23a221fba6ea3ccd4409dfbe7d840910/configs/anima/requirements-vibe.lock) for those runs.
 - [ParticleGAN 0.20.1 before ExportV2](https://github.com/HyperGAN/anima-particle-sliders/tree/5833e1372235dba8563cadd0b336025978349dd7) uses its own [pinned requirements](https://github.com/HyperGAN/anima-particle-sliders/blob/5833e1372235dba8563cadd0b336025978349dd7/configs/anima/requirements.lock). The unchanged package version alone cannot identify that runtime.
 - [ParticleGAN 0.19.1 Unified v21](https://github.com/HyperGAN/anima-particle-sliders/tree/49673d67104f4dcad60cf0ed3b5be4b8b0ebd71d) uses core 0.19.1 and [HyperGAN 7eb783bb](https://github.com/HyperGAN/HyperGAN/commit/7eb783bbb8ee7c4ef83732328edc923f4fac8015).
 - [ParticleGAN 0.18.1 Unified v20](https://github.com/HyperGAN/anima-particle-sliders/tree/0e56976ed66e6c04fda3f55bf06a1f44c5def194) uses core 0.18.1 and [HyperGAN 872f00cf](https://github.com/HyperGAN/HyperGAN/commit/872f00cf5535280c3eb54c18cd1ba1f2b01f1922).

@@ -86,7 +86,7 @@ integrity, and a paired reading must confirm that the effect increased within th
 ## Source setup
 
 For a new environment, follow the [native Vibe installation](INSTALL-COHORTS.md#native-vibe-training).
-The `vibe` extra installs Vibe 0.4.0 with the matching core 0.20.1 pin.
+The `vibe` extra installs Vibe 0.5.0 with the matching core 0.20.1 pin.
 Use this command to add Vibe to an environment with the current native dependencies.
 
 ```sh

@@ -49,7 +49,7 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
         f"particlegan=={receipt['pg_version']}"
     ]
     assert receipt['pg_version'] == backend.version() == lock['version'] == core.version
-    assert version('anima-particle-sliders') == project['version'] == '0.5.0'
+    assert version('anima-particle-sliders') == project['version'] == '0.6.0'
     assert backend.version() == '0.20.1'
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, PG_SOURCE_PROFILE
     from lumen_studio.engine_training import ConditionalParticleGAN as product_engine

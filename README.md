@@ -7,7 +7,7 @@ For a 512 px Turbo prompt pair, see the [measured Modal settings and their limit
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
 [Install the native training environment](INSTALL-COHORTS.md#native-vibe-training)
-for Anima 0.5.0 with Particle Sliders core 0.20.1, Vibe 0.4.0 and HyperGAN 2.10.1.
+for Anima 0.6.0 with Particle Sliders core 0.20.1, Vibe 0.5.0 and HyperGAN 2.10.1.
 Fresh training uses ParticleGAN 0.20.1 Unified v22 with the
 `particle-joint2-r16-v1` winner. Sessions use `ema_decay=None` and RAW weights
 for training, evaluation, export and inference.
