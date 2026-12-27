@@ -32,6 +32,7 @@ from lumen_studio.vibe_integrity import FrameIntegrity
 
 import comparison_inputs
 from campaign import MODEL, ROOT, open_runtime
+from paired_review import review, review_policy
 from prompt_writer import current_spec, rewrite_baseline
 import questions
 from scene_score import SceneReader
@@ -53,12 +54,23 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     selection = dict(protocol=VERSION, metric="boss", minimum_score=MIN_VIBE_SCORE,
                      max_neutral_score=MAX_NEUTRAL_SCORE, limit=limit, teaching=digest(spec["teaching"]))
     root = out.root
+    policy = review_policy(root, frozen=bool(spec.get("catalog")))
+    if policy:
+        selection["review"] = policy
     extension = load_extension(root, selection["teaching"])
     for batch in extension["batches"]:
         scenes.update((scene["id"], scene) for scene in batch["scenes"])
     path, progress = root / "teachers.json", root / "teacher-rounds.json"
-    receipts = [read(p) for p in (path, progress, root / "teachers-incomplete.json") if p.exists()]
+    saved = {p: read(p) for p in (path, progress, root / "teachers-incomplete.json") if p.exists()}
+    receipts = list(saved.values())
     prior = next((doc for doc in receipts if doc.get("selection") == selection), receipts[0] if receipts else {})
+    if policy:
+        # The journal is bound to the original admissions, never to the revised gallery.
+        prior = saved.get(progress, {})
+        if any(doc.get("selection") != selection for doc in receipts):
+            raise ValueError("The teaching specification changed under this run")
+        if (path.is_file() or (root / "teacher-review.json").is_file()) and len(prior.get("kept", {})) != limit:
+            raise ValueError("Missing original admissions for teacher review")
     if prior and prior["vibe"] != spec["vibe"]:
         raise ValueError("Teacher rounds belong to a different phrase")
     rounds = prior.get("record", [])
@@ -109,6 +121,22 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             result["admission"] = admission
         return result
 
+    def finish(result):
+        if policy:
+            result = review(out, result, scenes, replay=path in saved)
+            if path in saved:
+                final = saved[path]
+                if final != result or any(list(final[key]) != list(result[key]) for key in ("admitted", "kept")):
+                    raise ValueError("Final teachers differ from the paired review")
+                return final
+        atomic_json(path, result)
+        return result
+
+    if policy and len(prior.get("kept", {})) == limit:
+        # A paused review must not remeasure other unanswered options or buy new starts.
+        if prior["kept"] != selected():
+            raise ValueError("Original teachers differ from their recorded admission decisions")
+        return finish(receipt(prior["kept"]))
     if path.exists() and prior is receipts[0] and prior.get("selection") == selection:
         if len(prior["kept"]) != limit or prior["kept"] != selected():
             raise ValueError("Final teachers differ from their recorded admission decisions")
@@ -226,8 +254,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     if len(kept) < limit:
         atomic_json(progress, result)
         raise RuntimeError(f"Only {len(kept)}/{limit} scenes qualified after {attempt} teacher rounds")
-    atomic_json(path, result)
-    return result
+    return finish(result)
 
 
 @contextmanager
@@ -993,6 +1020,13 @@ def strength_settings(root):
 
 def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, preparing=False, panels=None,
         fit_context=None):
+    teachers_only = os.environ.get("ANIMA_REGIME_TEACHERS_ONLY", "0")
+    if teachers_only not in ("0", "1"):
+        raise ValueError("ANIMA_REGIME_TEACHERS_ONLY must be 0 or 1")
+    if teachers_only == "1" and (verify_saved or architecture or preparing or panels is not None
+                                 or os.environ.get("ANIMA_REGIME_CURVE")):
+        raise ValueError("Teacher collection alone requires an ordinary written-scene run")
+    policy = review_policy(root, frozen=bool(architecture or preparing or panels is not None))
     search_options = strength_settings(root)
     teaching_scenes, pairs = teaching_budget()
     if (teaching_scenes is not None or pairs is not None) and (architecture or panels is not None):
@@ -1000,6 +1034,8 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
     from lumen_studio.federated import QUALITY_FIRST_GOAL, Federation
 
     requested = os.environ.get("ANIMA_REGIME_CURVE")
+    if policy and (verify_saved or requested) and not (root / "teachers.json").is_file():
+        raise ValueError("Saved verification requires completed teacher review")
     historical = verify_saved or requested or any((root / name).exists() for name in
                                                   ("rates", VERSION + "/rates", "slider", "result.json"))
     federation = None
@@ -1090,6 +1126,8 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
         if panels is not None:
             reader.frozen_cases = panels
         with ThreadPoolExecutor(24) as pool:
+            if policy and (verify_saved or requested):
+                collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size, limit=pairs)
             if verify_saved:
                 saved = read(root / "result.json")
                 step, rates = saved["updates"], saved["rates"]
@@ -1138,6 +1176,12 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
                 return
             teachers = (read(root / "teachers.json") if panels is not None else
                         collect(out, spec, pool, reader, attempts, provider=provider, batch_size=batch_size, limit=pairs))
+            if policy and panels is None:
+                from lumen_studio.teacher_gallery import write_review_gallery
+                write_review_gallery(root, teachers)
+            if teachers_only == "1":
+                print(f"Collected {len(teachers['kept'])} teachers. Resume without --teachers-only to train.", flush=True)
+                return
             out.root = training_root
             if built.exists():
                 edit_scale = read(built)["identity"]["field_recipe"].get("edit_scale")
@@ -1189,6 +1233,7 @@ def run_locked(*, provider=None, verify_saved=False):
         if not architecture:
             run(ROOT, phrase, provider, verify_saved=verify_saved)
             return
+        review_policy(ROOT, frozen=True)
         from lumen_studio.comparison import ARCHITECTURES
         from lumen_studio.provenance import model_identity
         if architecture not in ARCHITECTURES:

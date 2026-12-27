@@ -1,6 +1,9 @@
 # Learn a vibe from successful image contexts
 
-To train a slider end to end on ParticleGAN 0.20.1, run `anima-vibe-train`. [Unattended native training](#unattended-native-training).
+Use [`anima-vibe-phrase`](#review-teachers-across-scenes) to inspect matched
+teachers across scenes and train with the Studio workflow. Use
+[`anima-vibe-train`](#unattended-native-training) for a bounded study with
+its own held-out confirmation.
 
 The opt-in `anima-vibe --vibe` path collects training data using frozen
 Anima and an image-capable Jev judge. Each round retains successful scenes
@@ -86,7 +89,7 @@ integrity, and a paired reading must confirm that the effect increased within th
 ## Source setup
 
 For a new environment, follow the [native Vibe installation](INSTALL-COHORTS.md#native-vibe-training).
-The `vibe` extra installs Vibe 0.4.0 with the matching core 0.20.1 pin.
+The `vibe` extra installs Vibe 0.5.0 with the matching core 0.20.1 pin.
 Use this command to add Vibe to an environment with the current native dependencies.
 
 ```sh
@@ -303,6 +306,53 @@ the captured reader used in this proof.
 [Compact hashes, values and verification scope](docs/vibe-native256-verification.json).
 The audited weights remain local.
 
+## Review teachers across scenes
+
+Anima 0.6.0 includes the Studio phrase trainer in the wheel. Install the
+[native Vibe environment](INSTALL-COHORTS.md#native-vibe-training) on Linux
+with `nvidia-smi`, prepare a Turbo or non-Turbo model and configure
+`NANOGPT_API_KEY` for the prompt writer and image judge. Collection uses
+GPU renders and provider calls that may cost money.
+
+```sh
+anima-vibe-phrase --vibe 'Stained glass sunlight' --model-dir /models/anima-turbo-v11 \
+  --out runs/sunlight --gpu 0 --review-teachers --teachers-only
+```
+
+Open `runs/sunlight/teachers.html` locally to compare the original choices
+with their replacements. **Keep the HTML private. It embeds images and
+prompts.** The run also saves `teachers.json` and `teacher-review.json`.
+This first command stops before building the target cache or fitting a slider.
+To train on the saved pairs, repeat the command without `--teachers-only`.
+
+```sh
+anima-vibe-phrase --vibe 'Stained glass sunlight' --model-dir /models/anima-turbo-v11 \
+  --out runs/sunlight --gpu 0 --review-teachers
+```
+
+Review is optional. It can rescue a treatment below the ordinary ON cutoff
+or bring in a different scene. Positive gain, the OFF ceiling, drawing
+integrity, quality and match checks still apply. The reviewer must clearly
+approve the replacement and reject the original. This uses extra judgments
+on existing images and keeps one pair per scene. The effect on trained
+Anima sliders remains unmeasured.
+
+Use the phrase trainer when review should be able to bring in a new
+scene. In a [replay of 80 archived choices](https://github.com/HyperGAN/particle-sliders/blob/vibe-v0.5.0/docs/vibe.md#what-improved-in-the-archive),
+the broader pool enabled eight changes. Two AI panels counted 30 → 35
+and 20 → 24 useful examples. Stained-glass sunlight accounted for four
+net gains on each panel. Requiring the original scene and an ON score
+of at least 0.75 left 54 original slots and no replacements. Today's
+study has its own prompts and admission checks.
+
+Use one physical GPU index or UUID. The training guard returns status 75
+when a lease is busy or entry memory is insufficient. Check `runs/sunlight/runs/`
+for worker logs. On continuation, keep the same release, model, phrase,
+directory and review policy. A completed review replays its saved decisions.
+Inspect `slider/use.json` for the strength and qualification of an exported
+slider. [Admission rules, limits and recovery](research/vibe-regime/README.md)
+describe the same trainer.
+
 ## Unattended native training
 
 The `anima-vibe-train` command collects matched teacher images, prepares frozen
@@ -318,6 +368,39 @@ GPU, `--gpu-cap-gib` limits this process’s PyTorch allocations (19 GiB by defa
 anima-vibe-train --vibe 'Final Boss' --model-dir /models/anima-turbo-v11 \
   --out runs/boss --device cuda:0
 ```
+
+### Review eligible teacher pairs
+
+Install the [pinned Vibe dependencies](configs/anima/requirements-vibe.lock)
+and add `--review-teachers` to a new study to compare already rendered
+alternatives before building the native targets. Review is off by default.
+
+```sh
+anima-vibe-train --vibe 'Soft evening light' --model-dir /models/anima-turbo-v11 \
+  --out runs/evening-reviewed --review-teachers --prepare-only
+```
+
+The trainer keeps every qualifying scene in the final round, even above
+`--min-teachers`. Only a scene with at least two eligible treatments needs
+extra judge calls. Each treatment must already pass the integrity checks,
+the OFF ceiling, ON score of at least 0.75, positive gain and any required
+concept-specific pair check. The reviewer sees OFF then ON and looks for
+a clear requested change with the subject, shot and image intact. An
+alternative scoring at least 0.75 can replace the original winner if that
+winner scores at most 0.25. The scene and seed stay fixed. This step uses
+no extra renders and leaves all validation panels alone.
+
+Compare the original `teacher-admissions.json` with `manifest.json` to see
+which pairs changed. The latter binds the original admissions and the
+decisions in `teacher-review.json` to the training cache. A missing answer
+pauses review. Resume in the same directory to retry that question, or
+omit `--prepare-only` after preparation to train. The run remembers the
+review setting. Changing it requires a fresh directory. The separate
+`--boss-targets` recipes pin specific image pairs and cannot use review.
+
+The [Studio phrase trainer](#review-teachers-across-scenes) also considers
+replacements from other scenes. Neither path has a measured gain on finished
+Anima sliders yet.
 
 ### ExportV2 for fresh training
 

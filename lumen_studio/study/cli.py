@@ -73,6 +73,11 @@ def arguments(argv):
     )
     parser.add_argument("--min-teachers", type=int, default=6)
     parser.add_argument(
+        "--review-teachers", action=argparse.BooleanOptionalAction, default=None,
+        help="review eligible alternatives before training (extra judge calls, no extra renders). "
+             "Off for new runs unless requested. Resume keeps the original choice.",
+    )
+    parser.add_argument(
         "--collection-attempts",
         type=int,
         default=8,
@@ -102,6 +107,8 @@ def arguments(argv):
             help="override the absolute " + role + " rate",
         )
     args = parser.parse_args(argv)
+    if args.review_teachers and args.boss_targets:
+        parser.error("--boss-targets requires fixed teacher pairs and cannot be combined with --review-teachers")
     if args.boss_targets == Path("late-cues"):
         args.boss_targets = Path(__file__).resolve().parents[2] / "configs/anima/boss-teachers/late-cues.json"
     args.reference_requested = args.require_reference_gain is True
@@ -391,6 +398,31 @@ def load_study_spec(args, root, profile=None):
     return dict(concepts={concept: config}, validation=groups), concept
 
 
+def teacher_review_policy(args, root, original):
+    """Reject policy changes before authoring prompts or loading the model."""
+    saved = original.get("teacher_review") if original is not None else None
+    requested = args.review_teachers
+    if original is not None and requested is not None and requested != (saved is not None):
+        raise IncompatibleStudy("Use a new study directory to change teacher review")
+    if saved is None and not requested:
+        if any((root / name).exists() for name in ("teacher-admissions.json", "teacher-review.json")):
+            raise IncompatibleStudy("Missing teacher review policy for this study")
+        return None
+    if args.boss_targets:
+        raise IncompatibleStudy("The Boss field recipe requires its original teacher pairs")
+    if original is None and any((root / name).exists() for name in (
+            "manifest.json", "teacher-decisions.json", "teacher-admissions.json", "teacher-review.json",
+            "frozen", "training-config.json", "outcome.json")):
+        raise IncompatibleStudy("Use a fresh study directory for teacher review")
+    try:
+        from particle_sliders_vibe.teacher_review import POLICY
+    except ImportError as error:
+        raise IncompatibleStudy("Install the pinned Anima vibe extra to review teachers") from error
+    if saved is not None and saved != POLICY:
+        raise IncompatibleStudy("Resume with the original teacher review policy")
+    return POLICY
+
+
 def run(args):
     import torch
     from ..export_v2 import EXPORT_V2, export_policy, verify_delivery
@@ -406,6 +438,7 @@ def run(args):
     original = read(bound) if bound.is_file() else None
     if original is not None and original.get("schema") != STUDY_SCHEMA:
         raise IncompatibleStudy("Resume this study in its original runtime or choose a fresh output directory")
+    review = teacher_review_policy(args, root, original)
     profile = model_profile(args.model_dir)
     if args.model_mode and args.model_mode != profile.mode:
         raise ValueError(f"Requested {args.model_mode} but the prepared model is {profile.mode}")
@@ -453,6 +486,8 @@ def run(args):
             attempts=args.collection_attempts,
             ema_decay=None,
         )
+        if review:
+            opts["teacher_review"] = review
         if args.boss_targets:
             if concept.casefold() != "final boss":
                 raise ValueError("--boss-targets requires the Final Boss concept")
@@ -489,15 +524,16 @@ def run(args):
         manifest_path = root / "manifest.json"
         manifest = (
             read(manifest_path)
-            if manifest_path.exists()
+            if manifest_path.exists() and not review
             else collect(
-                outputs, config, concept, args.min_teachers, args.collection_attempts
+                outputs, config, concept, args.min_teachers, args.collection_attempts, review_teachers=bool(review)
             )
         )
         validate_manifest(manifest)
         if (
             manifest["collection_identity"]["teacher_config"] != digest(config)
             or manifest["collection_identity"]["model"] != rt.identity
+            or manifest["collection_identity"].get("teacher_review") != review
             or len(manifest["rows"]) < args.min_teachers
         ):
             raise ValueError("Retained teacher manifest is from another study")

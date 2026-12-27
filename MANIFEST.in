@@ -1,5 +1,7 @@
 include LICENSE NOTICE ANIMA-LICENSE.md LIFECYCLE.md LIFECYCLE-PLAN.md LIFECYCLE-CPU.md CORE081-ADOPTION.md
 recursive-include configs/anima *.json requirements*.lock
+include configs/anima/backend-constraints.txt
+include research/vibe-regime/README.md research/vibe-regime/federated_inputs.py
 recursive-include lumen_studio/static *.html *.js *.css
 include lumen_studio/vendor/LICENSE lumen_studio/vendor/provenance.json
 

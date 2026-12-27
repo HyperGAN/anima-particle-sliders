@@ -1,6 +1,19 @@
 # Train a slider from a visual phrase
 
-Run the phrase trainer in the pinned Anima environment, with an empty run directory or the directory of an interrupted run.
+With [Anima 0.6.0](../../VIBE.md#review-teachers-across-scenes), use the
+installed command to inspect a collection before training.
+
+```sh
+anima-vibe-phrase --vibe 'Soft evening light' --model-dir /path/to/anima-turbo-v11 \
+  --out runs/soft-evening-light --gpu 0 --review-teachers --teachers-only
+```
+
+Keep `runs/soft-evening-light/teachers.html` private. It embeds images and
+prompts. Repeat without `--teachers-only` to train. Both invocations use the
+primary training lease, the usual memory limits and the same saved selection.
+
+To run the same trainer from a source checkout, use the pinned Anima environment
+and an empty run directory or the directory of an interrupted run.
 
 ```sh
 python=$(command -v python)
@@ -45,6 +58,7 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 | `SLIDERS_VIBE_TEACHER_BATCH_SIZE` | Measured scene attempts per admission batch (default 8). |
 | `ANIMA_REGIME_TEACHING_SCENES` | Initial written teaching scenes (default 24, range 8–48). Held-out panels keep their original seeds. |
 | `ANIMA_REGIME_TEACHER_PAIRS` | Required accepted pairs from distinct scenes (default 16, range 8–32 and at most the initial scene count). The trainer can author more scenes when it runs short of qualifying pairs. |
+| `ANIMA_REGIME_REVIEW_TEACHERS=1` | [Review eligible pairs](#review-teachers-before-training) before freezing the targets of a fresh written-scene run. Off by default. |
 | `ANIMA_REGIME_TEACHER_ROUNDS` | Optional cap for fixed-budget comparisons with a pinned teacher score. |
 | `ANIMA_REGIME_BASELINE_SEEDS` | Maximum deterministic OFF seeds per evaluation prompt (default 4). Selection uses only OFF images. |
 | `ANIMA_REGIME_BASELINE_REWRITES` | Maximum new neutral captions per evaluation scene after all seeds for the current caption are measured and rejected (default 4). Each replacement keeps the split and framing, and must pass the same effect, drawing quality and integrity checks. Saved prompts, renders and measured readings are reused on resume. |
@@ -57,6 +71,36 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 | `ANIMA_REGIME_CURVE=112,224` | Measure retained checkpoints of a finished run, each with its own alpha search. Scaled results go in `curve/guided/`. |
 
 On continuation, the trainer can remeasure legacy teacher images under the current questions. Older foreground-masked targets and optimizer checkpoints stay available for historical replay. A new fit on those scenes uses the whole-frame targets.
+
+## Review teachers before training
+
+Install the pinned [Vibe dependencies](../../configs/anima/requirements-vibe.lock)
+and set `ANIMA_REGIME_REVIEW_TEACHERS=1` before starting the command above
+in a new run directory. This adds judge calls on existing renders. It costs
+no extra teacher images. The original admission cutoff, pair count and
+collection budget still govern when collection stops.
+
+The judge sees OFF followed by ON. A useful pair clearly adds the requested
+effect to a readable scene while preserving the subject and shot. An
+alternative needs a paired score of at least 0.75 to replace a teacher
+scoring at most 0.25. An alternative can come from the same scene or a
+different one and can fall below the original ON cutoff. It still needs
+positive gain, OFF at most 0.35, passing structure and quality and match
+of at least 0.5. The final set keeps one pair per scene. Uncertain decisions
+leave the original in place. A missing answer pauses review for retry.
+
+`teacher-review-policy.json` records the opt-in. `teacher-rounds.json`
+keeps the original admissions. `teacher-review.json` saves the paired
+readings and decisions. In `teachers.json`, compare `admitted` with
+`kept` to see exactly which examples changed. The gallery and native
+target builder use `kept`. Resume in the same directory to finish any
+missing readings. Completed reviews replay without new judge calls.
+
+Keep the policy and custom budgets fixed on continuation. Existing
+unmarked collections and frozen architecture comparisons cannot opt in.
+Resume FULL checkpoints and prepared comparisons with the release that
+created them. This option changes teacher selection only. Its effect on
+the quality of trained Anima sliders remains unmeasured.
 
 ## Calibrated delivery
 

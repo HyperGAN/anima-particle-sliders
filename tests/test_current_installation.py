@@ -20,7 +20,9 @@ def test_delivery_and_distillation_sources_are_in_the_release_receipt():
     assert {"lumen_studio/export_v2.py", "lumen_studio/study/cli.py", "lumen_studio/study/replay.py",
             "lumen_studio/study/working_score.py", "release_tools/distill.py", "research/vibe-regime/regime.py",
             "research/vibe-regime/retained.py", "research/vibe-regime/slider_export.py",
-            "research/vibe-regime/federated_inputs.py"} <= set(local)
+            "research/vibe-regime/federated_inputs.py", "lumen_studio/phrase_cli.py",
+            "lumen_studio/teacher_gallery.py", "lumen_studio/study/teachers.py",
+            "research/vibe-regime/paired_review.py", "research/post-training/guard.py"} <= set(local)
     for name, expected in local.items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected, name
 
@@ -49,7 +51,7 @@ def test_current_installer_resolves_exact_public_core_and_hypergan():
         f"particlegan=={receipt['pg_version']}"
     ]
     assert receipt['pg_version'] == backend.version() == lock['version'] == core.version
-    assert version('anima-particle-sliders') == project['version'] == '0.5.0'
+    assert version('anima-particle-sliders') == project['version'] == '0.6.0'
     assert backend.version() == '0.20.1'
     from particle_sliders.engine import ConditionalParticleGAN, PG_VERSION, PG_SOURCE_PROFILE
     from lumen_studio.engine_training import ConditionalParticleGAN as product_engine

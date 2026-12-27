@@ -7,11 +7,12 @@ For a 512 px Turbo prompt pair, see the [measured Modal settings and their limit
 **Bad Intent, Final Form, Afterimage, Moonlit, Candlelit, Dusk for Anima Turbo v1.1.** Original particle adapters and ordinary LoRA distills, with strength stored in each file’s alpha.
 
 [Install the native training environment](INSTALL-COHORTS.md#native-vibe-training)
-for Anima 0.5.0 with Particle Sliders core 0.20.1, Vibe 0.4.0 and HyperGAN 2.10.1.
+for Anima 0.6.0 with Particle Sliders core 0.20.1, Vibe 0.5.0 and HyperGAN 2.10.1.
 Fresh training uses ParticleGAN 0.20.1 Unified v22 with the
 `particle-joint2-r16-v1` winner. Sessions use `ema_decay=None` and RAW weights
 for training, evaluation, export and inference.
 
+- [Review teachers across scenes](VIBE.md#review-teachers-across-scenes) with `anima-vibe-phrase --review-teachers --teachers-only`. Inspect the private gallery before deciding to train.
 - [Train and replay a slider unattended](VIBE.md#unattended-native-training) with `anima-vibe-train` and `anima-vibe-render`.
 - Fresh regular and Turbo runs use [ExportV2](VIBE.md#exportv2-for-fresh-training) before selecting a constant strength. [Rank-8 distillation](DISTILLATION.md#fresh-joint2-runs) uses that teacher and gain.
 - [Run a federated Joint2 training session](FEDERATED.md) with a master and optional workers.
