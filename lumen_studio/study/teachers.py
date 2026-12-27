@@ -2,11 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
+from particle_sliders.alpha_tune_jev import JEV_MODEL, _Image
 from particle_sliders.candidate_failure import FileRecord
 
-from ..contracts import atomic_json, digest
+from ..contracts import atomic_json, digest, file_hash
 from ..vibe import SCHEMA, validate_manifest
 from ..vibe_profiles import profile_for
+from .judge import provider_identity
 from .pair_checks import PAIR_PROTOCOLS
 from .outputs import Unmeasured, read
 
@@ -36,7 +38,112 @@ def replacement_scene(scene, concept, index, trial):
     return dict(neutral=neutral, treatments=treatments, seed=scene["seed"])
 
 
-def collect(outputs, config, concept, minimum, attempts):
+def _row(evidence, neutral, option, variation):
+    prompt = dict(neutral=neutral, positive=option["prompt"])
+    trial = evidence["attempt"] - 1
+    key = digest(dict(round=trial, prompt=prompt))
+    selection = dict(
+        id=key, round=trial, prompt=prompt, seed=evidence["seed"], gain=option["gain"],
+        neutral=evidence["neutral"], positive=option["positive"],
+    )
+    if "pair_check" in option:
+        selection["pair_check"] = option["pair_check"]
+    return dict(id="vibe-" + key, variation=variation, split="train", **prompt,
+                seeds=[evidence["seed"]], selection=selection)
+
+
+def _manifest(body):
+    result = dict(body, sha256=digest(body))
+    validate_manifest(result)
+    return result
+
+
+def review_candidates(outputs, vibe, pairs, images, *, collector, admissions_sha256, replay):
+    """Run the same strict, ordered OFF/ON review for both native Anima collectors."""
+    from particle_sliders_vibe.teacher_review import review_pairs
+
+    provider = getattr(getattr(outputs, "judge", None), "provider", None)
+    context = dict(collector=collector, run=digest(str(outputs.root.resolve())),
+                   admissions_sha256=admissions_sha256, provider=provider_identity(provider))
+    if provider is None:
+        context["judge_model"] = JEV_MODEL
+    if getattr(outputs, "runtime", None) is not None:
+        context["model"] = digest(outputs.runtime.identity)
+
+    def judge(pair, state, questions):
+        refs = tuple(_Image.read(FileRecord(**ref)) for ref in images(pair))
+        answer = outputs.judge._decide(refs, state, questions)
+        return None if answer is None else answer.get("useful")
+
+    selected = review_pairs(outputs.root, vibe=vibe, pairs=pairs, context=context, judge=None if replay else judge)
+    if read(outputs.root / "teacher-review.json")["finished_early"]:
+        raise ValueError("Anima requires a completed paired review")
+    return selected
+
+
+def _review(outputs, admitted):
+    """Review only already qualified alternatives at the original seed of each scene."""
+    from particle_sliders_vibe.teacher_review import Pair
+
+    root = outputs.root
+    path = root / "manifest.json"
+    trials = read(root / "teacher-decisions.json")
+    if digest(trials) != admitted["collection_sha256"]:
+        raise ValueError("Teacher decisions changed after admission")
+    body = {key: value for key, value in admitted.items() if key != "sha256"}
+    order, incumbents, contested = [], [], []
+    for i, evidence in enumerate(trials):
+        eligible = [(j, t) for j, t in enumerate(evidence["treatments"]) if t["eligible"]]
+        if not eligible:
+            continue
+        scene = str(evidence["scene"])
+        if scene in order or len(order) == len(admitted["rows"]):
+            raise ValueError("Teacher admissions differ from the qualifying scenes")
+        original = admitted["rows"][len(order)]
+        order.append(scene)
+        best, _ = max(eligible, key=lambda item: item[1]["gain"])
+        for j, option in eligible:
+            row = _row(evidence, original["neutral"], option, admitted["variation"])
+            if j == best and row != original:
+                raise ValueError("Teacher admission differs from the highest qualifying gain")
+            _manifest(dict(body, rows=[row]))  # Includes the original concept-specific pair check.
+            for side in ("neutral", "positive"):
+                decision = row["selection"][side]
+                if decision["integrity"]["status"] != "pass":
+                    raise ValueError("Teacher review requires a passing integrity decision")
+                FileRecord(**decision["output"]).verify()
+            pair = Pair(i, j, scene, option["positive"]["judgment"]["score"], j == best, row)
+            if pair.kept:
+                incumbents.append(pair)
+            if len(eligible) > 1:
+                contested.append(pair)
+    if len(order) != len(admitted["rows"]):
+        raise ValueError("Missing teacher admission evidence")
+
+    def images(pair):
+        selection = pair.teacher["selection"]
+        return selection["neutral"]["output"], selection["positive"]["output"]
+
+    # Every admitted scene remains represented, including all winners of the final round.
+    # With no alternatives, record a zero-question review.
+    selected = review_candidates(
+        outputs, admitted["criterion"], contested or incumbents, images, collector="anima-vibe-train",
+        admissions_sha256=admitted["sha256"],
+        replay=path.is_file() or (root / "validation.json").exists() or (root / "frozen").exists(),
+    )
+    rows = {p.scene: p.teacher for p in incumbents}
+    rows.update((p.scene, p.teacher) for p in selected)
+    evidence = dict(admissions=admitted["sha256"], review=file_hash(root / "teacher-review.json"))
+    result = _manifest(dict(body, rows=[rows[name] for name in order], collection_sha256=digest(evidence)))
+    if path.is_file():
+        if read(path) != result:
+            raise ValueError("Frozen teacher manifest differs from the paired review")
+    else:
+        atomic_json(path, result)
+    return result
+
+
+def collect(outputs, config, concept, minimum, attempts, *, review_teachers=False):
     root = outputs.root
     identity = dict(
         vibe=concept,
@@ -54,6 +161,21 @@ def collect(outputs, config, concept, minimum, attempts):
         protocol = "paired-scene-effect-v1"
     if protocol:
         identity["pair_check"] = protocol
+    admissions = root / "teacher-admissions.json"
+    if review_teachers:
+        from particle_sliders_vibe.teacher_review import POLICY
+
+        identity["teacher_review"] = POLICY
+        if admissions.is_file():
+            original = read(admissions)
+            validate_manifest(original)
+            if original["collection_identity"] != identity or len(original["rows"]) < minimum:
+                raise ValueError("Teacher admissions belong to another study")
+            return _review(outputs, original)
+        if (root / "manifest.json").exists() or (root / "teacher-review.json").exists():
+            raise ValueError("Missing original admissions for teacher review")
+    elif admissions.exists() or (root / "teacher-review.json").exists():
+        raise ValueError("Teacher review cannot be disabled on continuation")
     variation = "vibe-" + digest(identity)[:16]
     rows = []
     used = set()
@@ -115,29 +237,7 @@ def collect(outputs, config, concept, minimum, attempts):
                 qualified = [t for t in evidence["treatments"] if t["eligible"]]
                 if qualified:
                     best = max(qualified, key=lambda t: t["gain"])
-                    prompt = dict(neutral=scene["neutral"], positive=best["prompt"])
-                    key = digest(dict(round=trial, prompt=prompt))
-                    selection = dict(
-                        id=key,
-                        round=trial,
-                        prompt=prompt,
-                        seed=seed,
-                        gain=best["gain"],
-                        neutral=neutral,
-                        positive=best["positive"],
-                    )
-                    if protocol:
-                        selection["pair_check"] = best["pair_check"]
-                    rows.append(
-                        dict(
-                            id="vibe-" + key,
-                            variation=variation,
-                            split="train",
-                            **prompt,
-                            seeds=[seed],
-                            selection=selection,
-                        )
-                    )
+                    rows.append(_row(evidence, scene["neutral"], best, variation))
                     used.add(index)
             atomic_json(root / "teacher-decisions.json", trials)
         if len(rows) >= minimum:
@@ -157,8 +257,10 @@ def collect(outputs, config, concept, minimum, attempts):
         min_score=0.75,
         rows=rows,
     )
-    manifest["sha256"] = digest(manifest)
-    validate_manifest(manifest)
+    manifest = _manifest(manifest)
+    if review_teachers:
+        atomic_json(admissions, manifest)
+        return _review(outputs, manifest)
     atomic_json(root / "manifest.json", manifest)
     return manifest
 

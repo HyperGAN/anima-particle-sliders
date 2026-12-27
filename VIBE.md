@@ -319,6 +319,39 @@ anima-vibe-train --vibe 'Final Boss' --model-dir /models/anima-turbo-v11 \
   --out runs/boss --device cuda:0
 ```
 
+### Review eligible teacher pairs
+
+Install the [pinned Vibe dependencies](configs/anima/requirements-vibe.lock)
+and add `--review-teachers` to a new study to compare already rendered
+alternatives before building the native targets. Review is off by default.
+
+```sh
+anima-vibe-train --vibe 'Soft evening light' --model-dir /models/anima-turbo-v11 \
+  --out runs/evening-reviewed --review-teachers --prepare-only
+```
+
+The trainer keeps every qualifying scene in the final round, even above
+`--min-teachers`. Only a scene with at least two eligible treatments needs
+extra judge calls. Each treatment must already pass the integrity checks,
+the OFF ceiling, ON score of at least 0.75, positive gain and any required
+concept-specific pair check. The reviewer sees OFF then ON and looks for
+a clear requested change with the subject, shot and image intact. An
+alternative scoring at least 0.75 can replace the original winner if that
+winner scores at most 0.25. The scene and seed stay fixed. This step uses
+no extra renders and leaves all validation panels alone.
+
+Compare the original `teacher-admissions.json` with `manifest.json` to see
+which pairs changed. The latter binds the original admissions and the
+decisions in `teacher-review.json` to the training cache. A missing answer
+pauses review. Resume in the same directory to retry that question, or
+omit `--prepare-only` after preparation to train. The run remembers the
+review setting. Changing it requires a fresh directory. The separate
+`--boss-targets` recipes pin specific image pairs and cannot use review.
+
+The [Studio phrase trainer](research/vibe-regime/README.md#review-teachers-before-training)
+has its own opt-in and admission rules. Neither path has a measured gain
+on finished Anima sliders yet.
+
 ### ExportV2 for fresh training
 
 Fresh Turbo and non-Turbo runs default to `ANIMA_EXPORT_POLICY=paired-up-v2`.

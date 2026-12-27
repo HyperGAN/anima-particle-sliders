@@ -56,7 +56,8 @@ def trial(regime, tmp_path, monkeypatch):
             value = scores[name]
             return row | (value if isinstance(value, dict) else {"boss": value})
 
-        out = SimpleNamespace(root=tmp_path, image=render, judge=SimpleNamespace(_decide=decide))
+        out = SimpleNamespace(root=tmp_path, image=render, judge=SimpleNamespace(_decide=decide),
+                              runtime=SimpleNamespace(identity={"model": "fixture"}))
         spec = {"vibe": "evening", "teaching": teaching}
         reader = SimpleNamespace(single=lambda _: {"effect": .1, "broken": 0., "structure": "pass"}, measure=measure)
         with ThreadPoolExecutor(1) as pool:

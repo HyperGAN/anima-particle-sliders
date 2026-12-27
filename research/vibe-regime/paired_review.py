@@ -2,12 +2,12 @@
 
 import os
 
-from particle_sliders.alpha_tune_jev import _Image
 from particle_sliders.candidate_failure import FileRecord
 from teacher_selection import qualifies, teacher
 
 from lumen_studio.contracts import atomic_json, file_hash
 from lumen_studio.study.outputs import read
+from lumen_studio.study.teachers import review_candidates
 
 
 def review_policy(root, *, frozen=False):
@@ -39,7 +39,7 @@ def review_policy(root, *, frozen=False):
 
 def review(out, original, scenes, *, replay):
     """Bind every eligible pair. Keep Anima's original slot order even after backfill."""
-    from particle_sliders_vibe.teacher_review import Pair, review_pairs
+    from particle_sliders_vibe.teacher_review import Pair
 
     rows, admitted = original["record"], original["kept"]
     pending = dict(admitted)
@@ -63,14 +63,16 @@ def review(out, original, scenes, *, replay):
     if pending:
         raise ValueError("Missing eligible pair for a previously admitted teacher")
 
-    def judge(pair, state, questions):
+    def images(pair):
         row = rows[pair.row]
-        refs = row["neutral"], row["options"][pair.option]["image"]
-        images = tuple(_Image.read(FileRecord(**ref)) for ref in refs)
-        answer = out.judge._decide(images, state, questions)
-        return None if answer is None else answer.get("useful")
+        return row["neutral"], row["options"][pair.option]["image"]
 
-    selected = review_pairs(out.root, vibe=original["vibe"], pairs=pairs, judge=None if replay else judge)
+    admissions = file_hash(out.root / "teacher-rounds.json")
+    selected = review_candidates(
+        out, original["vibe"], pairs, images, collector=original["selection"]["protocol"],
+        admissions_sha256=admissions,
+        replay=replay or (out.root / "targets").exists() or (out.root / "result.json").exists(),
+    )
     slots = dict(zip((p.scene for p in pairs if p.kept), selected, strict=True))
     kept = {slots[name].scene: slots[name].teacher for name in admitted}
     if len(kept) != len(admitted):
@@ -80,4 +82,4 @@ def review(out, original, scenes, *, replay):
         record[pair.row]["chosen"] = pair.teacher["positive"]
     return dict(original, admitted=admitted, kept=kept, record=record,
                 review_sha256=file_hash(out.root / "teacher-review.json"),
-                admission_sha256=file_hash(out.root / "teacher-rounds.json"))
+                admission_sha256=admissions)
