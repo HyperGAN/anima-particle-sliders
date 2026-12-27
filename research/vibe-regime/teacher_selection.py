@@ -19,6 +19,19 @@ def qualifies(option, minimum_score=MIN_VIBE_SCORE):
             and option["matched"] >= MIN_QUALITY)
 
 
+def teacher(row, option, scenes):
+    """Build the same native target inputs for an admission or a reviewed replacement."""
+    pair = dict(
+        neutral=scenes[row["scene"]]["neutral"], positive=option["positive"],
+        seed=row["seed"], framing=row["framing"], boss=option["boss"], case=option.get("case"),
+        neutral_image={k: row["neutral"][k] for k in ("path", "sha256")},
+        positive_image={k: option["image"][k] for k in ("path", "sha256")})
+    if "explicit" in option:
+        # Preserve exact historical receipts for frozen caches.
+        pair["explicit"] = option["explicit"]
+    return pair
+
+
 def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None):
     """Keep previously admitted pairs, then fill open slots in score order."""
     retained = retained or {}
@@ -38,16 +51,8 @@ def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE
         name = row["scene"]
         if name in kept:
             continue
-        neutral = row["neutral"]
         row["chosen"] = option["positive"]
-        kept[name] = dict(
-            neutral=scenes[name]["neutral"], positive=option["positive"],
-            seed=row["seed"], framing=row["framing"], boss=option["boss"], case=option.get("case"),
-            neutral_image={k: neutral[k] for k in ("path", "sha256")},
-            positive_image={k: option["image"][k] for k in ("path", "sha256")})
-        if "explicit" in option:
-            # Preserve exact historical receipts for frozen caches.
-            kept[name]["explicit"] = option["explicit"]
+        kept[name] = teacher(row, option, scenes)
         if len(kept) == limit:
             break
     if any(kept.get(name) != pair for name, pair in retained.items()):

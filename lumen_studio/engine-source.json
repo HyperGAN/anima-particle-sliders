@@ -11,9 +11,11 @@
     "lumen_studio_scoped/training.py": "4db3155f04e77666d68487d55a07eb0d9da96f653ceda7be0e8ca477c8a13200",
     "release_tools/distill.py": "b7482cfe32902d95526ce3d9fe6885fb5dfaabae6a546da38ec7e5e978cf4933",
     "research/vibe-regime/federated_inputs.py": "7bbec755e84f0f32ae4ad7dc23f3f891e0bf5a282507d2689f568b654dbf7d88",
-    "research/vibe-regime/regime.py": "d71abce8d3005c58e3d43b870f8622a5af796642545c439fc17d7f2fa9c46468",
+    "research/vibe-regime/paired_review.py": "a21c7d145af14e8f5236c3a78c37743228adba191a703be675a2f8292bcc97db",
+    "research/vibe-regime/regime.py": "8716485dc73ebaf26ba78da9dc7e869270212d90256cff2658196d9197b9da72",
     "research/vibe-regime/retained.py": "685114ef3955601c795f3f1dfa27fc983c636685a89e3742e56690a796ce4e33",
-    "research/vibe-regime/slider_export.py": "8b5d392330a96cacb349caea95ffdd59300b85644288f8037f72231436c9d53c"
+    "research/vibe-regime/slider_export.py": "8b5d392330a96cacb349caea95ffdd59300b85644288f8037f72231436c9d53c",
+    "research/vibe-regime/teacher_selection.py": "5068db56d6ed00f6e69203927ea6b2020666256df6d9ce4483dfe882b4d9dc6d"
   },
   "hypergan_commit": "c667a8eb5d4be43484be6c519d378f53c1d8f1ac",
   "hypergan_sha256": "6663307444f477c773749eb8d1655b831d14669ed58a56ef3d3815184a503e78",
