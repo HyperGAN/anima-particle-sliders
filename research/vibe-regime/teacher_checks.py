@@ -81,6 +81,16 @@ def verdict(profile, scores):
     return next((key for key in CHECKS[profile] if scores[key] < MIN_CHECK), "pass")
 
 
+def empty_batches(rows, kept, batch_size):
+    """Count consecutive measured misses separately for initial and revised captions."""
+    misses = [0, 0]
+    for row in rows:
+        name = row["scene"]
+        recipe = int(name.startswith("teaching-extra-"))
+        misses[recipe] = 0 if name in kept else misses[recipe] + 1
+    return tuple(count >= batch_size for count in misses)
+
+
 def verify_rounds(runtime, scenes, rows):
     """Check the bindings of saved profiled inputs, including inherited job paths."""
     seen = set()
@@ -91,6 +101,10 @@ def verify_rounds(runtime, scenes, rows):
                 or (row["options"] and [{"positive": o["positive"]} for o in row["options"]] != scene["treatments"])):
             raise ValueError("Teacher round differs from its fixed scene")
         seen.add(name)
+        baseline = row["baseline"]
+        if any(o.get("original") != baseline["effect"] or o.get("off_broken") != baseline["broken"]
+               or o.get("baseline_structure") != baseline["structure"] for o in row["options"]):
+            raise ValueError("Saved treatment differs from its OFF reading")
         for prompt, ref in [(scene["neutral"], row["neutral"]),
                             *((o["positive"], o["image"]) for o in row["options"])]:
             image = Path(ref["path"])

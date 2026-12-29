@@ -44,7 +44,7 @@ from teacher_budget import teaching_budget
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
     LIMIT, MAX_NEUTRAL_SCORE, MIN_QUALITY, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers,
-    qualifies, unit as unit_score, unmeasured_attempt,
+    eligible_for_checks, unit as unit_score, unmeasured_attempt,
 )
 
 VERSION = "matched-scene-v2"
@@ -70,6 +70,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             raise ValueError("Additional teacher prompts overlap the original collection")
         scenes.update((scene["id"], scene) for scene in batch["scenes"])
     if profile:
+        if len({s["seed"] for s in scenes.values()}) != len(scenes):
+            raise ValueError("Teaching scenes require distinct seeds")
         for name, scene in scenes.items():
             if scene["treatments"] != treatments(profile, scene["neutral"], revised=name.startswith("teaching-extra-")):
                 raise ValueError("Teaching treatments changed under this run")
@@ -102,7 +104,9 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     def starting_status(baseline):
         if (baseline["structure"] == "unmeasured" or baseline["effect"] is None or baseline["broken"] is None):
             return "unmeasured"
-        if baseline["structure"] != "pass" or baseline["effect"] > MAX_NEUTRAL_SCORE or baseline["broken"] > .5:
+        min_quality = teacher_checks.MIN_CHECK if profile else MIN_QUALITY
+        if (baseline["structure"] != "pass" or baseline["effect"] > MAX_NEUTRAL_SCORE
+                or baseline["broken"] > 1 - min_quality):
             return "rejected"
         return "accepted"
 
@@ -127,7 +131,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             row = job.result()
             option.update({k: v for k, v in row.items() if k != "on"})
             option["reading_status"] = "unmeasured" if row["case"] is None else "measured"
-            if profile and qualifies(option):
+            if profile and eligible_for_checks(option, profile=profile):
                 option["check_reason"] = teacher_checks.verdict(profile, option.get("checks"))
                 if option["check_reason"] == "unmeasured":
                     option["reading_status"] = "unmeasured"
@@ -136,6 +140,12 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         minimum_score = admission["minimum_score"] / 100 if admission is not None else MIN_VIBE_SCORE
         return select_teachers(rounds, scenes, limit=limit, minimum_score=minimum_score, retained=retained,
                                profile=profile)
+
+    def unanswered(rows):
+        # A measured failure alongside a missing reading is not an empty batch.
+        # A proven winner needs no further reads to fill its own scene.
+        return profile and any(row["scene"] not in kept and any(
+            option["reading_status"] == "unmeasured" for option in row["options"]) for row in rows)
 
     def receipt(kept):
         result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept,
@@ -192,7 +202,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         # An unresolved image in an otherwise measured round can be a persistent ambiguity.
         # A completely unanswered last round is the outage that originally paused collection.
         latest = [row for row in rounds if row.get("attempt", 0) == attempt - 1]
-        if len(kept) < limit and latest and all(unmeasured_attempt(row) for row in latest):
+        if len(kept) < limit and (unanswered(pending) or (latest and all(unmeasured_attempt(row) for row in latest))):
             raise Unmeasured("Saved teacher images are still unmeasured; resume to retry the same round")
 
     def admit(rows):
@@ -219,7 +229,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
                     staged.add(row["scene"])
         admit([row for row in rows if row["starting_status"] == "rejected"])
         atomic_json(progress, receipt(kept))
-        if pause_on_outage and len(starts) < limit - len(kept) and all(unmeasured_attempt(row) for row in rows):
+        if (profile and awaiting) or (pause_on_outage and len(starts) < limit - len(kept)
+                                     and all(unmeasured_attempt(row) for row in rows)):
             raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
 
     if awaiting and len(kept) < limit:
@@ -237,6 +248,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         needed = limit - len(kept)
         if profile:
             needed = min(needed, batch_size)
+            if starts and len(rounds) + len(starts) >= 2 * len(spec["teaching"]):
+                needed = min(needed, len(starts))
         if len(starts) >= needed:
             rows = starts[:needed]
             for row in rows:
@@ -247,7 +260,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             del starts[:needed]
             admit(rows)
             atomic_json(progress, receipt(kept))
-            if all(unmeasured_attempt(row) for row in rows):
+            if unanswered(rows) or all(unmeasured_attempt(row) for row in rows):
                 raise Unmeasured("Teacher treatments were unmeasured; resume to retry the saved images")
             print(f"Teacher round {attempt}: {len(kept)}/{limit} scenes qualified", flush=True)
             continue
@@ -263,16 +276,16 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         if profile:
             # An empty measured batch calls for new captions, never a weaker
             # cutoff. Bound both the rewrite and the overall render budget.
-            measured = [row for row in rounds if not unmeasured_attempt(row)]
-            revised = [row for row in measured if row["scene"].startswith("teaching-extra-")]
-            if (not kept and len(measured) >= batch_size) or extension["batches"]:
+            # Count consecutive measured misses, even after a partial success.
+            first_empty, second_empty = teacher_checks.empty_batches(rounds, kept, batch_size)
+            if first_empty or extension["batches"]:
                 candidates = []
             remaining = 2 * len(spec["teaching"]) - len(unavailable)
-            if remaining <= 0 or (not kept and len(revised) >= batch_size):
+            if remaining <= 0 or second_empty:
                 atomic_json(progress, receipt(kept))
                 raise RuntimeError(
                     f"Only {len(kept)}/{limit} teaching pairs qualified at the fixed {MIN_VIBE_SCORE:.0%} minimum "
-                    f"after {len(measured)} measured scenes. Revise the scenes before training."
+                    f"after {len(rounds)} measured scenes. Revise the scenes before training."
                 )
             gap = min(gap, remaining)
             candidates = candidates[:gap]

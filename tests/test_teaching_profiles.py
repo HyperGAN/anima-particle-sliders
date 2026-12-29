@@ -96,6 +96,9 @@ def test_every_dimension_is_required_even_in_optional_review(regime, vibe):
                   baseline_structure="pass", candidate_structure="pass", checks=scores)
     assert qualifies(option, profile=profile)
     assert not qualifies(dict(option, boss=.74), minimum_score=0, profile=profile)
+    for key in ("quality", "matched"):
+        assert not qualifies({**option, key: .74}, minimum_score=0, profile=profile)
+        assert qualifies({**option, key: .74})  # ordinary runs keep their own threshold
     for key in scores:
         partial = scores.copy()
         del partial[key]
@@ -107,7 +110,7 @@ def test_every_dimension_is_required_even_in_optional_review(regime, vibe):
     assert qualifies(dict(option, checks=None, boss=.55), minimum_score=.5)  # historical runs
 
 
-def trial(regime, tmp_path, vibe, evaluate):
+def trial(regime, tmp_path, vibe, evaluate, *, baseline=lambda _: .1, batch_size=2, limit=2):
     grid = writer.load_spec(tmp_path, vibe, ask=scenes, teaching_scenes=8)
     generated, judged = {}, []
 
@@ -125,7 +128,7 @@ def trial(regime, tmp_path, vibe, evaluate):
     def decide(images, state, questions):
         prompts = [next(p for (p, s), ref in generated.items() if ref.path == im.record.path) for im in images]
         if "effect" in questions:
-            return dict(effect=.9 if "," in prompts[0] else .1)
+            return dict(effect=.9 if "," in prompts[0] else baseline(prompts[0]))
         if "matched" in questions:
             return dict(matched=.95)
         assert len(prompts) == 2 and prompts[1].startswith(prompts[0])
@@ -139,7 +142,7 @@ def trial(regime, tmp_path, vibe, evaluate):
 
     def collect():
         with ThreadPoolExecutor(1) as pool:
-            return regime.collect(out, grid, pool, reader, batch_size=2, limit=2)
+            return regime.collect(out, grid, pool, reader, batch_size=batch_size, limit=limit)
 
     return SimpleNamespace(collect=collect, generated=generated, judged=judged, grid=grid, reader=reader)
 
@@ -209,7 +212,7 @@ def test_missing_evidence_retries_the_exact_pair_without_rewriting(regime, tmp_p
         run.collect()
 
 
-@pytest.mark.parametrize("change", ["seed", "caption", "receipt", "image", "duplicate"])
+@pytest.mark.parametrize("change", ["seed", "caption", "receipt", "image", "duplicate", "baseline"])
 def test_resumed_teachers_are_bound_to_the_actual_inputs(regime, tmp_path, change):
     run = trial(regime, tmp_path, GLASSES, lambda _, scores: scores)
     receipt = run.collect()
@@ -225,8 +228,117 @@ def test_resumed_teachers_are_bound_to_the_actual_inputs(regime, tmp_path, chang
         atomic_json(image.parent / "render.json", {})
     elif change == "image":
         image.write_bytes(b"changed")
+    elif change == "baseline":
+        row["baseline"]["effect"] = .9
     else:
         receipt["record"].append(row)
     atomic_json(tmp_path / "teachers.json", receipt)
     with pytest.raises(ValueError):
         run.collect()
+
+
+def test_one_unmeasured_option_in_a_rejected_scene_retries_the_same_images(regime, tmp_path):
+    ready = False
+
+    def evaluate(prompts, scores):
+        if "teaching-01" in prompts[0]:
+            return scores
+        if prompts[1] == profiles.treatments(profiles.GLASSES, prompts[0])[0]["positive"]:
+            return scores if ready else None
+        return dict(scores, fitted=.5)
+
+    run = trial(regime, tmp_path, GLASSES, evaluate)
+    for _ in range(2):
+        with pytest.raises(Unmeasured, match="unmeasured"):
+            run.collect()
+        assert len(run.generated) == 8 and not (tmp_path / "teacher-extension.json").exists()
+    ready = True
+    assert len(run.collect()["kept"]) == 2
+    assert len(run.generated) == 8 and len(run.judged) == 8
+
+
+def test_a_partial_success_cannot_mask_subsequent_empty_batches(regime, tmp_path, monkeypatch):
+    import teacher_extension
+    monkeypatch.setattr(teacher_extension, "request_batch", scenes)
+
+    def evaluate(prompts, scores):
+        return scores if "teaching-01" in prompts[0] else dict(scores, coverage=.25)
+
+    run = trial(regime, tmp_path, WATER, evaluate)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="1/2 teaching pairs qualified at the fixed 75%"):
+            run.collect()
+        saved = read(tmp_path / "teacher-rounds.json")
+        assert len(saved["record"]) == 5 and len(saved["kept"]) == 1
+        assert len(run.generated) == 20 and "admission" not in saved
+        assert not (tmp_path / "teachers.json").exists()
+
+
+def test_fixed_seed_identity_across_extra_scenes(regime, tmp_path, monkeypatch):
+    import teacher_extension
+    monkeypatch.setattr(teacher_extension, "request_batch", scenes)
+    run = trial(regime, tmp_path, WATER, lambda p, s: s if "extra" in p[0] else dict(s, washes=.5))
+    run.collect()
+    path = tmp_path / "teacher-extension.json"
+    extension = read(path)
+    batch, = extension["batches"]
+    batch["scenes"][0]["seed"] = run.grid["teaching"][0]["seed"]
+    batch["sha256"] = digest(batch["scenes"])
+    atomic_json(path, extension)
+    with pytest.raises(ValueError, match="distinct seeds"):
+        run.collect()
+
+
+def test_missing_start_preserves_the_other_start(regime, tmp_path):
+    ready = False
+    run = trial(regime, tmp_path, GLASSES, lambda _, scores: scores,
+                baseline=lambda p: .1 if ready or "teaching-01" in p else None)
+    for _ in range(2):
+        with pytest.raises(Unmeasured, match="Starting images"):
+            run.collect()
+        assert len(run.generated) == 2 and not run.judged
+        saved = read(tmp_path / "teacher-rounds.json")
+        assert len(saved["starting_images"]) == len(saved["unmeasured_starts"]) == 1
+    ready = True
+    assert len(run.collect()["kept"]) == 2
+    assert len(run.generated) == 8 and len(run.judged) == 6
+
+
+def test_small_trickle_of_passes_does_not_remove_the_total_start_budget(regime, tmp_path, monkeypatch):
+    import teacher_extension
+    monkeypatch.setattr(teacher_extension, "request_batch", scenes)
+    seen = {}
+
+    def evaluate(prompts, scores):
+        position = seen.setdefault(prompts[0], len(seen))
+        return scores if position % 3 == 0 else dict(scores, background=.5)
+
+    run = trial(regime, tmp_path, WATER, evaluate, batch_size=8, limit=8)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="6/8 teaching pairs qualified at the fixed 75%"):
+            run.collect()
+        assert len(run.generated) == 64
+        saved = read(tmp_path / "teacher-rounds.json")
+        assert len(saved["record"]) == 16 and len(saved["kept"]) == 6
+        assert not saved["starting_images"] and not (tmp_path / "teachers.json").exists()
+
+
+def test_paired_review_can_only_consider_qualifying_substitutes(regime, tmp_path, monkeypatch):
+    import paired_review
+
+    def evaluate(prompts, scores):
+        return scores if "thin round" in prompts[1] else dict(scores, face_size=.5)
+
+    run = trial(regime, tmp_path, GLASSES, evaluate)
+    saved = run.collect()
+    offered = []
+
+    def inspect(out, vibe, pairs, images, **options):
+        offered.extend(pairs)
+        atomic_json(tmp_path / "teacher-review.json", {})
+        return [pair for pair in pairs if pair.kept]
+
+    monkeypatch.setattr(paired_review, "review_candidates", inspect)
+    result = paired_review.review(run.reader.out, saved, {s["id"]: s for s in run.grid["teaching"]}, replay=False)
+    assert len(offered) == 2 and all(p.kept and p.option == 0 for p in offered)
+    assert result["kept"] == saved["kept"]

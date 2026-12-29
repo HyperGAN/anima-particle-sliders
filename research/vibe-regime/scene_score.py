@@ -12,7 +12,7 @@ from particle_sliders.candidate_failure import FileRecord
 from lumen_studio.study import working_score as ws
 from lumen_studio.vibe_integrity import complete_ambiguity
 import teacher_checks
-from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY, qualifies
+from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY, eligible_for_checks
 
 
 class SceneReader:
@@ -65,7 +65,7 @@ class SceneReader:
         result = dict(on=on, original=before, boss=after, broken=broken, off_broken=off_broken,
                       baseline_structure=statuses[0], candidate_structure=statuses[1], matched=matched,
                       quality=quality, case=case)
-        if self.teaching_profile and qualifies(result):
+        if self.teaching_profile and eligible_for_checks(result, profile=self.teaching_profile):
             result["checks"] = self.out.judge._decide(
                 pair, teacher_checks.PAIR_STATE, teacher_checks.questions(self.teaching_profile)
             )

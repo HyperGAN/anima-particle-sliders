@@ -19,8 +19,9 @@ BRIEF = {
         "including exclusions. Do not impose a bare or clear face."
     ),
     WATERCOLOR: (
-        "Describe an ordinary landscape, botanical study or still life. Use simple distinct silhouettes, "
-        "fixed spatial relationships, colors and a viewpoint. Describe the scene itself from edge to edge. "
+        "Describe an ordinary landscape, botanical study or still life. Use a simple silhouette, "
+        "distinct colors, fixed spatial relationships and a viewpoint. Try a clear horizon, a flowering "
+        "branch across the sky or a single centered plant or fruit. Describe the scene from edge to edge. "
         "Omit medium, art materials, framing devices, people, galleries and display surfaces."
     ),
 }
@@ -108,7 +109,9 @@ def treatments(profile, neutral, *, revised=False):
              "watercolour, transparent aquarelle painting, pale flowing washes, soft wet brushwork")
             if revised else
             ("watercolor (medium), traditional media, delicate transparent washes of watercolor, wet-in-wet, loose brushwork",
-             "watercolor washes across the scene, transparent layers of color, soft pigment blooms",
-             "wet-on-wet watercolour, loose translucent washes, feathered edges and granulating pigment")
+             "watercolor (medium), traditional media, wet-on-wet watercolor, delicate translucent pigment blooms "
+             "in all areas, soft diffuse edges",
+             "watercolor (medium), watercolor (medium), aquarelle, traditional media, transparent colors, "
+             "wet edges and granulating pigment")
         )
     return [dict(positive=f"{neutral}, {cue}") for cue in cues]
