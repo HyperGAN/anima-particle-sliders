@@ -1,5 +1,7 @@
 """Qualify matched teachers and rank the survivors by visible phrase strength."""
 
+from teacher_checks import verdict
+
 LIMIT = 16
 MIN_VIBE_SCORE = 0.75
 MAX_NEUTRAL_SCORE = 0.35
@@ -10,7 +12,12 @@ def unit(value):
     return type(value) in (float, int) and 0 <= value <= 1
 
 
-def qualifies(option, minimum_score=MIN_VIBE_SCORE):
+def qualifies(option, minimum_score=MIN_VIBE_SCORE, *, profile=None):
+    if profile:
+        minimum_score = max(MIN_VIBE_SCORE, minimum_score)
+        if (option.get("reading_status") != "measured"
+                or verdict(profile, option.get("checks")) != "pass"):
+            return False
     return (option.get("reading_status") != "unmeasured"
             and option.get("baseline_structure") == option.get("candidate_structure") == "pass"
             and all(unit(option.get(key)) for key in ("original", "boss", "quality", "matched"))
@@ -32,14 +39,14 @@ def teacher(row, option, scenes):
     return pair
 
 
-def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None):
+def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None, profile=None):
     """Keep previously admitted pairs, then fill open slots in score order."""
     retained = retained or {}
     ranked = []
     for row in rounds:
         row["chosen"] = None
         prior = retained.get(row["scene"])
-        eligible = [o for o in row["options"] if qualifies(o, minimum_score) and (
+        eligible = [o for o in row["options"] if qualifies(o, minimum_score, profile=profile) and (
             prior is None or (prior["seed"], prior["positive"], prior.get("explicit"))
             == (row["seed"], o["positive"], o.get("explicit"))
         )]

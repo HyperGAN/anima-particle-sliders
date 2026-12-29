@@ -7,6 +7,7 @@ import os
 from lumen_studio.contracts import atomic_json, digest
 from lumen_studio.study.outputs import read
 from lumen_studio.study.scene_library import CHARACTER_PROFILE_FRAMINGS
+from lumen_studio.study import teaching_profiles as profiles
 from lumen_studio.study.scene_prompts import (
     DEFAULT_MODEL, GROUPS, NEUTRAL_GUIDANCE, author_scenes, request_batch, writer_target,
 )
@@ -42,7 +43,16 @@ def next_scenes(root, spec, scenes, kept, attempt, limit, extension, provider, p
         {"neutral": teacher["neutral"], "positive": teacher["positive"]}
         for teacher in list(kept.values())[:3]
     ]
-    if "neutral_instructions" in writer:
+    teaching_profile = profiles.profile_of(writer, spec["vibe"])
+    if teaching_profile:
+        profiles.frame(anchors, teaching_profile, offset=attempt)
+        revise = (
+            "Try simpler, near-frontal adult busts with stable lighting and a quiet background."
+            if teaching_profile == profiles.GLASSES else
+            "Choose a single large silhouette and broad areas of sky, foliage or water with a fixed horizon."
+        )
+        writer = dict(writer, revised=True, instructions=writer["instructions"] + "\n" + revise)
+    elif "neutral_instructions" in writer:
         writer = dict(writer, instructions=writer["instructions"] + """
 
 Use the admitted pairs, when supplied, as examples of edit size and clarity for the fixed scene.""")
@@ -60,7 +70,7 @@ as examples of edit size and clarity. Invent distinct subjects and settings for 
     grid.update(vibe=spec["vibe"], teaching=anchors)
     author_scenes(grid, root, writer, partial(request_batch, provider=provider),
                   groups=("teaching",), exclude=exclusions, save_teaching_progress=False,
-                  request_context={"admitted_pair_examples": examples} if examples else None)
+                  request_context={"admitted_pair_examples": examples} if examples and not teaching_profile else None)
     batch = dict(attempt=attempt, scenes=anchors, sha256=digest(anchors))
     extension["batches"].append(batch)
     atomic_json(Path(root) / "teacher-extension.json", extension)

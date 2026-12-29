@@ -23,6 +23,7 @@ from lumen_studio.study.boss_targets import (
     BLENDED_SCENE_LAYOUT, BLENDED_SCENE_METHOD, SCENE_LAYOUT, SCENE_METHOD, add_boss_scenes,
 )
 from lumen_studio.study.judge import StudyJudge, provider_identity
+from lumen_studio.study.teaching_profiles import profile_of, treatments
 from lumen_studio.study.objectives import MATCHED_GAIN
 from lumen_studio.study.outputs import Outputs, Unmeasured, read
 from lumen_studio.study.scalar_search import search_constant
@@ -35,6 +36,7 @@ from campaign import MODEL, ROOT, open_runtime
 from paired_review import review, review_policy
 from prompt_writer import current_spec, rewrite_baseline
 import questions
+import teacher_checks
 from scene_score import SceneReader
 from retained import checkpoint
 from slider_export import export_slider, expose_targets, recover_publication
@@ -42,7 +44,7 @@ from teacher_budget import teaching_budget
 from teacher_extension import load_extension, next_scenes
 from teacher_selection import (
     LIMIT, MAX_NEUTRAL_SCORE, MIN_QUALITY, MIN_VIBE_SCORE, adaptive_selection, admit_reading, select_teachers,
-    unit as unit_score, unmeasured_attempt,
+    qualifies, unit as unit_score, unmeasured_attempt,
 )
 
 VERSION = "matched-scene-v2"
@@ -54,15 +56,29 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     selection = dict(protocol=VERSION, metric="boss", minimum_score=MIN_VIBE_SCORE,
                      max_neutral_score=MAX_NEUTRAL_SCORE, limit=limit, teaching=digest(spec["teaching"]))
     root = out.root
+    profile = profile_of(spec.get("prompt_writer", {}), spec["vibe"])
+    if profile:
+        selection.update(teaching_profile=profile, batch_size=batch_size, min_check=teacher_checks.MIN_CHECK)
+        reader = reader.for_teaching(profile)
     policy = review_policy(root, frozen=bool(spec.get("catalog")))
     if policy:
         selection["review"] = policy
     extension = load_extension(root, selection["teaching"])
     for batch in extension["batches"]:
+        if profile and any(scene["id"] in scenes or not scene["id"].startswith("teaching-extra-")
+                           for scene in batch["scenes"]):
+            raise ValueError("Additional teacher prompts overlap the original collection")
         scenes.update((scene["id"], scene) for scene in batch["scenes"])
+    if profile:
+        for name, scene in scenes.items():
+            if scene["treatments"] != treatments(profile, scene["neutral"], revised=name.startswith("teaching-extra-")):
+                raise ValueError("Teaching treatments changed under this run")
     path, progress = root / "teachers.json", root / "teacher-rounds.json"
     saved = {p: read(p) for p in (path, progress, root / "teachers-incomplete.json") if p.exists()}
     receipts = list(saved.values())
+    if any(doc.get("selection", {}).get("teaching_profile") != profile or (
+            profile and (doc["selection"] != selection or doc.get("admission") is not None)) for doc in receipts):
+        raise ValueError("Teaching profile changed under this run")
     prior = next((doc for doc in receipts if doc.get("selection") == selection), receipts[0] if receipts else {})
     if policy:
         # The journal is bound to the original admissions, never to the revised gallery.
@@ -76,6 +92,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     rounds = prior.get("record", [])
     starts = prior.get("starting_images", [])
     awaiting = prior.get("unmeasured_starts", [])
+    if profile and prior:
+        teacher_checks.verify_rounds(out.runtime, scenes, [*rounds, *starts, *awaiting])
     admission = prior.get("admission")
     if admission is not None and admission["batch_size"] != batch_size:
         raise ValueError("Teacher admission batch size changed across continuation")
@@ -109,10 +127,15 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             row = job.result()
             option.update({k: v for k, v in row.items() if k != "on"})
             option["reading_status"] = "unmeasured" if row["case"] is None else "measured"
+            if profile and qualifies(option):
+                option["check_reason"] = teacher_checks.verdict(profile, option.get("checks"))
+                if option["check_reason"] == "unmeasured":
+                    option["reading_status"] = "unmeasured"
 
     def selected():
         minimum_score = admission["minimum_score"] / 100 if admission is not None else MIN_VIBE_SCORE
-        return select_teachers(rounds, scenes, limit=limit, minimum_score=minimum_score, retained=retained)
+        return select_teachers(rounds, scenes, limit=limit, minimum_score=minimum_score, retained=retained,
+                               profile=profile)
 
     def receipt(kept):
         result = dict(vibe=spec["vibe"], selection=selection, record=rounds, kept=kept,
@@ -160,7 +183,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         if pending:
             measure_rows(pending, retry=not legacy)
         kept = selected()
-    if attempts is None and admission is None:
+    if not profile and attempts is None and admission is None:
         admission = dict(batch_size=batch_size, attempts=0, admitted=0, minimum_score=round(MIN_VIBE_SCORE * 100),
                          changes=[])
     attempt = max((row.get("attempt", 0) for row in (*rounds, *starts, *awaiting)), default=-1) + 1
@@ -212,6 +235,8 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             admit_starts(retry_starts, readings, pause_on_outage=whole_batch)
     while len(kept) < limit:
         needed = limit - len(kept)
+        if profile:
+            needed = min(needed, batch_size)
         if len(starts) >= needed:
             rows = starts[:needed]
             for row in rows:
@@ -231,19 +256,35 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
 
         staged = {row["scene"] for row in starts}
         unavailable = set(kept) | staged
-        if attempts is None:
+        if attempts is None or profile:
             unavailable.update(row["scene"] for row in (*rounds, *awaiting))
         gap = needed - len(starts)
         candidates = [scene for scene in spec["teaching"] if scene["id"] not in unavailable][:gap]
+        if profile:
+            # An empty measured batch calls for new captions, never a weaker
+            # cutoff. Bound both the rewrite and the overall render budget.
+            measured = [row for row in rounds if not unmeasured_attempt(row)]
+            revised = [row for row in measured if row["scene"].startswith("teaching-extra-")]
+            if (not kept and len(measured) >= batch_size) or extension["batches"]:
+                candidates = []
+            remaining = 2 * len(spec["teaching"]) - len(unavailable)
+            if remaining <= 0 or (not kept and len(revised) >= batch_size):
+                atomic_json(progress, receipt(kept))
+                raise RuntimeError(
+                    f"Only {len(kept)}/{limit} teaching pairs qualified at the fixed {MIN_VIBE_SCORE:.0%} minimum "
+                    f"after {len(measured)} measured scenes. Revise the scenes before training."
+                )
+            gap = min(gap, remaining)
+            candidates = candidates[:gap]
         if not candidates and spec.get("catalog"):
             raise Unmeasured("Catalog exhausted before enough teachers passed the app's admission checks")
         if not candidates:
-            candidates = next_scenes(root, spec, scenes, kept, attempt, limit - len(starts), extension,
+            candidates = next_scenes(root, spec, scenes, kept, attempt, len(kept) + gap, extension,
                                      provider, sampling(getattr(out, "runtime", None)))
             scenes.update((scene["id"], scene) for scene in candidates)
         rows, readings = [], []
         for scene in candidates:
-            seed = scene["seed"] if spec.get("catalog") else scene["seed"] + 104729 * attempt
+            seed = scene["seed"] if profile or spec.get("catalog") else scene["seed"] + 104729 * attempt
             neutral = asdict(out.image(scene["neutral"], seed))
             rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
                              neutral=neutral, options=[]))

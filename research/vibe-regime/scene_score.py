@@ -11,14 +11,23 @@ from particle_sliders.candidate_failure import FileRecord
 
 from lumen_studio.study import working_score as ws
 from lumen_studio.vibe_integrity import complete_ambiguity
-from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY
+import teacher_checks
+from teacher_selection import MAX_NEUTRAL_SCORE, MIN_QUALITY, qualifies
 
 
 class SceneReader:
+    teaching_profile = None
+
     def __init__(self, outputs, questions, *, rewrite_off=None):
         self.out, self.questions = outputs, questions
         self.rewrite_off = rewrite_off
         self.frozen_cases = None
+
+    def for_teaching(self, profile):
+        """Keep the dedicated teacher rubric out of strength search and evaluation."""
+        reader = SceneReader(self.out, dict(self.questions, effect=teacher_checks.effect_question(profile)))
+        reader.teaching_profile = profile
+        return reader
 
     def answer(self, images, key, field):
         question = self.questions[key]
@@ -53,9 +62,14 @@ class SceneReader:
             case = 0.
         elif statuses == ("pass", "pass") and None not in (before, after, quality):
             case = ws.effect(after, before) * quality
-        return dict(on=on, original=before, boss=after, broken=broken, off_broken=off_broken,
-                    baseline_structure=statuses[0], candidate_structure=statuses[1], matched=matched,
-                    quality=quality, case=case)
+        result = dict(on=on, original=before, boss=after, broken=broken, off_broken=off_broken,
+                      baseline_structure=statuses[0], candidate_structure=statuses[1], matched=matched,
+                      quality=quality, case=case)
+        if self.teaching_profile and qualifies(result):
+            result["checks"] = self.out.judge._decide(
+                pair, teacher_checks.PAIR_STATE, teacher_checks.questions(self.teaching_profile)
+            )
+        return result
 
     def baseline_cases(self, scenes):
         if self.frozen_cases is not None:

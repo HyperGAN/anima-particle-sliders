@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 from lumen_studio.contracts import atomic_json, digest
 from . import scene_library as library
+from . import teaching_profiles as profiles
 
 DEFAULT_MODEL = "google/gemini-flash-latest"
 TARGET = "Anima Turbo v1.1"
@@ -221,6 +222,9 @@ def generate_batch(writer, inputs, ask, *, used=(), legacy_cues=False, fixed_neu
             model, reply = ask(writer, request)
             rows = validate_rows(reply, inputs["scenes"], teaching=inputs.get("split", "teaching") == "teaching",
                                  legacy_cues=legacy_cues, fixed_neutrals=fixed_neutrals)
+            if profile := profiles.profile_of(writer, inputs["idea"]):
+                for row in rows:
+                    profiles.validate_neutral(profile, row["neutral"])
             return dict(model=model, scenes=check_new_captions(distinct_baselines(rows, used), inputs["idea"], used))
         except HTTPError as error:
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
@@ -282,9 +286,15 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                 grid["prompt_writer"] = saved["prompt_writer"]
                 grid["teaching_sha256"] = digest(grid["teaching"])
             elif version in library.SCENE_WRITER_VERSIONS:
+                profile = profiles.profile_of(saved["prompt_writer"], vibe)
                 for group in ("teaching", "search", "ranking", "watched", "confirmation"):
+                    profiles.frame(grid[group], profile)
                     for anchor, row in zip(grid[group], validate_rows({"scenes": saved[group]}, grid[group],
                                             teaching=group == "teaching", legacy_cues=version != library.WRITER_VERSION), strict=True):
+                        if profile:
+                            profiles.validate_neutral(profile, row["neutral"])
+                            if group == "teaching" and row["treatments"] != profiles.treatments(profile, row["neutral"]):
+                                raise ValueError("Saved treatments differ from the fixed scene")
                         anchor.update(row)
                 grid["prompt_writer"] = saved["prompt_writer"]
                 grid["teaching_sha256"] = digest(grid["teaching"])
@@ -328,6 +338,7 @@ def load_spec(root, vibe, *, ask=request_batch, provider=None, sampling_profile=
                     writer["training_style"] = style
                     if "neutral_instructions" not in writer:
                         writer["instructions"] = STYLE_GUIDANCE + "\n\n" + writer["instructions"]
+            writer = profiles.configure(writer, vibe)
         if provider is not None:
             writer = dict(writer, **provider.writer)
         count = library.TEACHING if teaching_scenes is None else teaching_scenes
@@ -364,6 +375,7 @@ def panel_digest(grid):
 def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                   save_teaching_progress=True, request_context=None):
     folder = root / "prompt-rewrites"
+    profile = profiles.profile_of(writer, grid["vibe"])
     version = grid.get("phrase_version", library.WRITER_VERSION)
     separate_neutrals = "neutral_instructions" in writer
     request_context = request_context or {}
@@ -390,12 +402,16 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
         used.update(" ".join(text.casefold().split()) for row in grid["teaching"] for text in captions(row))
     for split in groups:
         teaching = split == "teaching"
-        settings = writer if teaching else neutral_writer
+        if profile and save_teaching_progress:
+            profiles.frame(grid[split], profile)
+        settings = writer if teaching or profile else neutral_writer
         treatment_context = request_context if separate_neutrals and teaching else {}
         for start in range(0, len(grid[split]), BATCH_SIZE):
             group = grid[split][start:start + BATCH_SIZE]
             anchors = [{k: scene[k] for k in ("id", "framing")} for scene in group]
             inputs = dict(idea=grid["vibe"], split=split, scenes=anchors)
+            if profile and teaching:
+                inputs["split"] = "teaching_neutral"
             if style := writer.get("training_style"):
                 inputs["training_style"] = style
             if not separate_neutrals:
@@ -429,9 +445,18 @@ def author_scenes(grid, root, writer, ask, groups=GROUPS, *, exclude=(),
                 atomic_json(receipt, batch)
             else:
                 batch = generate_batch(settings, inputs, ask, used=used, legacy_cues=version != library.WRITER_VERSION)
+                if profile and teaching:
+                    for row in batch["scenes"]:
+                        row["treatments"] = profiles.treatments(profile, row["neutral"],
+                                                               revised=writer.get("revised", False))
                 atomic_json(receipt, batch)
             rows = distinct_baselines(validate_rows(batch, anchors, teaching=teaching, legacy_cues=version != library.WRITER_VERSION), used)
             for scene, written in zip(group, rows, strict=True):
+                if profile:
+                    profiles.validate_neutral(profile, written["neutral"])
+                    if teaching and written["treatments"] != profiles.treatments(
+                            profile, written["neutral"], revised=writer.get("revised", False)):
+                        raise ValueError("Authored treatments differ from the fixed scene")
                 scene.update(written)
                 previous_neutrals.append(written["neutral"])
                 used.update(" ".join(text.casefold().split()) for text in captions(written))
@@ -478,7 +503,8 @@ def current_spec(root, vibe, provider=None, *, sampling_profile=None, model_dir=
 def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
     """Replace a measured, unqualified OFF caption without inspecting any ON output."""
     saved_writer = spec.get("prompt_writer") or {}
-    neutral_instructions = saved_writer.get("neutral_instructions")
+    profile = profiles.profile_of(saved_writer, spec["vibe"])
+    neutral_instructions = saved_writer.get("instructions" if profile else "neutral_instructions")
     writer = dict(saved_writer, instructions=(
         "Write one standalone illustration prompt for an OFF evaluation scene. Use the supplied "
         "shot framing but choose a different everyday subject, action and setting from the rejected "
@@ -511,4 +537,6 @@ def rewrite_baseline(root, spec, scene, rejected, *, provider=None):
         batch = generate_batch(writer, inputs, ask, used=used)
         atomic_json(path, batch)
         rows = batch["scenes"]
+    if profile:
+        profiles.validate_neutral(profile, rows[0]["neutral"])
     return rows[0]["neutral"]
