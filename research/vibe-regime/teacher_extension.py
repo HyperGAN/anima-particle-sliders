@@ -7,7 +7,7 @@ import os
 from lumen_studio.contracts import atomic_json, digest
 from lumen_studio.study.outputs import read
 from lumen_studio.study.scene_library import CHARACTER_PROFILE_FRAMINGS
-from lumen_studio.study import teaching_profiles as profiles
+from lumen_studio.study import directional_edits as edits, teaching_profiles as profiles
 from lumen_studio.study.scene_prompts import (
     DEFAULT_MODEL, GROUPS, NEUTRAL_GUIDANCE, author_scenes, request_batch, writer_target,
 )
@@ -52,6 +52,10 @@ def next_scenes(root, spec, scenes, kept, attempt, limit, extension, provider, p
             "Choose a single large silhouette and broad areas of sky, foliage or water with a fixed horizon."
         )
         writer = dict(writer, revised=True, instructions=writer["instructions"] + "\n" + revise)
+    elif edits.enabled(spec):
+        writer = dict(writer, instructions=writer["instructions"] + """
+Use admitted pairs as examples of edit size while preserving this scene's own unrelated details.
+Try distinct subjects and locations. Show every requested change and keep the rest of the view fixed.""")
     elif "neutral_instructions" in writer:
         writer = dict(writer, instructions=writer["instructions"] + """
 

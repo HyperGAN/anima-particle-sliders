@@ -1,5 +1,6 @@
 """Qualify matched teachers and rank the survivors by visible phrase strength."""
 
+from lumen_studio.study import directional_edits as edits
 from teacher_checks import MIN_CHECK, verdict
 
 LIMIT = 16
@@ -12,20 +13,27 @@ def unit(value):
     return type(value) in (float, int) and 0 <= value <= 1
 
 
-def eligible_for_checks(option, minimum_score=MIN_VIBE_SCORE, *, profile=None):
+def eligible_for_checks(option, minimum_score=MIN_VIBE_SCORE, *, profile=None, directional=False):
     minimum_quality = MIN_CHECK if profile else MIN_QUALITY
+    max_neutral = edits.MIDPOINT if directional and not profile else MAX_NEUTRAL_SCORE
     if profile:
         minimum_score = max(MIN_VIBE_SCORE, minimum_score)
     return (option.get("reading_status") != "unmeasured"
             and option.get("baseline_structure") == option.get("candidate_structure") == "pass"
             and all(unit(option.get(key)) for key in ("original", "boss", "quality", "matched"))
-            and option["original"] <= MAX_NEUTRAL_SCORE and option["boss"] >= minimum_score
+            and option["original"] <= max_neutral and option["boss"] >= minimum_score
             and option["boss"] > option["original"] and option["quality"] >= minimum_quality
             and option["matched"] >= minimum_quality)
 
 
-def qualifies(option, minimum_score=MIN_VIBE_SCORE, *, profile=None):
-    if not eligible_for_checks(option, minimum_score, profile=profile):
+def qualifies(option, minimum_score=MIN_VIBE_SCORE, *, profile=None, directional=False):
+    if directional:
+        if (profile or option.get("reading_status") != "measured"
+                or not edits.control(option.get("original"), option.get("headroom"), MAX_NEUTRAL_SCORE)
+                or not edits.improves(option.get("original"), option.get("boss"), option.get("direction"))):
+            return False
+        minimum_score = max(minimum_score, MIN_VIBE_SCORE)
+    if not eligible_for_checks(option, minimum_score, profile=profile, directional=directional):
         return False
     return not profile or (option.get("reading_status") == "measured"
                            and verdict(profile, option.get("checks")) == "pass")
@@ -44,22 +52,26 @@ def teacher(row, option, scenes):
     return pair
 
 
-def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None, profile=None):
+def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None,
+                    profile=None, directional=False):
     """Keep previously admitted pairs, then fill open slots in score order."""
     retained = retained or {}
+    rank = edits.rank if directional else lambda option: option["boss"]
     ranked = []
     for row in rounds:
         row["chosen"] = None
         prior = retained.get(row["scene"])
-        eligible = [o for o in row["options"] if qualifies(o, minimum_score, profile=profile) and (
+        eligible = [o for o in row["options"] if qualifies(
+            o, minimum_score, profile=profile, directional=directional) and (
             prior is None or (prior["seed"], prior["positive"], prior.get("explicit"))
             == (row["seed"], o["positive"], o.get("explicit"))
         )]
         if eligible:
-            ranked.append((row, max(eligible, key=lambda o: o["boss"])))
+            ranked.append((row, max(eligible, key=rank)))
 
     kept = {}
-    for row, option in sorted(ranked, key=lambda pair: (pair[0]["scene"] in retained, pair[1]["boss"]), reverse=True):
+    for row, option in sorted(ranked, key=lambda pair: (pair[0]["scene"] in retained, rank(pair[1])),
+                              reverse=True):
         name = row["scene"]
         if name in kept:
             continue

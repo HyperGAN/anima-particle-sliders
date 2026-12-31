@@ -72,6 +72,35 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 
 On continuation, the trainer can remeasure legacy teacher images under the current questions. Older foreground-masked targets and optimizer checkpoints stay available for historical replay. A new fit on those scenes uses the whole-frame targets.
 
+## Directional selection
+
+A Studio writer can reserve a new grid with `edit_policy=paired-direction-v1`.
+For general edits, the writer describes a starting state with room for
+the change. A removal starts with the object visible. On both images the
+judge scores how closely the target matches the requested end state.
+A higher score means **less** of the property for a reduction.
+
+The ordinary Off ceiling is 0.35. A graded change can start as high as
+0.50 when the judge gives at least 0.75 for room to change. A treatment
+needs an On score of at least 0.75, a gain of at least 0.35 and a paired
+direction score of at least 0.75. Both images must pass structural checks.
+Match and quality must each reach 0.50. The trainer ranks the survivors
+by gain times quality times direction, with scene match and then On score
+breaking ties. A requested zoom can change the view. A zoom alone cannot
+stand in for more detail on a coat.
+
+The additional questions share existing readings. Unanswered comparisons
+pause for a retry with the same inputs. A measured empty batch gets a
+bounded rewrite at the original thresholds. Another empty batch or the
+overall scene limit stops collection before fitting. The native search
+and confirmation keep the directional check. The settings are frozen
+with the scene and teacher receipts. A successful increase says nothing
+about a decrease until that direction has also been tested.
+
+The fixed profiles below keep their separate selection and placement
+checks even with a Studio reservation. Older grids and the unmarked
+command-line workflow keep the existing rules.
+
 ## Fixed teaching requirements
 
 New written runs for **round wire-frame glasses** and **watercolor painting**

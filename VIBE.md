@@ -337,6 +337,13 @@ approve the replacement and reject the original. This uses extra judgments
 on existing images and keeps one pair per scene. The effect on trained
 Anima sliders remains unmeasured.
 
+Studio can mark a new written grid for [directional selection](research/vibe-regime/README.md#directional-selection).
+For changes of degree, such as increasing or reducing surface detail, an
+intermediate starting point can qualify when there is room for a visible
+change. The comparison checks direction and preservation independently.
+These grids keep a fixed minimum for every replacement. Unmarked grids
+keep their original selection rules.
+
 New written runs for **round wire-frame glasses** and **watercolor painting**
 use [fixed teaching requirements](research/vibe-regime/README.md#fixed-teaching-requirements).
 Every replacement also has to pass them. These runs can stop short of the
