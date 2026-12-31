@@ -337,6 +337,11 @@ approve the replacement and reject the original. This uses extra judgments
 on existing images and keeps one pair per scene. The effect on trained
 Anima sliders remains unmeasured.
 
+New written runs for **round wire-frame glasses** and **watercolor painting**
+use [fixed teaching requirements](research/vibe-regime/README.md#fixed-teaching-requirements).
+Every replacement also has to pass them. These runs can stop short of the
+requested pair count, before fitting, if a revised batch still falls short.
+
 Use the phrase trainer when review should be able to bring in a new
 scene. In a [replay of 80 archived choices](https://github.com/HyperGAN/particle-sliders/blob/vibe-v0.5.0/docs/vibe.md#what-improved-in-the-archive),
 the broader pool enabled eight changes. Two AI panels counted 30 → 35

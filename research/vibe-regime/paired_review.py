@@ -48,7 +48,7 @@ def review(out, original, scenes, *, replay):
     for i, row in enumerate(rows):
         scene = row["scene"]
         for j, option in enumerate(row["options"]):
-            if not qualifies(option, minimum_score=0):
+            if not qualifies(option, minimum_score=0, profile=original["selection"].get("teaching_profile")):
                 continue
             for ref in (row["neutral"], option["image"]):
                 image = FileRecord(**ref)

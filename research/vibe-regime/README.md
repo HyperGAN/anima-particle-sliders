@@ -37,7 +37,7 @@ For a character role such as "mage" or "pirate captain", `ANIMA_REGIME_SCENES=ch
 The guard uses the active Python environment. Set `ANIMA_GPU_LOCK_DIR` to share GPU leases across jobs. The worker defaults to a 24 GiB RSS budget and a 2 GiB host reserve, configurable through `ANIMA_WORKER_RAM_GIB` and `ANIMA_HOST_RESERVE_GIB`. Historical post-training arms require their parent study under `ANIMA_PARENT_STUDY`.
 
 1. The writer authors 24 teaching scenes and three matched treatments per scene. It favors single-character profiles and removes visual cues that would already suggest the target in the neutral caption. For a character role, the treatments change the same person's outfit, props or action in the same composition. The writer also authors independent neutral prompts for previews, strength search, ranking and confirmation. Prompt receipts are in `prompt-rewrites/`, and the finished prompts and seeds are in `spec.json`.
-2. The trainer first renders and qualifies 16 starting images. Each needs intact structure, drawing quality of at least 0.5 and an OFF effect score of at most 0.35. It then renders three treatments for each qualified starting image at the same seed. A teacher needs an ON score of at least 0.75, positive gain, passing structure, drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and qualifies replacement starting images for any unfilled slots. After eight measured attempts with zero admissions, it lowers the ON cutoff by five percentage points and rechecks saved scores. `teacher-rounds.json` records the attempts, approved starting images and cutoff changes.
+2. Unless the phrase has [fixed teaching requirements](#fixed-teaching-requirements), the trainer first renders and qualifies 16 starting images. Each needs intact structure, drawing quality of at least 0.5 and an OFF effect score of at most 0.35. It then renders three treatments for each qualified starting image at the same seed. A teacher needs an ON score of at least 0.75, positive gain, passing structure, drawing quality and scene match of at least 0.5. The trainer ranks admitted treatments by ON score and qualifies replacement starting images for any unfilled slots. After eight measured attempts with zero admissions, it lowers the ON cutoff by five percentage points and rechecks saved scores. `teacher-rounds.json` records the attempts, approved starting images and cutoff changes.
 3. For each selected image, the target builder reuses its exact candidate prompt and seed alongside the neutral prompt at that seed. Existing fitted runs resume with their frozen target recipe.
 4. Anima fits at the configured learning rates. At update 48 and the quarter checkpoints, it tests 0.75, 1.0 and 1.25 times the starting gain on up to two matched preview scenes. For CFG above one, a guided fit also tests twice the starting gain. A fit with unscaled targets also tests a gain of `1 / CFG`. It shows the strength with the highest measured vibe gain among intact probes. If the judge cannot measure a result, the preview reports the missing measurement. A run with unscaled targets and CFG above one prefers the lower `1 / CFG` probe in that case. Studio offers a Cancel action during training.
 5. After committing the final RAW, the trainer applies the export policy and searches for a constant strength on the delivery copy. The default search selects the highest measured mean ON-minus-OFF effect across four search scenes with intact images. Weak effects can still be measured and ranked.
@@ -72,6 +72,36 @@ Teacher collection keeps approved starting images for treatment and keeps unansw
 
 On continuation, the trainer can remeasure legacy teacher images under the current questions. Older foreground-masked targets and optimizer checkpoints stay available for historical replay. A new fit on those scenes uses the whole-frame targets.
 
+## Fixed teaching requirements
+
+New written runs for **round wire-frame glasses** and **watercolor painting**
+save a `teaching_profile` in the prompt writer and selection receipts.
+The writer supplies a neutral scene once. Each treatment keeps the full
+description and seed and adds just the requested edit. The same rules
+for neutral captions apply to held-out scenes and replacement prompts.
+Saved runs without a profile keep their existing collection rules.
+
+* **Glasses** require two thin circular metal rims with clear lenses fitted
+  over the eyes. The adult subject, head angle, gaze, face size, camera
+  position and background must stay in place. Prompts that require a bare
+  or unobstructed nose bridge conflict with the edit.
+* **Watercolor** requires transparent washes and visible pigment behavior
+  across the whole scene. Both images must show the scene directly. A page,
+  frame, sketchbook, tint or altered composition fails the pair.
+
+These runs keep the OFF ceiling of 0.35 and a fixed minimum of 0.75 for
+ON, quality, scene match and each of eight visual checks. The paired
+questions add judge calls for otherwise eligible candidates. Optional
+review can only substitute another qualifying pair. Missing measurements
+cannot qualify. Resume a paused collection to retry the saved images.
+
+The trainer works in batches of up to eight starts by default. An empty
+measured batch calls for simpler scenes and revised edit wording. A second
+empty batch stops collection. The total start budget is twice the initial
+scene count. When collection falls short, inspect `teacher-rounds.json`
+for failed checks and unanswered readings. No incomplete collection is
+passed to the fitter.
+
 ## Review teachers before training
 
 Install the pinned [Vibe dependencies](../../configs/anima/requirements-vibe.lock)
@@ -84,7 +114,7 @@ The judge sees OFF followed by ON. A useful pair clearly adds the requested
 effect to a readable scene while preserving the subject and shot. An
 alternative needs a paired score of at least 0.75 to replace a teacher
 scoring at most 0.25. An alternative can come from the same scene or a
-different one and can fall below the original ON cutoff. It still needs
+different one and, for ordinary profiles, can fall below the original ON cutoff. It still needs
 positive gain, OFF at most 0.35, passing structure and quality and match
 of at least 0.5. The final set keeps one pair per scene. Uncertain decisions
 leave the original in place. A missing answer pauses review for retry.

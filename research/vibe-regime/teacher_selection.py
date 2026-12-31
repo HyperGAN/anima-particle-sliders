@@ -1,5 +1,7 @@
 """Qualify matched teachers and rank the survivors by visible phrase strength."""
 
+from teacher_checks import MIN_CHECK, verdict
+
 LIMIT = 16
 MIN_VIBE_SCORE = 0.75
 MAX_NEUTRAL_SCORE = 0.35
@@ -10,13 +12,23 @@ def unit(value):
     return type(value) in (float, int) and 0 <= value <= 1
 
 
-def qualifies(option, minimum_score=MIN_VIBE_SCORE):
+def eligible_for_checks(option, minimum_score=MIN_VIBE_SCORE, *, profile=None):
+    minimum_quality = MIN_CHECK if profile else MIN_QUALITY
+    if profile:
+        minimum_score = max(MIN_VIBE_SCORE, minimum_score)
     return (option.get("reading_status") != "unmeasured"
             and option.get("baseline_structure") == option.get("candidate_structure") == "pass"
             and all(unit(option.get(key)) for key in ("original", "boss", "quality", "matched"))
             and option["original"] <= MAX_NEUTRAL_SCORE and option["boss"] >= minimum_score
-            and option["boss"] > option["original"] and option["quality"] >= MIN_QUALITY
-            and option["matched"] >= MIN_QUALITY)
+            and option["boss"] > option["original"] and option["quality"] >= minimum_quality
+            and option["matched"] >= minimum_quality)
+
+
+def qualifies(option, minimum_score=MIN_VIBE_SCORE, *, profile=None):
+    if not eligible_for_checks(option, minimum_score, profile=profile):
+        return False
+    return not profile or (option.get("reading_status") == "measured"
+                           and verdict(profile, option.get("checks")) == "pass")
 
 
 def teacher(row, option, scenes):
@@ -32,14 +44,14 @@ def teacher(row, option, scenes):
     return pair
 
 
-def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None):
+def select_teachers(rounds, scenes, limit=LIMIT, *, minimum_score=MIN_VIBE_SCORE, retained=None, profile=None):
     """Keep previously admitted pairs, then fill open slots in score order."""
     retained = retained or {}
     ranked = []
     for row in rounds:
         row["chosen"] = None
         prior = retained.get(row["scene"])
-        eligible = [o for o in row["options"] if qualifies(o, minimum_score) and (
+        eligible = [o for o in row["options"] if qualifies(o, minimum_score, profile=profile) and (
             prior is None or (prior["seed"], prior["positive"], prior.get("explicit"))
             == (row["seed"], o["positive"], o.get("explicit"))
         )]

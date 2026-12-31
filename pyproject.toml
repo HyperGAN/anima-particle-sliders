@@ -73,5 +73,6 @@ anima_phrase_runtime = [
   "vibe-regime/regime.py", "vibe-regime/comparison_inputs.py", "vibe-regime/comparison_input_versions.py",
   "vibe-regime/paired_review.py", "vibe-regime/prompt_writer.py", "vibe-regime/questions.py",
   "vibe-regime/retained.py", "vibe-regime/scene_score.py", "vibe-regime/slider_export.py",
-  "vibe-regime/teacher_budget.py", "vibe-regime/teacher_extension.py", "vibe-regime/teacher_selection.py",
+  "vibe-regime/teacher_budget.py", "vibe-regime/teacher_checks.py",
+  "vibe-regime/teacher_extension.py", "vibe-regime/teacher_selection.py",
 ]
