@@ -8,7 +8,7 @@
     "lumen_studio/study/cli.py": "24e1d8bc9926aa8bd1e30d5de5f69cc28d477fa092fee61fc9e26a3035c119d8",
     "lumen_studio/study/directional_edits.py": "9b9e40b845944d4aa5f06700d289bfc27ab182bce5cc0865e3fc81fef3b8ffa4",
     "lumen_studio/study/replay.py": "a671e575ce844b083bee1e0f44a3b45803e757c5b5f0e62fcb958d252f271ab5",
-    "lumen_studio/study/scene_prompts.py": "3c0ae7ba51d27701b849c713271771bdd20b5f049d5a8231e6adaec24e699ced",
+    "lumen_studio/study/scene_prompts.py": "2e9d4cea0ba88cb22de0e4851284bda514697b7f03cd43c8eecc78481cdd5110",
     "lumen_studio/study/teachers.py": "e8f865a41faa9313cb4192b95bea2e2a503b08886d0bd0afecc637cbd80f15b3",
     "lumen_studio/study/teaching_profiles.py": "b5cf43e2f240c7bcb003cfb4b78b730c6bfdf73f3b488a63a154bc43afa4657a",
     "lumen_studio/study/training.py": "9cd3a2e15af954a42738c3c17046cbc6a035297acb129aa51bb5869a23316783",

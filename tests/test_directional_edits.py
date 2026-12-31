@@ -213,3 +213,32 @@ def test_no_relaxation_after_a_wrong_way_batch(regime, tmp_path, monkeypatch):
     assert extension == [True] and len(progress["record"]) == 4
     assert not progress["kept"] and progress["selection"]["minimum_score"] == .75
     assert "admission" not in progress and not (tmp_path / "teachers.json").exists()
+
+
+@pytest.mark.parametrize("mode", ["turbo", "non-turbo"])
+def test_new_neutral_guidance_does_not_exclude_the_starting_property(tmp_path, mode, monkeypatch):
+    from lumen_studio.study import scene_prompts
+
+    monkeypatch.delenv("ANIMA_REGIME_SCENES", raising=False)
+    writer = dict(provider="fixture", model="fixture", edit_policy=edits.POLICY)
+    provider = SimpleNamespace(writer=writer)
+
+    class Interrupted(Exception):
+        pass
+
+    def check(grid, root, settings, ask):
+        neutral = settings.get("neutral_instructions", settings["instructions"])
+        assert edits.START in neutral
+        assert "exclude its visible cues" not in neutral
+        assert "earlier stages of the same effect" not in neutral
+        assert "as an exclusion" not in neutral
+        if mode == "non-turbo":
+            assert settings["instructions"] == scene_prompts.NON_TURBO_TREATMENTS
+        raise Interrupted()
+
+    monkeypatch.setattr(scene_prompts, "author_scenes", check)
+    for _ in range(2):
+        with pytest.raises(Interrupted):
+            scene_prompts.load_spec(tmp_path, "fewer details", provider=provider, sampling_profile=SimpleNamespace(mode=mode))
+        receipt = read(tmp_path / "prompt-rewrites" / "writer.json")
+        assert receipt["writer"]["edit_policy"] == edits.POLICY
