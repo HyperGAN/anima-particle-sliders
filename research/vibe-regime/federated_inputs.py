@@ -22,6 +22,7 @@ from lumen_studio.model_profiles import TURBO, TURBO_MODEL
 from lumen_studio.paired_profile import DEFAULT_FORMULATION
 from lumen_studio.provenance import checkpoint_identity_accepted
 from lumen_studio.study import scene_questions
+from lumen_studio.study import directional_edits as edits
 from lumen_studio.study.boss_targets import BLENDED_SCENE_METHOD, SCENE_METHOD, add_boss_scenes
 from lumen_studio_scoped.training import source_identity
 
@@ -95,8 +96,13 @@ def _measurement(root, group, result, binding, cases):
     fields = dict(original="effect", off_broken="broken", baseline_structure="structure")
     for name, row in measured["rows"].items():
         baseline = cases[name]["baseline"]
-        _require("on" in row and all(row.get(key) == baseline[field] for key, field in fields.items()),
+        _require("on" in row and row.get("headroom") == baseline.get("headroom")
+                 and all(row.get(key) == baseline[field] for key, field in fields.items()),
                  f"Held-out {group} measurement differs from the OFF baseline")
+        if "headroom" in baseline and row.get("case") is not None:
+            _require(edits.valid(row.get("direction")) and (
+                row["case"] <= 0 or edits.improves(row["original"], row.get("boss"), row["direction"])),
+                "Held-out measurement conflicts with the requested direction")
         on[name] = row["on"]
     return on
 
@@ -173,10 +179,15 @@ def _panels(source, result, spec, model, questions, provider, kept, *, allow_par
             occupied.add(name)
             seen.add(pin["sha256"])
             baseline = case["baseline"]
+            expected = {"structure", "effect", "broken"}
+            if edits.enabled(spec):
+                expected.add("headroom")
+                suitable = edits.control(baseline.get("effect"), baseline.get("headroom"), .35)
+            else:
+                suitable = 0 <= baseline["effect"] <= .35
             _require(set(case) == {"prompt", "seed", "framing", "off", "baseline"}
                      and case["framing"] == scene["framing"] and type(case["seed"]) is int
-                     and set(baseline) == {"structure", "effect", "broken"}
-                     and baseline["structure"] == "pass" and 0 <= baseline["effect"] <= .35
+                     and set(baseline) == expected and baseline["structure"] == "pass" and suitable
                      and 0 <= baseline["broken"] <= .5, "Invalid OFF baseline")
             _image(pin, case["prompt"], case["seed"], model)
             _image(on[name], case["prompt"], case["seed"], model, result=result)
@@ -294,6 +305,18 @@ def _capture(source, model):
     # Read each file to be bound once, retaining exactly the bytes we verified.
     documents = {name: (source / name).read_bytes() for name in (
         "spec.json", "teachers.json", "training-model.json", "decision-provider.json", "scene-questions.json")}
+    # Studio freezes prompt slots separately. Carry the original reservation
+    # through comparison arms just like the scene and question identities.
+    spec = json.loads(documents["spec.json"])
+    if (spec.get("prompt_writer") or {}).get("edit_policy") == edits.POLICY:
+        path = source / "studio-edit-plan.json"
+        _require(not path.is_symlink() and path.is_file() and path.stat().st_size <= 8192,
+                 "Missing Studio edit plan")
+        data = path.read_bytes()
+        expected = dict(host="anima", version=2, phrase_sha256=hashlib.sha256(spec["vibe"].encode()).hexdigest(),
+                        ids={k: [row["id"] for row in spec[k]] for k in ("ranking", "confirmation")})
+        _require(json.loads(data, object_pairs_hook=_public_fields) == expected, "Studio edit plan differs")
+        documents[path.name] = data
     for name in ("training-formulation.json", choice):
         documents[name] = (training / name).read_bytes()
     inputs = {name: json.loads(raw, object_pairs_hook=_public_fields) for name, raw in documents.items()}
@@ -309,7 +332,9 @@ def _capture(source, model):
              and re.fullmatch(r"[\w.]+", provider["provider"]), "Expected a safe provider identity")
     spec, teachers, vibe = inputs["spec.json"], inputs["teachers.json"], result["vibe"]
     _require(isinstance(vibe, str) and vibe.strip() and vibe == spec["vibe"] == teachers["vibe"]
-             and result["teachers"] == len(teachers["kept"]) and questions == scene_questions.build(vibe),
+             and result["teachers"] == len(teachers["kept"])
+             and teachers["selection"].get("edit_policy") == (edits.POLICY if edits.enabled(spec) else None)
+             and questions == edits.questions(spec, scene_questions.build(vibe)),
              "Phrase, teacher count or scoring questions changed")
     targets = training / "targets"
     index, teacher_renders = _targets(targets, model, spec, teachers)
@@ -368,6 +393,9 @@ def verified_panels(root: Path, result: dict, manifest: dict) -> dict:
     for name in ("spec.json", "teachers.json", "scene-questions.json", "decision-provider.json",
                  "training-model.json"):
         _require(file_hash(root / name) == manifest["files"][name], "Comparison arm inputs changed")
+    if "studio-edit-plan.json" in manifest["files"]:
+        _require(file_hash(root / "studio-edit-plan.json") == manifest["files"]["studio-edit-plan.json"],
+                 "Comparison arm edit plan changed")
     partial = result.get("qualification", {}).get("status") != "passed"
     panels, pinned = _panels(root, result, _read(root / "spec.json"), manifest["model"],
                              _read(root / "scene-questions.json"), manifest["provider"],
@@ -384,7 +412,7 @@ def bind(directory: Path, root: Path, model_identity: dict) -> dict:
     reserved = set(documents) | {"rates", "targets", "matched-scene-v2", "images", "readings", "verification",
                                  "provider-readings", "fit-time.json", "training-formulation.lock", "search",
                                  "slider", "slider-generations", "result.json", "pending-slider.json",
-                                 "search-scenes.json", "data-config.json", "comparison.json"}
+                                 "search-scenes.json", "data-config.json", "comparison.json", "studio-edit-plan.json"}
     _require(not root.is_symlink() and root.is_dir()
              and all(p.name not in reserved and not p.name.startswith("regime-rates-") for p in root.iterdir()),
              "A fresh comparison arm without training state is required")

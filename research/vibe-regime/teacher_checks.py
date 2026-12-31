@@ -97,12 +97,14 @@ def verify_rounds(runtime, scenes, rows):
     for row in rows:
         name = row["scene"]
         scene = scenes.get(name)
+        options = [{k: o[k] for k in ("positive", "explicit") if k in o} for o in row["options"]]
         if (not scene or name in seen or row["seed"] != scene["seed"] or row["framing"] != scene["framing"]
-                or (row["options"] and [{"positive": o["positive"]} for o in row["options"]] != scene["treatments"])):
+                or (options and options != scene["treatments"])):
             raise ValueError("Teacher round differs from its fixed scene")
         seen.add(name)
         baseline = row["baseline"]
         if any(o.get("original") != baseline["effect"] or o.get("off_broken") != baseline["broken"]
+               or o.get("headroom") != baseline.get("headroom")
                or o.get("baseline_structure") != baseline["structure"] for o in row["options"]):
             raise ValueError("Saved treatment differs from its OFF reading")
         for prompt, ref in [(scene["neutral"], row["neutral"]),

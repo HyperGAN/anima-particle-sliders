@@ -23,6 +23,7 @@ def test_delivery_and_distillation_sources_are_in_the_release_receipt():
             "research/vibe-regime/federated_inputs.py", "lumen_studio/phrase_cli.py",
             "lumen_studio/teacher_gallery.py", "lumen_studio/study/teachers.py",
             "lumen_studio/study/scene_prompts.py", "lumen_studio/study/teaching_profiles.py",
+            "lumen_studio/study/directional_edits.py",
             "research/vibe-regime/teacher_checks.py", "research/vibe-regime/teacher_selection.py",
             "research/vibe-regime/paired_review.py", "research/post-training/guard.py"} <= set(local)
     for name, expected in local.items():

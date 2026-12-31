@@ -1,6 +1,7 @@
 """Offline, tiny Turbo study records. No model, provider or training calls."""
 from contextlib import nullcontext
 from dataclasses import asdict
+import hashlib
 from importlib import import_module
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ from lumen_studio.contracts import atomic_json, digest, file_hash
 from lumen_studio.joint_critic import JOINT2, JOINT_SIGMA
 from lumen_studio.model_profiles import TURBO, TURBO_MODEL
 from lumen_studio.paired_profile import DEFAULT_FORMULATION
-from lumen_studio.study import scene_questions
+from lumen_studio.study import directional_edits as edits, scene_questions
 from lumen_studio.study.boss_targets import add_boss_scenes
 from lumen_studio.study.judge import provider_identity
 from lumen_studio_scoped import PROFILE, policy
@@ -66,6 +67,8 @@ def measured_panels(root, result, panels, *, score=.8):
             baseline = case["baseline"]
             rows[key] = dict(case=score, on=on[key], original=baseline["effect"], off_broken=baseline["broken"],
                              baseline_structure=baseline["structure"], candidate_structure="pass")
+            if "headroom" in baseline:
+                rows[key].update(headroom=baseline["headroom"], boss=1., direction=1.)
         measured = dict(off=off, status="pass", score=score, working=len(cases), rows=rows)
         result[group] = measured
         receipt = dict(**measured, binding=binding, alpha=result["alpha"], raw=result["raw"],
@@ -79,7 +82,7 @@ def measured_panels(root, result, panels, *, score=.8):
                 dict(identity=identity, selection=selection, selection_sha256=digest(selection)))
 
 
-def completed_study(source: Path, *, nested=False, runtime=None):
+def completed_study(source: Path, *, nested=False, runtime=None, directional=False):
     """Create a miniature completed study with an actual serialized target cache."""
     source.mkdir(mode=0o700)
     training = source / "matched-scene-v2" if nested else source
@@ -93,6 +96,12 @@ def completed_study(source: Path, *, nested=False, runtime=None):
         spec[group] = [dict(id=group, neutral=f"scene {i}", seed=i, framing="full")]
     spec["teaching"][0]["treatments"] = [dict(positive="evening!")]
     provider, questions = provider_identity(None), scene_questions.build(vibe)
+    if directional:
+        spec["prompt_writer"] = dict(edit_policy=edits.POLICY)
+        questions = edits.questions(spec, questions)
+        atomic_json(source / "studio-edit-plan.json", dict(version=2, host="anima",
+                    phrase_sha256=hashlib.sha256(vibe.encode()).hexdigest(),
+                    ids={k: [k] for k in ("ranking", "confirmation")}))
     atomic_json(source / "spec.json", spec)
     atomic_json(source / "decision-provider.json", provider)
     atomic_json(source / "scene-questions.json", questions)
@@ -107,7 +116,8 @@ def completed_study(source: Path, *, nested=False, runtime=None):
     kept = dict(teaching=dict(seed=1, neutral="scene 1", positive="evening!", framing="full",
                               neutral_image=teacher_image("scene 1"), positive_image=teacher_image("evening!")))
     atomic_json(source / "teachers.json", dict(vibe=vibe, kept=kept,
-                selection=dict(teaching=digest(spec["teaching"]), limit=1, protocol="matched-scene-v2")))
+                selection=dict(teaching=digest(spec["teaching"]), limit=1, protocol="matched-scene-v2",
+                               **({"edit_policy": edits.POLICY} if directional else {}))))
     variation = "vibe-" + digest(dict(vibe=vibe, kept=sorted(kept)))[:16]
     # Exercise the production target writer with deterministic 1x4x1x2x2 fields.
     synthetic = SimpleNamespace(
@@ -151,9 +161,30 @@ def completed_study(source: Path, *, nested=False, runtime=None):
         off = _image(source, model, scene["neutral"], scene["seed"])
         panels[scene["id"]] = dict(prompt=scene["neutral"], seed=scene["seed"], framing="full",
                                     off=off, baseline=dict(effect=.1, broken=0., structure="pass"))
+        if directional:
+            panels[scene["id"]]["baseline"].update(effect=.5, headroom=1.)
     measured_panels(source, result, panels)
     atomic_json(source / "result.json", result)
     return model
+
+
+def test_directional_comparison_keeps_the_reserved_groups_and_measurements(tmp_path):
+    source, directory, arm = tmp_path / "done", tmp_path / "inputs", tmp_path / "arm"
+    model = completed_study(source, directional=True)
+    manifest = inputs.prepare(source, directory, model)
+    arm.mkdir()
+    panels = inputs.bind(directory, arm, model)
+    plan = "studio-edit-plan.json"
+    assert (source / plan).read_bytes() == (arm / plan).read_bytes()
+    assert all(case["baseline"]["headroom"] == 1. for case in panels.values())
+    result = read(source / "result.json")
+    assert inputs.verified_panels(source, result, manifest) == panels
+    saved = read(source / plan)
+    atomic_json(source / plan, dict(saved, version=1))
+    with pytest.raises(ValueError, match="edit plan"):
+        inputs.verify(directory, model)
+    with pytest.raises(ValueError, match="edit plan"):
+        inputs.verified_panels(source, result, manifest)
 
 
 @pytest.mark.parametrize("nested", [False, True])

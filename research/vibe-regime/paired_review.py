@@ -3,6 +3,7 @@
 import os
 
 from particle_sliders.candidate_failure import FileRecord
+from lumen_studio.study import directional_edits as edits
 from teacher_selection import qualifies, teacher
 
 from lumen_studio.contracts import atomic_json, file_hash
@@ -42,13 +43,15 @@ def review(out, original, scenes, *, replay):
     from particle_sliders_vibe.teacher_review import Pair
 
     rows, admitted = original["record"], original["kept"]
+    directional = original["selection"].get("edit_policy") == edits.POLICY
     pending = dict(admitted)
     verified = set()
     pairs = []
     for i, row in enumerate(rows):
         scene = row["scene"]
         for j, option in enumerate(row["options"]):
-            if not qualifies(option, minimum_score=0, profile=original["selection"].get("teaching_profile")):
+            if not qualifies(option, minimum_score=0, profile=original["selection"].get("teaching_profile"),
+                             directional=directional):
                 continue
             for ref in (row["neutral"], option["image"]):
                 image = FileRecord(**ref)

@@ -36,6 +36,7 @@ from campaign import MODEL, ROOT, open_runtime
 from paired_review import review, review_policy
 from prompt_writer import current_spec, rewrite_baseline
 import questions
+from lumen_studio.study import directional_edits as edits
 import teacher_checks
 from scene_score import SceneReader
 from retained import checkpoint
@@ -57,6 +58,12 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
                      max_neutral_score=MAX_NEUTRAL_SCORE, limit=limit, teaching=digest(spec["teaching"]))
     root = out.root
     profile = profile_of(spec.get("prompt_writer", {}), spec["vibe"])
+    directional = edits.enabled(spec)
+    fixed = bool(profile or directional)
+    if directional:
+        selection.update(edit_policy=edits.POLICY, metric="matched_directional_gain", batch_size=batch_size,
+                         max_graded_start=edits.MIDPOINT, min_gain=float(edits.MIN_GAIN),
+                         min_direction=edits.MIN_DIRECTION)
     if profile:
         selection.update(teaching_profile=profile, batch_size=batch_size, min_check=teacher_checks.MIN_CHECK)
         reader = reader.for_teaching(profile)
@@ -65,13 +72,14 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         selection["review"] = policy
     extension = load_extension(root, selection["teaching"])
     for batch in extension["batches"]:
-        if profile and any(scene["id"] in scenes or not scene["id"].startswith("teaching-extra-")
+        if fixed and any(scene["id"] in scenes or not scene["id"].startswith("teaching-extra-")
                            for scene in batch["scenes"]):
             raise ValueError("Additional teacher prompts overlap the original collection")
         scenes.update((scene["id"], scene) for scene in batch["scenes"])
-    if profile:
+    if fixed:
         if len({s["seed"] for s in scenes.values()}) != len(scenes):
             raise ValueError("Teaching scenes require distinct seeds")
+    if profile:
         for name, scene in scenes.items():
             if scene["treatments"] != treatments(profile, scene["neutral"], revised=name.startswith("teaching-extra-")):
                 raise ValueError("Teaching treatments changed under this run")
@@ -79,7 +87,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     saved = {p: read(p) for p in (path, progress, root / "teachers-incomplete.json") if p.exists()}
     receipts = list(saved.values())
     if any(doc.get("selection", {}).get("teaching_profile") != profile or (
-            profile and (doc["selection"] != selection or doc.get("admission") is not None)) for doc in receipts):
+            fixed and (doc.get("selection") != selection or doc.get("admission") is not None)) for doc in receipts):
         raise ValueError("Teaching profile changed under this run")
     prior = next((doc for doc in receipts if doc.get("selection") == selection), receipts[0] if receipts else {})
     if policy:
@@ -94,7 +102,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     rounds = prior.get("record", [])
     starts = prior.get("starting_images", [])
     awaiting = prior.get("unmeasured_starts", [])
-    if profile and prior:
+    if fixed and prior:
         teacher_checks.verify_rounds(out.runtime, scenes, [*rounds, *starts, *awaiting])
     admission = prior.get("admission")
     if admission is not None and admission["batch_size"] != batch_size:
@@ -102,10 +110,13 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     retained = prior.get("kept") if admission is not None else None
 
     def starting_status(baseline):
-        if (baseline["structure"] == "unmeasured" or baseline["effect"] is None or baseline["broken"] is None):
+        if (baseline["structure"] == "unmeasured" or baseline["effect"] is None or baseline["broken"] is None
+                or directional and not edits.valid(baseline.get("headroom"))):
             return "unmeasured"
         min_quality = teacher_checks.MIN_CHECK if profile else MIN_QUALITY
-        if (baseline["structure"] != "pass" or baseline["effect"] > MAX_NEUTRAL_SCORE
+        suitable = (edits.control(baseline["effect"], baseline["headroom"], MAX_NEUTRAL_SCORE)
+                    if directional else baseline["effect"] <= MAX_NEUTRAL_SCORE)
+        if (baseline["structure"] != "pass" or not suitable
                 or baseline["broken"] > 1 - min_quality):
             return "rejected"
         return "accepted"
@@ -139,12 +150,12 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
     def selected():
         minimum_score = admission["minimum_score"] / 100 if admission is not None else MIN_VIBE_SCORE
         return select_teachers(rounds, scenes, limit=limit, minimum_score=minimum_score, retained=retained,
-                               profile=profile)
+                               profile=profile, directional=directional)
 
     def unanswered(rows):
         # A measured failure alongside a missing reading is not an empty batch.
         # A proven winner needs no further reads to fill its own scene.
-        return profile and any(row["scene"] not in kept and any(
+        return fixed and any(row["scene"] not in kept and any(
             option["reading_status"] == "unmeasured" for option in row["options"]) for row in rows)
 
     def receipt(kept):
@@ -193,7 +204,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
         if pending:
             measure_rows(pending, retry=not legacy)
         kept = selected()
-    if not profile and attempts is None and admission is None:
+    if not fixed and attempts is None and admission is None:
         admission = dict(batch_size=batch_size, attempts=0, admitted=0, minimum_score=round(MIN_VIBE_SCORE * 100),
                          changes=[])
     attempt = max((row.get("attempt", 0) for row in (*rounds, *starts, *awaiting)), default=-1) + 1
@@ -229,7 +240,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
                     staged.add(row["scene"])
         admit([row for row in rows if row["starting_status"] == "rejected"])
         atomic_json(progress, receipt(kept))
-        if (profile and awaiting) or (pause_on_outage and len(starts) < limit - len(kept)
+        if (fixed and awaiting) or (pause_on_outage and len(starts) < limit - len(kept)
                                      and all(unmeasured_attempt(row) for row in rows)):
             raise Unmeasured("Starting images were unmeasured; resume to retry the saved images")
 
@@ -246,7 +257,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             admit_starts(retry_starts, readings, pause_on_outage=whole_batch)
     while len(kept) < limit:
         needed = limit - len(kept)
-        if profile:
+        if fixed:
             needed = min(needed, batch_size)
             if starts and len(rounds) + len(starts) >= 2 * len(spec["teaching"]):
                 needed = min(needed, len(starts))
@@ -269,11 +280,11 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
 
         staged = {row["scene"] for row in starts}
         unavailable = set(kept) | staged
-        if attempts is None or profile:
+        if attempts is None or fixed:
             unavailable.update(row["scene"] for row in (*rounds, *awaiting))
         gap = needed - len(starts)
         candidates = [scene for scene in spec["teaching"] if scene["id"] not in unavailable][:gap]
-        if profile:
+        if fixed:
             # An empty measured batch calls for new captions, never a weaker
             # cutoff. Bound both the rewrite and the overall render budget.
             # Count consecutive measured misses, even after a partial success.
@@ -297,7 +308,7 @@ def collect(out, spec, pool, reader, attempts=None, *, provider=None, batch_size
             scenes.update((scene["id"], scene) for scene in candidates)
         rows, readings = [], []
         for scene in candidates:
-            seed = scene["seed"] if profile or spec.get("catalog") else scene["seed"] + 104729 * attempt
+            seed = scene["seed"] if fixed or spec.get("catalog") else scene["seed"] + 104729 * attempt
             neutral = asdict(out.image(scene["neutral"], seed))
             rows.append(dict(scene=scene["id"], seed=seed, framing=scene["framing"], attempt=attempt,
                              neutral=neutral, options=[]))
@@ -404,12 +415,20 @@ def clarity_panel(rows, policy, *, panel_size=None):
     threshold = policy["minimum_effect"]
     if any(row["original"] >= threshold for row in values):
         return missing("baseline_effect", failed=True)
-    clear = [row for row in values if row["boss"] >= threshold and row["matched"] >= .5
+    directional = any("direction" in row or "headroom" in row for row in values)
+    if directional:
+        if any(not edits.valid(row.get(k)) for row in values for k in ("direction", "headroom")):
+            return missing("unmeasured")
+        if any(not edits.control(row["original"], row["headroom"], MAX_NEUTRAL_SCORE) for row in values):
+            return missing("baseline_effect", failed=True)
+    usable = [row for row in values if not directional
+              or edits.improves(row["original"], row["boss"], row["direction"])]
+    clear = [row for row in usable if row["boss"] >= threshold and row["matched"] >= .5
              and effect(row["boss"], row["original"]) >= .5]
     working = sum(row["quality"] >= MIN_QUALITY for row in clear)
     raw_gain = fmean((row["boss"] - row["original"]) * row["quality"] for row in values)
-    useful = fmean(min(1., max(0., (row["boss"] - row["original"]) / (threshold - row["original"])))
-                   * row["quality"] for row in values)
+    useful = math.fsum(min(1., max(0., (row["boss"] - row["original"]) / (threshold - row["original"])))
+                       * row["quality"] for row in usable) / n
     reason = ("nonpositive_gain" if raw_gain <= 0 else "below_minimum_clear" if len(clear) < counts["required_clear"]
               else "below_minimum_working" if working < counts["required_working"] else "pass")
     return dict(status="pass" if reason == "pass" else "fail", reason=reason, clear=len(clear), working=working,
@@ -671,7 +690,8 @@ def checkpoint_preview(out, watched, raw, variation, owner, pool, reader, unit=1
     before = {sid: reading(task) for sid, task in readings[0.0].items()}
     valid = {sid: row["effect"] for sid, row in before.items()
              if row.get("structure") == "pass" and row.get("effect") is not None
-             and row["effect"] <= MAX_NEUTRAL_SCORE}
+             and (edits.control(row["effect"], row["headroom"], MAX_NEUTRAL_SCORE)
+                  if "headroom" in row else row["effect"] <= MAX_NEUTRAL_SCORE)}
     scores = {}
     damaged = set()
     for alpha in images:
@@ -1149,7 +1169,7 @@ def run(root, vibe, provider=None, *, verify_saved=False, architecture=None, pre
         raise ValueError("Minimum working scene count exceeds the search panel")
     if search_options.get("minimum_clear") and search_options["minimum_clear"] > len(spec["search"]):
         raise ValueError("Minimum clear scene count exceeds the search panel")
-    asked = questions.build(vibe)
+    asked = edits.questions(spec, questions.build(vibe))
     question_path = root / "scene-questions.json"
     if question_path.exists() and read(question_path) != asked:
         raise ValueError("The scoring questions changed under this run")
